@@ -2999,8 +2999,8 @@ static void *ThumbThread (void *arg)
 					LoadThumbsFileHTTP(loadIndex->xml);
 					
 					if (WiiSettings.numThumb > 0) {
-						sprintf(year_txt, "%s", WiiSettings.yearNum);
-						sprintf(desc_txt, "%s", WiiSettings.descTxt);
+						snprintf(year_txt, sizeof(year_txt), "%s", WiiSettings.yearNum);
+						snprintf(desc_txt, sizeof(desc_txt), "%s", WiiSettings.descTxt);
 						
 						WiiSettings.numThumb = 0;
 						if(WiiSettings.descTxt && WiiSettings.yearNum) {
@@ -3024,9 +3024,9 @@ static void *ThumbThread (void *arg)
 					if(slash) snprintf(loadIndex->image, 256, "%s", slash+1);
 					char *slash_2 = strrchr(loadIndex->xml, '/');
 					if(slash_2) snprintf(loadIndex->xml, 256, "%s", slash_2+1);
-					sprintf(art_disp_2, loadIndex->xml); // For LoadThumbsFile to always load xml
+					snprintf(art_disp_2, sizeof(art_disp_2), "%s", loadIndex->xml); // For LoadThumbsFile to always load xml
 					
-					sprintf(locate_paths, "%s%s.xml", WiiSettings.artworkFolder, art_disp_2);
+					snprintf(locate_paths, sizeof(locate_paths), "%s%s.xml", WiiSettings.artworkFolder, art_disp_2);
 				//	usleep(6000);
 					LoadThumbsFile(locate_paths);
 				/*	LoadThumbsFile(locate_paths);
@@ -3042,9 +3042,9 @@ static void *ThumbThread (void *arg)
 						
 						/* art_disp_2 has the og title(without the _xx appended)
 						 * so it's the best way to maintain the actual_path fresh. */
-						sprintf(actual_path, "%s%s_%02d.jpg", WiiSettings.artworkFolder, art_disp_2, rand_jpg);
-						sprintf(year_txt, "%s", WiiSettings.yearNum);
-						sprintf(desc_txt, "%s", WiiSettings.descTxt);
+						snprintf(actual_path, sizeof(actual_path), "%s%s_%02d.jpg", WiiSettings.artworkFolder, art_disp_2, rand_jpg);
+						snprintf(year_txt, sizeof(year_txt), "%s", WiiSettings.yearNum);
+						snprintf(desc_txt, sizeof(desc_txt), "%s", WiiSettings.descTxt);
 						mem2_free(WiiSettings.descTxt, MEM2_DESC);
 						mem2_free(WiiSettings.yearNum, MEM2_DESC);
 						
@@ -3055,7 +3055,7 @@ static void *ThumbThread (void *arg)
 						secure_type = false;
 					} else {
 						// Try to look for regular art.
-						sprintf(actual_path, "%s%s.jpg", WiiSettings.artworkFolder, loadIndex->image);
+						snprintf(actual_path, sizeof(actual_path), "%s%s.jpg", WiiSettings.artworkFolder, loadIndex->image);
 						struct stat st;
 						if(stat(actual_path, &st) == 0) {
 							same_dir = false;
@@ -3064,7 +3064,7 @@ static void *ThumbThread (void *arg)
 							same_dir = true;
 					}
 					if (same_dir) {
-						sprintf(actual_path, "%s.jpg", art_disp);
+						snprintf(actual_path, sizeof(actual_path), "%s.jpg", art_disp);
 						same_dir = false;
 						secure_type = true;
 					}
@@ -4930,7 +4930,7 @@ static void ScreenPositionWindowUpdate(void *ptr, int x, int y)
 		WiiSettings.videoXshift += x;
 		WiiSettings.videoYshift += y;
 
-		char shift[10];
+		char shift[24];
 		sprintf(shift, "%i, %i", WiiSettings.videoXshift, WiiSettings.videoYshift);
 		settingText->SetText(shift);
 		b->ResetState();
@@ -5005,7 +5005,7 @@ static void ScreenPositionWindow()
 	screenPositionImg.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 
 	settingText = new GuiText(NULL, 20, (GXColor){0, 0, 0, 255});
-	char shift[10];
+	char shift[24];
 	sprintf(shift, "%i, %i", WiiSettings.videoXshift, WiiSettings.videoYshift);
 	settingText->SetText(shift);
 

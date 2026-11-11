@@ -220,6 +220,14 @@ void GuiImage::SetTileVertical(int t)
     tileVertical = t;
 }
 
+void GuiImage::SetStretch(int w, int h, int ex, int ey)
+{
+    width = w;
+    height = h;
+    edgeX = ex;
+    edgeY = ey;
+}
+
 GXColor GuiImage::GetPixel(int x, int y)
 {
     if(!image || this->GetWidth() <= 0 || x < 0 || y < 0)

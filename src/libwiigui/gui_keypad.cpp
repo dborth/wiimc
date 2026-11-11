@@ -50,8 +50,12 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
     };
     memcpy(keys, thekeys, sizeof(thekeys));
 
-    keyTextbox = new GuiImageData(keyboard_textbox_png);
-    keyTextboxImg = new GuiImage(keyTextbox);
+    // every key and the text box are the one key image, stretched to size
+    key = new GuiImageData(keyboard_key_png);
+    keyOver = new GuiImageData(keyboard_key_over_png);
+
+    keyTextboxImg = new GuiImage(key);
+    keyTextboxImg->SetStretch(400, key->GetHeight(), KEY_EDGE);
     keyTextboxImg->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
     keyTextboxImg->SetPosition(0, 0);
     this->Append(keyTextboxImg);
@@ -61,18 +65,15 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
     kpText->SetPosition(0, 13);
     this->Append(kpText);
 
-    key = new GuiImageData(keyboard_key_png);
-    keyOver = new GuiImageData(keyboard_key_over_png);
-    keyMedium = new GuiImageData(keyboard_mediumkey_png);
-    keyMediumOver = new GuiImageData(keyboard_mediumkey_over_png);
-
     trigA = new GuiTrigger;
     trigA->SetSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
 
-    keyBackImg = new GuiImage(keyMedium);
-    keyBackOverImg = new GuiImage(keyMediumOver);
+    keyBackImg = new GuiImage(key);
+    keyBackImg->SetStretch(80, key->GetHeight(), KEY_EDGE);
+    keyBackOverImg = new GuiImage(keyOver);
+    keyBackOverImg->SetStretch(80, key->GetHeight(), KEY_EDGE);
     keyBackText = new GuiText("Back", 20, (GXColor){255, 255, 255, 0xff});
-    keyBack = new GuiButton(keyMedium->GetWidth(), keyMedium->GetHeight());
+    keyBack = new GuiButton(80, key->GetHeight());
     keyBack->SetImage(keyBackImg);
     keyBack->SetImageOver(keyBackOverImg);
     keyBack->SetLabel(keyBackText);
@@ -118,7 +119,6 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
 GuiKeypad::~GuiKeypad()
 {
     delete kpText;
-    delete keyTextbox;
     delete keyTextboxImg;
     delete keyBackText;
     delete keyBackImg;
@@ -126,8 +126,6 @@ GuiKeypad::~GuiKeypad()
     delete keyBack;
     delete key;
     delete keyOver;
-    delete keyMedium;
-    delete keyMediumOver;
     delete trigA;
 
     for(int i=0; i<4; i++)

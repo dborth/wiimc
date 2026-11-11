@@ -729,6 +729,13 @@ class GuiImage : public GuiElement
         //!Sets the number of times to draw the image vertically
         //!\param t Number of times to draw the image
         void SetTileVertical(int t);
+        //!Draws the image over a larger area: the ends keep their size and
+        //!the middle stretches. One GuiImageData can serve several sizes
+        //!\param w Width on screen
+        //!\param h Height on screen
+        //!\param ex Columns at the left and right that keep their size
+        //!\param ey Rows at the top and bottom that keep their size
+        void SetStretch(int w, int h, int ex = 0, int ey = 0);
         //!Constantly called to draw the image
         void Draw();
         //!Gets the image data
@@ -1001,6 +1008,7 @@ typedef struct _keytype {
 } Key;
 
 #define KB_KEYS 47 //!< keys that type a character, space aside
+#define KEY_EDGE 12 //!< columns at each end of a key that keep their size when it stretches
 
 //!On-screen keyboard
 class GuiKeyboard : public GuiWindow
@@ -1031,7 +1039,7 @@ class GuiKeyboard : public GuiWindow
         void PlaceCursor(int x);
         void ReadUsbKeyboard();
         int TextWidth(u32 from, u32 to);
-        GuiButton * NewKey(GuiImageData * img, GuiImageData * over, const char * label, int x, int row, int k);
+        GuiButton * NewKey(int w, const char * label, int x, int row, int k);
         const char * placeholder;
         u32 kbtextmaxlen;
         int shift;
@@ -1051,17 +1059,8 @@ class GuiKeyboard : public GuiWindow
         GuiImage * keyImg[KB_KEYS + KB_SPECIALS];
         GuiImage * keyImgOver[KB_KEYS + KB_SPECIALS];
         GuiText * keyTxt[KB_KEYS + KB_SPECIALS];
-        GuiImageData * keyTextbox;
         GuiImageData * key;
         GuiImageData * keyOver;
-        GuiImageData * keyMedium;
-        GuiImageData * keyMediumOver;
-        GuiImageData * keyWide;
-        GuiImageData * keyWideOver;
-        GuiImageData * keyBackspace;
-        GuiImageData * keyBackspaceOver;
-        GuiImageData * keyLarge;
-        GuiImageData * keyLargeOver;
         GuiImageData * keyArrow;
         GuiTrigger * trigA;
         Key keys[KB_KEYS]; // two chars = less space than one pointer
@@ -1095,11 +1094,8 @@ class GuiKeypad : public GuiWindow
         GuiImage * keyImg[4][3];
         GuiImage * keyImgOver[4][3];
         GuiText * keyTxt[4][3];
-        GuiImageData * keyTextbox;
         GuiImageData * key;
         GuiImageData * keyOver;
-        GuiImageData * keyMedium;
-        GuiImageData * keyMediumOver;
         GuiTrigger * trigA;
         char keys[4][3];
 };

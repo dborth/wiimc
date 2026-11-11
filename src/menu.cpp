@@ -8496,7 +8496,9 @@ static void SetupGui()
     bg = new GuiImageData(bg_sparkle_png);
     navDivider = new GuiImageData(nav_divider_png);
     btnBottom = new GuiImageData(button_bottom_png);
+    btnBottom->SetStretch(768, 72); // the bar is a strip, the same all the way across
     btnBottomOver = new GuiImageData(button_bottom_over_png);
+    btnBottomOver->SetStretch(768, 72);
     arrowRightSmall = new GuiImageData(arrow_right_small_png);
 
     // When using 854x screenwidth, this becomes garbled.

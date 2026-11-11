@@ -634,12 +634,31 @@ class GuiImageData
         //!Gets a pointer to the image data
         //!\return pointer to image data
         u8 * GetImage();
-        //!Gets the image width
+        //!Draws a small image over a larger area: the ends keep their size
+        //!and the middle stretches
+        //!\param w Width on screen
+        //!\param h Height on screen
+        //!\param ex Columns at the left and right that keep their size
+        //!\param ey Rows at the top and bottom that keep their size
+        void SetStretch(int w, int h, int ex = 0, int ey = 0);
+        //!Gets the image width on screen
         //!\return image width
         int GetWidth();
-        //!Gets the image height
+        //!Gets the image height on screen
         //!\return image height
         int GetHeight();
+        //!Gets the width of the stored image
+        //!\return texture width
+        int GetTextureWidth();
+        //!Gets the height of the stored image
+        //!\return texture height
+        int GetTextureHeight();
+        //!Gets the columns at the left and right that keep their size
+        //!\return columns, or -1 when the image is not stretched
+        int GetEdgeX();
+        //!Gets the rows at the top and bottom that keep their size
+        //!\return rows, or -1 when the image is not stretched
+        int GetEdgeY();
         //!Gets the image texture format
         //!\return texture format
         u8 GetFormat();
@@ -652,6 +671,10 @@ class GuiImageData
         u8 format; //!< Texture format
         int height; //!< Height of image
         int width; //!< Width of image
+        int stretchWidth; //!< Width on screen when stretched (0 = not stretched)
+        int stretchHeight; //!< Height on screen when stretched
+        int edgeX; //!< Columns at the left and right that keep their size
+        int edgeY; //!< Rows at the top and bottom that keep their size
 };
 
 //!Display, manage, and manipulate images in the GUI
@@ -731,6 +754,10 @@ class GuiImage : public GuiElement
         int tile; //!< Number of times to draw (tile) the image horizontally
         int tileVertical; //!< Number of times to draw (tile) the image vertically
         int stripe; //!< Alpha value (0-255) to apply a stripe effect to the texture
+        int texWidth; //!< Width of a stretched image's texture
+        int texHeight; //!< Height of a stretched image's texture
+        int edgeX; //!< Columns of a stretched image that keep their size (-1 = not stretched)
+        int edgeY; //!< Rows of a stretched image that keep their size
 };
 
 //!Display, manage, and manipulate text in the GUI

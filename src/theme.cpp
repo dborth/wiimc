@@ -142,7 +142,7 @@ void ThemeTint(GuiImageData *image, int theme)
         return;
     const ThemeArt &art = theme_art[theme];
     // Tiles are always whole, so the size may round up
-    const int w = (image->GetWidth() + 3) & ~3, h = (image->GetHeight() + 3) & ~3;
+    const int w = (image->GetTextureWidth() + 3) & ~3, h = (image->GetTextureHeight() + 3) & ~3;
     const int bytes = w * h * 4;
 
     for (int n = 0; n < bytes; n += 64, t += 64) {

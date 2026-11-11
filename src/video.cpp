@@ -347,6 +347,124 @@ void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
 }
 
 /****************************************************************************
+ * StretchCuts
+ *
+ * Splits one side of a stretched image into its two ends and its middle.
+ * Fills in where each part starts and stops on screen and in the texture,
+ * and returns how many parts there are.
+ ***************************************************************************/
+static int StretchCuts(int size, int texSize, int edge, f32 pos[3][2], f32 tex[3][2])
+{
+    const int mid = texSize - 2*edge;
+    const int span = size - 2*edge;
+    const f32 texel = 1.0f / texSize;
+    int n = 0;
+
+    if(edge > 0)
+    {
+        pos[n][0] = 0;
+        pos[n][1] = edge;
+        tex[n][0] = 0;
+        tex[n][1] = edge * texel;
+        ++n;
+    }
+    if(mid > 0 && span > 0)
+    {
+        // The first and last pixels of the middle take the first and last
+        // texels of the middle whole, so the ends do not blend into it
+        const f32 step = span > 1 ? (f32)(mid - 1) / (span - 1) : 0;
+        pos[n][0] = edge;
+        pos[n][1] = size - edge;
+        tex[n][0] = (edge + 0.5f - 0.5f*step) * texel;
+        tex[n][1] = (texSize - edge - 0.5f + 0.5f*step) * texel;
+        ++n;
+    }
+    if(edge > 0)
+    {
+        pos[n][0] = size - edge;
+        pos[n][1] = size;
+        tex[n][0] = (texSize - edge) * texel;
+        tex[n][1] = 1;
+        ++n;
+    }
+    return n;
+}
+
+/****************************************************************************
+ * Menu_DrawImgStretched
+ *
+ * Draws a small image over a larger area. edgeX columns at the left and
+ * right and edgeY rows at the top and bottom keep their size, and the
+ * middle stretches over the rest. The texture's sides must be multiples
+ * of 4.
+ ***************************************************************************/
+void Menu_DrawImgStretched(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
+    u16 texWidth, u16 texHeight, u16 edgeX, u16 edgeY,
+    f32 scaleX, f32 scaleY, u8 alpha, u8 format)
+{
+    if(data == NULL)
+        return;
+
+    f32 px[3][2], py[3][2], s[3][2], t[3][2];
+    const int nx = StretchCuts(width, texWidth, edgeX, px, s);
+    const int ny = StretchCuts(height, texHeight, edgeY, py, t);
+
+    if(nx == 0 || ny == 0)
+        return;
+
+    GXTexObj texObj;
+
+    GX_InitTexObj(&texObj, data, texWidth, texHeight, format, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GX_LoadTexObj(&texObj, GX_TEXMAP0);
+    GX_InvalidateTexAll();
+
+    GX_SetTevOp (GX_TEVSTAGE0, GX_MODULATE);
+    GX_SetVtxDesc (GX_VA_TEX0, GX_DIRECT);
+    Menu_BlendPremultiplied();
+
+    // Scale around the centre, as Menu_DrawImg does
+    const f32 halfWidth = width * 0.5f;
+    const f32 halfHeight = height * 0.5f;
+    Mtx m, mv;
+
+    guMtxIdentity (m);
+    guMtxScaleApply(m,m,scaleX,scaleY,1.0);
+    guMtxTransApply(m,m, xpos+halfWidth,ypos+halfHeight,0);
+    guMtxConcat (GXmodelView2D, m, mv);
+    GX_LoadPosMtxImm (mv, GX_PNMTX0);
+
+    GX_Begin(GX_QUADS, GX_VTXFMT0, 4*nx*ny);
+    for(int j=0; j < ny; ++j)
+    {
+        for(int i=0; i < nx; ++i)
+        {
+            GX_Position3f32(px[i][0]-halfWidth, py[j][0]-halfHeight, 0);
+            GX_Color4u8(alpha,alpha,alpha,alpha);
+            GX_TexCoord2f32(s[i][0], t[j][0]);
+
+            GX_Position3f32(px[i][1]-halfWidth, py[j][0]-halfHeight, 0);
+            GX_Color4u8(alpha,alpha,alpha,alpha);
+            GX_TexCoord2f32(s[i][1], t[j][0]);
+
+            GX_Position3f32(px[i][1]-halfWidth, py[j][1]-halfHeight, 0);
+            GX_Color4u8(alpha,alpha,alpha,alpha);
+            GX_TexCoord2f32(s[i][1], t[j][1]);
+
+            GX_Position3f32(px[i][0]-halfWidth, py[j][1]-halfHeight, 0);
+            GX_Color4u8(alpha,alpha,alpha,alpha);
+            GX_TexCoord2f32(s[i][0], t[j][1]);
+        }
+    }
+    GX_End();
+
+    GX_LoadPosMtxImm (GXmodelView2D, GX_PNMTX0);
+
+    GX_SetTevOp (GX_TEVSTAGE0, GX_PASSCLR);
+    GX_SetVtxDesc (GX_VA_TEX0, GX_NONE);
+    Menu_BlendStraight();
+}
+
+/****************************************************************************
  * Menu_DrawRectangle
  *
  * Draws a rectangle at the specified coordinates using GX

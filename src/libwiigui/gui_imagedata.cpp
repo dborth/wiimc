@@ -20,6 +20,10 @@ GuiImageData::GuiImageData(const u8 * i)
     data = NULL;
     width = 0;
     height = 0;
+    stretchWidth = 0;
+    stretchHeight = 0;
+    edgeX = 0;
+    edgeY = 0;
     format = GX_TF_RGBA8;
 
     if(i)
@@ -31,6 +35,10 @@ GuiImageData::GuiImageData(const u8 * i, int s, u8 f)
     data = NULL;
     width = 0;
     height = 0;
+    stretchWidth = 0;
+    stretchHeight = 0;
+    edgeX = 0;
+    edgeY = 0;
     format = f;
 
     if(!i || s < 8)
@@ -126,14 +134,42 @@ u8 * GuiImageData::GetImage()
     return data;
 }
 
+void GuiImageData::SetStretch(int w, int h, int ex, int ey)
+{
+    stretchWidth = w;
+    stretchHeight = h;
+    edgeX = ex;
+    edgeY = ey;
+}
+
 int GuiImageData::GetWidth()
 {
-    return width;
+    return stretchWidth > 0 ? stretchWidth : width;
 }
 
 int GuiImageData::GetHeight()
 {
+    return stretchWidth > 0 ? stretchHeight : height;
+}
+
+int GuiImageData::GetTextureWidth()
+{
+    return width;
+}
+
+int GuiImageData::GetTextureHeight()
+{
     return height;
+}
+
+int GuiImageData::GetEdgeX()
+{
+    return stretchWidth > 0 ? edgeX : -1;
+}
+
+int GuiImageData::GetEdgeY()
+{
+    return stretchWidth > 0 ? edgeY : -1;
 }
 
 u8 GuiImageData::GetFormat()

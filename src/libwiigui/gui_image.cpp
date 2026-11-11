@@ -21,6 +21,7 @@ GuiImage::GuiImage()
     image = NULL;
     width = 0;
     height = 0;
+    edgeX = -1;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -34,12 +35,17 @@ GuiImage::GuiImage(GuiImageData * img)
     image = NULL;
     width = 0;
     height = 0;
+    edgeX = -1;
     if(img)
     {
         image = img->GetImage();
         width = img->GetWidth();
         height = img->GetHeight();
         format = img->GetFormat();
+        texWidth = img->GetTextureWidth();
+        texHeight = img->GetTextureHeight();
+        edgeX = img->GetEdgeX();
+        edgeY = img->GetEdgeY();
     }
     imageangle = 0;
     tile = -1;
@@ -54,6 +60,7 @@ GuiImage::GuiImage(u8 * img, int w, int h)
     image = img;
     width = w;
     height = h;
+    edgeX = -1;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -67,6 +74,7 @@ GuiImage::GuiImage(int w, int h, GXColor c)
     image = (u8 *)gui_memalign (32, w * h << 2);
     width = w;
     height = h;
+    edgeX = -1;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -149,12 +157,17 @@ void GuiImage::SetImage(GuiImageData * img)
     image = NULL;
     width = 0;
     height = 0;
+    edgeX = -1;
     if(img)
     {
         image = img->GetImage();
         width = img->GetWidth();
         height = img->GetHeight();
         format = img->GetFormat();
+        texWidth = img->GetTextureWidth();
+        texHeight = img->GetTextureHeight();
+        edgeX = img->GetEdgeX();
+        edgeY = img->GetEdgeY();
     }
     imgType = IMAGE_DATA;
 }
@@ -164,6 +177,7 @@ void GuiImage::SetImage(u8 * img, int w, int h)
     image = NULL;
     width = 0;
     height = 0;
+    edgeX = -1;
     if(img)
     {
         DCFlushRange(img, w*h*4);
@@ -298,7 +312,11 @@ void GuiImage::Draw()
     int currTop = this->GetTop();
     int alpha = this->GetAlpha();
 
-    if(tile >= 0)
+    if(edgeX >= 0)
+    {
+        Menu_DrawImgStretched(currLeft, currTop, width, height, image, texWidth, texHeight, edgeX, edgeY, currScaleX, currScaleY, alpha, format);
+    }
+    else if(tile >= 0)
     {
         for(int i=0; i<tile; ++i)
         {

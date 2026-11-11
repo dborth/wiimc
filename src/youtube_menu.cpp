@@ -36,6 +36,8 @@ extern GuiWindow *mainWindow;
 #define TILES         6
 #define CARD_W        580
 #define CARD_H        96
+#define BOX_EDGE_X    8         // columns and rows at a box's corners that keep
+#define BOX_EDGE_Y    6         // their size when the box image stretches
 
 typedef struct
 {
@@ -312,10 +314,10 @@ static bool SearchKeyboard(char *query)
     cancelBtn.SetEffectGrow();
 
     // one row of suggestions, in the gap between the text box and the keys
-    GuiImageData chip(yt_chip_png);
-    GuiImageData chipOver(yt_chip_over_png);
-    chip.SetStretch(176, 28, 8);
-    chipOver.SetStretch(176, 28, 8);
+    GuiImageData chip(yt_box_png);
+    GuiImageData chipOver(yt_box_over_png);
+    chip.SetStretch(176, 28, BOX_EDGE_X, BOX_EDGE_Y);
+    chipOver.SetStretch(176, 28, BOX_EDGE_X, BOX_EDGE_Y);
     GuiImage *chipImg[SUGGESTIONS], *chipImgOver[SUGGESTIONS];
     GuiText *chipTxt[SUGGESTIONS];
     GuiButton *chipBtn[SUGGESTIONS];
@@ -758,19 +760,19 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     GuiTrigger trigB;
     trigB.SetButtonOnlyTrigger(-1, WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B, PAD_BUTTON_B, CTR_BUTTON_B);
 
-    // The images hold the two ends and a short middle, which stretches
-    GuiImageData bar(yt_bar_png), barOver(yt_bar_over_png);
-    GuiImageData tile(yt_tile_png), tileOver(yt_tile_over_png);
-    GuiImageData card(yt_card_png), cardOver(yt_card_over_png);
-    GuiImageData button(yt_button_png), buttonOver(yt_button_over_png);
-    bar.SetStretch(CARD_W, 44, 8);
-    barOver.SetStretch(CARD_W, 44, 8);
-    tile.SetStretch(280, 60, 8);
-    tileOver.SetStretch(280, 60, 8);
-    card.SetStretch(CARD_W, CARD_H, 8);
-    cardOver.SetStretch(CARD_W, CARD_H, 8);
-    button.SetStretch(120, 36, 8);
-    buttonOver.SetStretch(120, 36, 8);
+    // Every box is the one box image, stretched to its own size
+    GuiImageData bar(yt_box_png), barOver(yt_box_over_png);
+    GuiImageData tile(yt_box_png), tileOver(yt_box_over_png);
+    GuiImageData card(yt_box_png), cardOver(yt_box_over_png);
+    GuiImageData button(yt_box_png), buttonOver(yt_box_over_png);
+    bar.SetStretch(CARD_W, 44, BOX_EDGE_X, BOX_EDGE_Y);
+    barOver.SetStretch(CARD_W, 44, BOX_EDGE_X, BOX_EDGE_Y);
+    tile.SetStretch(280, 60, BOX_EDGE_X, BOX_EDGE_Y);
+    tileOver.SetStretch(280, 60, BOX_EDGE_X, BOX_EDGE_Y);
+    card.SetStretch(CARD_W, CARD_H, BOX_EDGE_X, BOX_EDGE_Y);
+    cardOver.SetStretch(CARD_W, CARD_H, BOX_EDGE_X, BOX_EDGE_Y);
+    button.SetStretch(120, 36, BOX_EDGE_X, BOX_EDGE_Y);
+    buttonOver.SetStretch(120, 36, BOX_EDGE_X, BOX_EDGE_Y);
     GuiImageData searchIcon(yt_icon_search_png);
     GuiImageData **tileIcon = sc.tileIcon;
 
@@ -828,10 +830,10 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
     // where lists and videos come from, first in the row under the tiles
     int rowY = 162 + 3 * (tile.GetHeight() + 12);
-    GuiImageData *sourceData = new GuiImageData(yt_chip_png);
-    GuiImageData *sourceDataOver = new GuiImageData(yt_chip_over_png);
-    sourceData->SetStretch(144, 28, 8);
-    sourceDataOver->SetStretch(144, 28, 8);
+    GuiImageData *sourceData = new GuiImageData(yt_box_png);
+    GuiImageData *sourceDataOver = new GuiImageData(yt_box_over_png);
+    sourceData->SetStretch(144, 28, BOX_EDGE_X, BOX_EDGE_Y);
+    sourceDataOver->SetStretch(144, 28, BOX_EDGE_X, BOX_EDGE_Y);
     sc.sourceTxt = new GuiText(NULL, 15, (GXColor){200, 200, 205, 255});
     sc.sourceTxt->SetMaxWidth(sourceData->GetWidth() - 8);
     sc.source = new GuiButton(sourceData->GetWidth(), sourceData->GetHeight());
@@ -845,10 +847,10 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     w.Append(sc.source);
 
     // the search's filters, after it
-    GuiImageData *filterData = new GuiImageData(yt_chip_png);
-    GuiImageData *filterDataOver = new GuiImageData(yt_chip_over_png);
-    filterData->SetStretch(104, 28, 8);
-    filterDataOver->SetStretch(104, 28, 8);
+    GuiImageData *filterData = new GuiImageData(yt_box_png);
+    GuiImageData *filterDataOver = new GuiImageData(yt_box_over_png);
+    filterData->SetStretch(104, 28, BOX_EDGE_X, BOX_EDGE_Y);
+    filterDataOver->SetStretch(104, 28, BOX_EDGE_X, BOX_EDGE_Y);
     GuiImage *filterImg[FILTERS], *filterImgOver[FILTERS];
     for (int f = 0; f < FILTERS; f++)
     {

@@ -14,6 +14,7 @@
 
 #define THEMES ((int)(sizeof(theme_art) / sizeof(theme_art[0])))
 #define THEME_MAX_WIDTH 1024
+#define THEME_DITHER 3 // brightness steps
 
 int ThemeCount()
 {
@@ -33,8 +34,10 @@ int ThemeFind(const char *name)
     return -1;
 }
 
-// Interleaved gradient noise. The copy filter averages three lines, so the
-// dither is two levels wide to leave one level after it.
+// Interleaved gradient noise, THEME_DITHER steps wide. The background is
+// drawn at 200 of 255, the flicker filter averages three lines, and the TV
+// signal has fewer steps than the picture. Each rounds again, and a dither
+// two steps wide did not survive them.
 static u8 dither[64][64];
 static bool ditherReady = false;
 
@@ -118,7 +121,7 @@ void ThemeRenderBackground(GuiImageData *bg, int theme)
                 const int *row = fieldRow[i >> 2];
                 int v = (row[xi] * (256 - xw) + row[xi + 1] * xw) >> 8;
                 v += (t[i * 2 + 1] << 8) / THEME_SPARKLE_SCALE; // the grey art holds the sparkles
-                const int d = (dither[y & 63][x & 63] - 128) * 2 + 128;
+                const int d = (dither[y & 63][x & 63] - 128) * THEME_DITHER + 128;
 
                 u8 out[3];
                 for (int c = 0; c < 3; c++) {

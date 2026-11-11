@@ -85,9 +85,7 @@ static GuiImageData *navDivider = NULL;
 static GuiImageData *btnBottom = NULL;
 static GuiImageData *btnBottomOver = NULL;
 static GuiImageData *arrowRightSmall = NULL;
-static GuiImageData *pointer[4] = { NULL, NULL, NULL, NULL };
-static const u8 *pointerImg[4] = { NULL, NULL, NULL, NULL };
-static const u8 *pointerGrabImg[4] = { NULL, NULL, NULL, NULL };
+static GuiImageData *pointer = NULL;
 static GuiImageData *throbber = NULL;
 static GuiImageData *progressLeft = NULL;
 static GuiImageData *progressMid = NULL;
@@ -1019,7 +1017,7 @@ extern "C" void DoMPlayerGuiDraw()
 
     if(userInput[0].wpad->ir.valid)
         Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-            96, 96, pointer[0]->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8);
+            96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8);
 
     DoRumble(0);
     mainWindow->Update(&userInput[3]);
@@ -1498,7 +1496,7 @@ static void *GuiThread (void *arg)
 
         if(userInput[0].wpad->ir.valid)
             Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-                96, 96, pointer[0]->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8);
+                96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8);
 
         DoRumble(0);
         TabBarInput();
@@ -8450,18 +8448,7 @@ static void SetupGui()
 
     // pointers
 
-    pointerImg[0] = player1_point_png;
-    pointerImg[1] = player2_point_png;
-    pointerImg[2] = player3_point_png;
-    pointerImg[3] = player4_point_png;
-    pointerGrabImg[0] = grab_png;
-    pointerGrabImg[1] = grab_png;
-    pointerGrabImg[2] = grab_png;
-    pointerGrabImg[3] = grab_png;
-    pointer[0] = new GuiImageData(pointerImg[0]);
-    pointer[1] = new GuiImageData(pointerImg[1]);
-    pointer[2] = new GuiImageData(pointerImg[2]);
-    pointer[3] = new GuiImageData(pointerImg[3]);
+    pointer = new GuiImageData(player1_point_png);
 
     // triggers
 

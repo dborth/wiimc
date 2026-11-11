@@ -5302,9 +5302,12 @@ static void ScreenZoomWindow()
     GuiWindow *w = new GuiWindow(200,200);
     w->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 
-    GuiImageData arrowLeft(arrow_left_png);
+    // The other arrows are the up arrow, mirrored and turned
+    GuiImageData arrowLeft(arrow_up_png);
+    arrowLeft.SetTurn(3, true);
     GuiImage arrowLeftImg(&arrowLeft);
-    GuiImageData arrowLeftOver(arrow_left_over_png);
+    GuiImageData arrowLeftOver(arrow_up_over_png);
+    arrowLeftOver.SetTurn(3, true);
     GuiImage arrowLeftOverImg(&arrowLeftOver);
     GuiButton arrowLeftBtn(arrowLeft.GetWidth(), arrowLeft.GetHeight());
     arrowLeftBtn.SetImage(&arrowLeftImg);
@@ -5316,9 +5319,11 @@ static void ScreenZoomWindow()
     arrowLeftBtn.SetSelectable(false);
     arrowLeftBtn.SetUpdateCallback(ScreenZoomWindowLeftClick);
 
-    GuiImageData arrowRight(arrow_right_png);
+    GuiImageData arrowRight(arrow_up_png);
+    arrowRight.SetTurn(1);
     GuiImage arrowRightImg(&arrowRight);
-    GuiImageData arrowRightOver(arrow_right_over_png);
+    GuiImageData arrowRightOver(arrow_up_over_png);
+    arrowRightOver.SetTurn(1);
     GuiImage arrowRightOverImg(&arrowRightOver);
     GuiButton arrowRightBtn(arrowRight.GetWidth(), arrowRight.GetHeight());
     arrowRightBtn.SetImage(&arrowRightImg);
@@ -5344,9 +5349,11 @@ static void ScreenZoomWindow()
     arrowUpBtn.SetSelectable(false);
     arrowUpBtn.SetUpdateCallback(ScreenZoomWindowUpClick);
 
-    GuiImageData arrowDown(arrow_down_png);
+    GuiImageData arrowDown(arrow_up_png);
+    arrowDown.SetTurn(2, true);
     GuiImage arrowDownImg(&arrowDown);
-    GuiImageData arrowDownOver(arrow_down_over_png);
+    GuiImageData arrowDownOver(arrow_up_over_png);
+    arrowDownOver.SetTurn(2, true);
     GuiImage arrowDownOverImg(&arrowDownOver);
     GuiButton arrowDownBtn(arrowDown.GetWidth(), arrowDown.GetHeight());
     arrowDownBtn.SetImage(&arrowDownImg);
@@ -5422,9 +5429,11 @@ static void ScreenPositionWindow()
     w->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
     w->SetPosition(0, 0);
 
-    GuiImageData arrowLeft(arrow_left_png);
+    GuiImageData arrowLeft(arrow_up_png);
+    arrowLeft.SetTurn(3, true);
     GuiImage arrowLeftImg(&arrowLeft);
-    GuiImageData arrowLeftOver(arrow_left_over_png);
+    GuiImageData arrowLeftOver(arrow_up_over_png);
+    arrowLeftOver.SetTurn(3, true);
     GuiImage arrowLeftOverImg(&arrowLeftOver);
     GuiButton arrowLeftBtn(arrowLeft.GetWidth(), arrowLeft.GetHeight());
     arrowLeftBtn.SetImage(&arrowLeftImg);
@@ -5435,9 +5444,11 @@ static void ScreenPositionWindow()
     arrowLeftBtn.SetSelectable(false);
     arrowLeftBtn.SetUpdateCallback(ScreenPositionWindowLeftClick);
 
-    GuiImageData arrowRight(arrow_right_png);
+    GuiImageData arrowRight(arrow_up_png);
+    arrowRight.SetTurn(1);
     GuiImage arrowRightImg(&arrowRight);
-    GuiImageData arrowRightOver(arrow_right_over_png);
+    GuiImageData arrowRightOver(arrow_up_over_png);
+    arrowRightOver.SetTurn(1);
     GuiImage arrowRightOverImg(&arrowRightOver);
     GuiButton arrowRightBtn(arrowRight.GetWidth(), arrowRight.GetHeight());
     arrowRightBtn.SetImage(&arrowRightImg);
@@ -5461,9 +5472,11 @@ static void ScreenPositionWindow()
     arrowUpBtn.SetSelectable(false);
     arrowUpBtn.SetUpdateCallback(ScreenPositionWindowUpClick);
 
-    GuiImageData arrowDown(arrow_down_png);
+    GuiImageData arrowDown(arrow_up_png);
+    arrowDown.SetTurn(2, true);
     GuiImage arrowDownImg(&arrowDown);
-    GuiImageData arrowDownOver(arrow_down_over_png);
+    GuiImageData arrowDownOver(arrow_up_over_png);
+    arrowDownOver.SetTurn(2, true);
     GuiImage arrowDownOverImg(&arrowDownOver);
     GuiButton arrowDownBtn(arrowDown.GetWidth(), arrowDown.GetHeight());
     arrowDownBtn.SetImage(&arrowDownImg);
@@ -8486,19 +8499,26 @@ static void SetupGui()
     throbber = new GuiImageData(throbber_png);
     progressLeft = new GuiImageData(progressbar_left_png);
     progressMid = new GuiImageData(progressbar_mid_png);
-    progressRight = new GuiImageData(progressbar_right_png);
+    // The right end is the left end mirrored, and the volume bar is the
+    // progress bar turned upright
+    progressRight = new GuiImageData(progressbar_left_png);
+    progressRight->SetTurn(0, true);
     // One image holds the two ends of an empty bar, at any length
     progressEmpty = new GuiImageData(progressbar_empty_png);
     progressEmpty->SetStretch(360, 16, 8);
     progressLongEmpty = new GuiImageData(progressbar_empty_png);
     progressLongEmpty->SetStretch(560, 16, 8);
     progressLine = new GuiImageData(progressbar_line_png);
-    volumeTop = new GuiImageData(volume_top_png);
-    volumeMid = new GuiImageData(volume_mid_png);
-    volumeBottom = new GuiImageData(volume_bottom_png);
+    volumeTop = new GuiImageData(progressbar_left_png);
+    volumeTop->SetTurn(1);
+    volumeMid = new GuiImageData(progressbar_mid_png);
+    volumeMid->SetTurn(1);
+    volumeBottom = new GuiImageData(progressbar_left_png);
+    volumeBottom->SetTurn(1, true);
     volumeEmpty = new GuiImageData(volume_empty_png);
     volumeEmpty->SetStretch(16, 140, 0, 8);
-    volumeLine = new GuiImageData(volume_line_png);
+    volumeLine = new GuiImageData(progressbar_line_png);
+    volumeLine->SetTurn(1);
 
     bg = new GuiImageData(bg_sparkle_png);
     navDivider = new GuiImageData(nav_divider_png);
@@ -8514,13 +8534,15 @@ static void SetupGui()
         disabled->SetScaleX(1.112f);
     actionbarLeft = new GuiImageData(actionbar_left_png);
     actionbarMid = new GuiImageData(actionbar_mid_png);
-    actionbarRight = new GuiImageData(actionbar_right_png);
+    actionbarRight = new GuiImageData(actionbar_left_png);
+    actionbarRight->SetTurn(0, true);
     actionbarBackward = new GuiImageData(actionbar_backward_png);
     actionbarPause = new GuiImageData(actionbar_pause_png);
     actionbarStop = new GuiImageData(actionbar_stop_png);
     actionbarSettings = new GuiImageData(actionbar_settings_png);
     actionbarPlay = new GuiImageData(actionbar_play_png);
-    actionbarForward = new GuiImageData(actionbar_forward_png);
+    actionbarForward = new GuiImageData(actionbar_backward_png);
+    actionbarForward->SetTurn(0, true);
     actionbarRotate = new  GuiImageData(actionbar_continuous_png);
     actionbarSingle = new GuiImageData(actionbar_single_png);
     actionbarContinuous = new GuiImageData(actionbar_continuous_png);
@@ -8529,7 +8551,8 @@ static void SetupGui()
     actionbarClose = new GuiImageData(actionbar_close_png);
     actionbarPlaylist = new GuiImageData(actionbar_playlist_png);
     actionbarVolume = new GuiImageData(actionbar_volume_png);
-    actionbarThrough = new GuiImageData(actionbar_through_png);
+    actionbarThrough = new GuiImageData(actionbar_single_png);
+    actionbarThrough->SetTurn(1);
 
     // video bar
 

@@ -641,6 +641,11 @@ class GuiImageData
         //!\param ex Columns at the left and right that keep their size
         //!\param ey Rows at the top and bottom that keep their size
         void SetStretch(int w, int h, int ex = 0, int ey = 0);
+        //!Draws the image mirrored left to right, turned, or both. The mirror
+        //!comes first. Not for stretched images
+        //!\param quarterTurns Quarter turns clockwise (0-3)
+        //!\param mirrored Whether to mirror the image
+        void SetTurn(int quarterTurns, bool mirrored = false);
         //!Gets the image width on screen
         //!\return image width
         int GetWidth();
@@ -659,6 +664,12 @@ class GuiImageData
         //!Gets the rows at the top and bottom that keep their size
         //!\return rows, or -1 when the image is not stretched
         int GetEdgeY();
+        //!Gets the quarter turns clockwise to draw the image with
+        //!\return quarter turns (0-3)
+        int GetTurns();
+        //!Gets whether the image is drawn mirrored
+        //!\return true when mirrored
+        bool GetMirror();
         //!Gets the image texture format
         //!\return texture format
         u8 GetFormat();
@@ -675,6 +686,8 @@ class GuiImageData
         int stretchHeight; //!< Height on screen when stretched
         int edgeX; //!< Columns at the left and right that keep their size
         int edgeY; //!< Rows at the top and bottom that keep their size
+        int turns; //!< Quarter turns clockwise to draw the image with
+        bool mirror; //!< Whether the image is drawn mirrored
 };
 
 //!Display, manage, and manipulate images in the GUI
@@ -758,6 +771,8 @@ class GuiImage : public GuiElement
         int texHeight; //!< Height of a stretched image's texture
         int edgeX; //!< Columns of a stretched image that keep their size (-1 = not stretched)
         int edgeY; //!< Rows of a stretched image that keep their size
+        int turns; //!< Quarter turns clockwise to draw the image with
+        bool mirror; //!< Whether the image is drawn mirrored
 };
 
 //!Display, manage, and manipulate text in the GUI

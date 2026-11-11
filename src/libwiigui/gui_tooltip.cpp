@@ -23,7 +23,8 @@ GuiTooltip::GuiTooltip(const char *t)
     {
         tooltipLeft = new GuiImageData(tooltip_left_png);
         tooltipTile = new GuiImageData(tooltip_tile_png);
-        tooltipRight = new GuiImageData(tooltip_right_png);
+        tooltipRight = new GuiImageData(tooltip_left_png);
+        tooltipRight->SetTurn(0, true);
     }
 
     leftImage.SetImage(tooltipLeft);

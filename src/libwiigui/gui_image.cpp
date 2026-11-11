@@ -22,6 +22,8 @@ GuiImage::GuiImage()
     width = 0;
     height = 0;
     edgeX = -1;
+    turns = 0;
+    mirror = false;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -36,6 +38,8 @@ GuiImage::GuiImage(GuiImageData * img)
     width = 0;
     height = 0;
     edgeX = -1;
+    turns = 0;
+    mirror = false;
     if(img)
     {
         image = img->GetImage();
@@ -46,6 +50,8 @@ GuiImage::GuiImage(GuiImageData * img)
         texHeight = img->GetTextureHeight();
         edgeX = img->GetEdgeX();
         edgeY = img->GetEdgeY();
+        turns = img->GetTurns();
+        mirror = img->GetMirror();
     }
     imageangle = 0;
     tile = -1;
@@ -61,6 +67,8 @@ GuiImage::GuiImage(u8 * img, int w, int h)
     width = w;
     height = h;
     edgeX = -1;
+    turns = 0;
+    mirror = false;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -75,6 +83,8 @@ GuiImage::GuiImage(int w, int h, GXColor c)
     width = w;
     height = h;
     edgeX = -1;
+    turns = 0;
+    mirror = false;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -158,6 +168,8 @@ void GuiImage::SetImage(GuiImageData * img)
     width = 0;
     height = 0;
     edgeX = -1;
+    turns = 0;
+    mirror = false;
     if(img)
     {
         image = img->GetImage();
@@ -168,6 +180,8 @@ void GuiImage::SetImage(GuiImageData * img)
         texHeight = img->GetTextureHeight();
         edgeX = img->GetEdgeX();
         edgeY = img->GetEdgeY();
+        turns = img->GetTurns();
+        mirror = img->GetMirror();
     }
     imgType = IMAGE_DATA;
 }
@@ -178,6 +192,8 @@ void GuiImage::SetImage(u8 * img, int w, int h)
     width = 0;
     height = 0;
     edgeX = -1;
+    turns = 0;
+    mirror = false;
     if(img)
     {
         DCFlushRange(img, w*h*4);
@@ -312,6 +328,27 @@ void GuiImage::Draw()
     int currTop = this->GetTop();
     int alpha = this->GetAlpha();
 
+    // A mirrored or turned image is drawn around the centre of the space it
+    // takes on screen. After a quarter turn the texture's sides and scales
+    // run the other way.
+    int drawLeft = currLeft, drawTop = currTop;
+    int drawWidth = width, drawHeight = height;
+    float drawScaleX = currScaleX, drawScaleY = currScaleY;
+
+    if(turns & 1)
+    {
+        drawWidth = height;
+        drawHeight = width;
+        drawLeft += (width - height) / 2;
+        drawTop += (height - width) / 2;
+        drawScaleX = currScaleY;
+        drawScaleY = currScaleX;
+    }
+    if(mirror)
+        drawScaleX = -drawScaleX;
+
+    float angle = imageangle + 90.0f * turns;
+
     if(edgeX >= 0)
     {
         Menu_DrawImgStretched(currLeft, currTop, width, height, image, texWidth, texHeight, edgeX, edgeY, currScaleX, currScaleY, alpha, format);
@@ -320,19 +357,19 @@ void GuiImage::Draw()
     {
         for(int i=0; i<tile; ++i)
         {
-            Menu_DrawImg(currLeft+width*i, currTop, width, height, image, imageangle, currScaleX, currScaleY, alpha, format);
+            Menu_DrawImg(drawLeft+width*i, drawTop, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format);
         }
     }
     else if(tileVertical >= 0)
     {
         for(int i=0; i<tileVertical; ++i)
         {
-            Menu_DrawImg(currLeft, currTop+height*i, width, height, image, imageangle, currScaleX, currScaleY, alpha, format);
+            Menu_DrawImg(drawLeft, drawTop+height*i, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format);
         }
     }
     else
     {
-        Menu_DrawImg(currLeft, currTop, width, height, image, imageangle, currScaleX, currScaleY, alpha, format);
+        Menu_DrawImg(drawLeft, drawTop, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format);
     }
 
     if(stripe > 0)

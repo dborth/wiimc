@@ -57,9 +57,12 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
     scrollbarBottomImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
     scrollbarBottomImg->SetPosition(-45, height-57);
 
-    arrowDown = new GuiImageData(arrow_down_png);
+    // The down arrow is the up arrow, mirrored and turned
+    arrowDown = new GuiImageData(arrow_up_png);
+    arrowDown->SetTurn(2, true);
     arrowDownImg = new GuiImage(arrowDown);
-    arrowDownOver = new GuiImageData(arrow_down_over_png);
+    arrowDownOver = new GuiImageData(arrow_up_over_png);
+    arrowDownOver->SetTurn(2, true);
     arrowDownOverImg = new GuiImage(arrowDownOver);
     arrowUp = new GuiImageData(arrow_up_png);
     arrowUpImg = new GuiImage(arrowUp);

@@ -24,6 +24,8 @@ GuiImageData::GuiImageData(const u8 * i)
     stretchHeight = 0;
     edgeX = 0;
     edgeY = 0;
+    turns = 0;
+    mirror = false;
     format = GX_TF_RGBA8;
 
     if(i)
@@ -39,6 +41,8 @@ GuiImageData::GuiImageData(const u8 * i, int s, u8 f)
     stretchHeight = 0;
     edgeX = 0;
     edgeY = 0;
+    turns = 0;
+    mirror = false;
     format = f;
 
     if(!i || s < 8)
@@ -142,14 +146,34 @@ void GuiImageData::SetStretch(int w, int h, int ex, int ey)
     edgeY = ey;
 }
 
+void GuiImageData::SetTurn(int quarterTurns, bool mirrored)
+{
+    turns = quarterTurns & 3;
+    mirror = mirrored;
+}
+
 int GuiImageData::GetWidth()
 {
-    return stretchWidth > 0 ? stretchWidth : width;
+    if(stretchWidth > 0)
+        return stretchWidth;
+    return (turns & 1) ? height : width;
 }
 
 int GuiImageData::GetHeight()
 {
-    return stretchWidth > 0 ? stretchHeight : height;
+    if(stretchWidth > 0)
+        return stretchHeight;
+    return (turns & 1) ? width : height;
+}
+
+int GuiImageData::GetTurns()
+{
+    return turns;
+}
+
+bool GuiImageData::GetMirror()
+{
+    return mirror;
 }
 
 int GuiImageData::GetTextureWidth()

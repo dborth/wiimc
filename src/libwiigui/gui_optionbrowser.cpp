@@ -37,7 +37,8 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
 
     scrollbarTop = new GuiImageData(scrollbar_top_png);
     scrollbarMid = new GuiImageData(scrollbar_mid_png);
-    scrollbarBottom = new GuiImageData(scrollbar_bottom_png);
+    scrollbarBottom = new GuiImageData(scrollbar_top_png);
+    scrollbarBottom->SetTurn(2, true); // upside down
     scrollbarTopImg = new GuiImage(scrollbarTop);
     scrollbarTopImg->SetParent(this);
     scrollbarTopImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);

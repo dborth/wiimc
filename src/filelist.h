@@ -74,7 +74,6 @@
 #include "dialogue_box_png.h"
 #include "scrollbar_top_png.h"
 #include "scrollbar_mid_png.h"
-#include "scrollbar_bottom_png.h"
 #include "scrollbar_box_over_png.h"
 #include "keyboard_key_png.h"
 #include "keyboard_key_over_png.h"

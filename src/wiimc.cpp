@@ -1235,6 +1235,7 @@ int main(int argc, char *argv[])
         if(ExitRequested)
             break;
 
+        SetCopyFilterForMenu(false);
         MPlayerMenu();
     }
 

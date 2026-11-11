@@ -74,9 +74,38 @@ void TakeScreenshot()
     EnableVideoImg();
 }
 
+static bool menuOnScreen = false;
+
+/****************************************************************************
+ * UpdateCopyFilter
+ *
+ * Picks the filter for the copy to the TV picture. The flicker filter
+ * blends each line with the two around it. An interlaced TV shows every
+ * other line in turn, so a detail one line high, such as a button's edge,
+ * flickers or cannot be seen without it. The menus get it on such a TV.
+ * A video gets it when the Deflicker setting asks for it.
+ ***************************************************************************/
+void UpdateCopyFilter()
+{
+    bool interlaced = (vmode->viTVMode & 3) == VI_INTERLACE;
+
+    if(WiiSettings.videoDf == 1 || (menuOnScreen && interlaced && WiiSettings.night == 0))
+        SetDf();
+    else
+        SetDfOff();
+}
+
+void SetCopyFilterForMenu(bool menu)
+{
+    menuOnScreen = menu;
+    UpdateCopyFilter();
+}
+
 void ResetVideo_Menu()
 {
     Mtx44 p;
+
+    SetCopyFilterForMenu(true);
 
     GX_SetNumChans(1);
     GX_SetNumTevStages(1);
@@ -149,6 +178,9 @@ void fadein_copyfilter()
     u8* vfilter = sharp;
 
     GX_SetCopyFilter(vmode->aa,vmode->sample_pattern,GX_TRUE,vfilter);
+
+    if (!fade_not)
+        UpdateCopyFilter(); // the fade is over
 
     GX_Flush();
 
@@ -608,10 +640,7 @@ void SetInterlaceOff()
         SetDoubleStrikeOff();
 
     //handle deflicker
-    if(WiiSettings.videoDf == 1)
-        SetDf();
-    else
-        SetDfOff();
+    UpdateCopyFilter();
     //handle 240p and 576p
     if(WiiSettings.doubleStrike == 1)
         SetDoubleStrike();

@@ -5789,10 +5789,7 @@ static void MenuSettingsVideos()
                 }
                 if (WiiSettings.doubleStrike == 1) // No df in 240p mode
                     WiiSettings.videoDf = 0;
-                if (WiiSettings.videoDf == 1)
-                    SetDf();
-                else
-                    SetDfOff();
+                UpdateCopyFilter();
                 break;
             case 14:
                 WiiSettings.viWidth ^= 1;

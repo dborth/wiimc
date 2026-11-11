@@ -93,7 +93,6 @@ static GuiImageData *progressLeft = NULL;
 static GuiImageData *progressMid = NULL;
 static GuiImageData *progressRight = NULL;
 static GuiImageData *progressEmpty = NULL;
-static GuiImageData *progressShortEmpty = NULL;
 static GuiImageData *progressLongEmpty = NULL;
 static GuiImageData *progressLine = NULL;
 static GuiImageData *volumeTop = NULL;
@@ -8488,14 +8487,17 @@ static void SetupGui()
     progressLeft = new GuiImageData(progressbar_left_png);
     progressMid = new GuiImageData(progressbar_mid_png);
     progressRight = new GuiImageData(progressbar_right_png);
+    // One image holds the two ends of an empty bar, at any length
     progressEmpty = new GuiImageData(progressbar_empty_png);
-    progressShortEmpty = new GuiImageData(progressbar_short_empty_png);
-    progressLongEmpty = new GuiImageData(progressbar_long_empty_png);
+    progressEmpty->SetStretch(360, 16, 8);
+    progressLongEmpty = new GuiImageData(progressbar_empty_png);
+    progressLongEmpty->SetStretch(560, 16, 8);
     progressLine = new GuiImageData(progressbar_line_png);
     volumeTop = new GuiImageData(volume_top_png);
     volumeMid = new GuiImageData(volume_mid_png);
     volumeBottom = new GuiImageData(volume_bottom_png);
     volumeEmpty = new GuiImageData(volume_empty_png);
+    volumeEmpty->SetStretch(16, 140, 0, 8);
     volumeLine = new GuiImageData(volume_line_png);
 
     bg = new GuiImageData(bg_sparkle_png);

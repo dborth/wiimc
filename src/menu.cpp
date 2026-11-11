@@ -252,19 +252,16 @@ static GuiTooltip *logoBtnTip = NULL;
 static GuiImageData *logo = NULL;
 static GuiImage *logoBtnImg = NULL;
 static GuiImageData *navHighlight = NULL;
-static GuiImageData *videos = NULL;
+// A plain icon at the top is its highlighted image, dimmed
+#define NAV_PLAIN_ALPHA 160
 static GuiImageData *videosOver = NULL;
 static GuiImageData *videosOn = NULL;
-static GuiImageData *music = NULL;
 static GuiImageData *musicOver = NULL;
 static GuiImageData *musicOn = NULL;
-static GuiImageData *dvd = NULL;
 static GuiImageData *dvdOver = NULL;
 static GuiImageData *dvdOn = NULL;
-static GuiImageData *online = NULL;
 static GuiImageData *onlineOver = NULL;
 static GuiImageData *onlineOn = NULL;
-static GuiImageData *settings = NULL;
 static GuiImageData *settingsOver = NULL;
 static GuiImageData *settingsOn = NULL;
 static GuiTooltip *videosBtnTip = NULL;
@@ -8992,24 +8989,20 @@ static void SetupGui()
     menuWindow->Append(logoBtn);
 
     navHighlight = new GuiImageData (nav_highlight_png);
-    videos = new GuiImageData (nav_videos_png);
     videosOver = new GuiImageData (nav_videos_over_png);
     videosOn = new GuiImageData (nav_videos_on_png);
-    music = new GuiImageData (nav_music_png);
     musicOver = new GuiImageData (nav_music_over_png);
     musicOn = new GuiImageData (nav_music_on_png);
-    dvd = new GuiImageData (nav_dvd_png);
     dvdOver = new GuiImageData (nav_dvd_over_png);
     dvdOn = new GuiImageData (nav_dvd_on_png);
-    online = new GuiImageData (nav_onlinemedia_png);
     onlineOver = new GuiImageData (nav_onlinemedia_over_png);
     onlineOn = new GuiImageData (nav_onlinemedia_on_png);
-    settings = new GuiImageData (nav_settings_png);
     settingsOver = new GuiImageData (nav_settings_over_png);
     settingsOn = new GuiImageData (nav_settings_on_png);
 
     videosBtnTip = new GuiTooltip ("Videos");
-    videosBtnImg = new GuiImage(videos);
+    videosBtnImg = new GuiImage(videosOver);
+    videosBtnImg->SetAlpha(NAV_PLAIN_ALPHA);
     videosBtnOnImg = new GuiImage(videosOn);
     videosBtnOverImg = new GuiImage (videosOver);
     videosBtnHighlightImg = new GuiImage (navHighlight);
@@ -9029,7 +9022,8 @@ static void SetupGui()
     videosBtn->SetUpdateCallback(ChangeMenuVideos);
 
     musicBtnTip = new GuiTooltip ("Music");
-    musicBtnImg = new GuiImage(music);
+    musicBtnImg = new GuiImage(musicOver);
+    musicBtnImg->SetAlpha(NAV_PLAIN_ALPHA);
     musicBtnOnImg = new GuiImage(musicOn);
     musicBtnOverImg = new GuiImage (musicOver);
     musicBtnHighlightImg = new GuiImage (navHighlight);
@@ -9048,7 +9042,8 @@ static void SetupGui()
     musicBtn->SetUpdateCallback(ChangeMenuMusic);
 
     dvdBtnTip = new GuiTooltip ("DVD");
-    dvdBtnImg = new GuiImage(dvd);
+    dvdBtnImg = new GuiImage(dvdOver);
+    dvdBtnImg->SetAlpha(NAV_PLAIN_ALPHA);
     dvdBtnOnImg = new GuiImage(dvdOn);
     dvdBtnOverImg = new GuiImage (dvdOver);
     dvdBtnHighlightImg = new GuiImage (navHighlight);
@@ -9067,7 +9062,8 @@ static void SetupGui()
     dvdBtn->SetUpdateCallback(ChangeMenuDVD);
 
     onlineBtnTip = new GuiTooltip ("Online Media");
-    onlineBtnImg = new GuiImage(online);
+    onlineBtnImg = new GuiImage(onlineOver);
+    onlineBtnImg->SetAlpha(NAV_PLAIN_ALPHA);
     onlineBtnOnImg = new GuiImage(onlineOn);
     onlineBtnOverImg = new GuiImage (onlineOver);
     onlineBtnHighlightImg = new GuiImage (navHighlight);
@@ -9089,7 +9085,8 @@ static void SetupGui()
     onlineBtn->SetUpdateCallback(ChangeMenuOnline);
 
     settingsBtnTip = new GuiTooltip ("Settings");
-    settingsBtnImg = new GuiImage(settings);
+    settingsBtnImg = new GuiImage(settingsOver);
+    settingsBtnImg->SetAlpha(NAV_PLAIN_ALPHA);
     settingsBtnOnImg = new GuiImage(settingsOn);
     settingsBtnOverImg = new GuiImage (settingsOver);
     settingsBtnHighlightImg = new GuiImage (navHighlight);

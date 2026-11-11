@@ -1240,7 +1240,6 @@ class GuiFileBrowser : public GuiElement
         GuiImageData * arrowDownOver;
         GuiImageData * arrowUp;
         GuiImageData * arrowUpOver;
-        GuiImageData * scrollbarBox;
         GuiImageData * scrollbarBoxOver;
 
         GuiSound * btnSoundOver;

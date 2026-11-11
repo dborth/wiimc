@@ -68,9 +68,10 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
     arrowUpImg = new GuiImage(arrowUp);
     arrowUpOver = new GuiImageData(arrow_up_over_png);
     arrowUpOverImg = new GuiImage(arrowUpOver);
-    scrollbarBox = new GuiImageData(scrollbar_box_png);
-    scrollbarBoxImg = new GuiImage(scrollbarBox);
+    // The plain box is the highlighted one, dimmed
     scrollbarBoxOver = new GuiImageData(scrollbar_box_over_png);
+    scrollbarBoxImg = new GuiImage(scrollbarBoxOver);
+    scrollbarBoxImg->SetAlpha(201);
     scrollbarBoxOverImg = new GuiImage(scrollbarBoxOver);
 
     arrowUpBtn = new GuiButton(arrowUpImg->GetWidth(), arrowUpImg->GetHeight());
@@ -158,7 +159,6 @@ GuiFileBrowser::~GuiFileBrowser()
     delete arrowDownOver;
     delete arrowUp;
     delete arrowUpOver;
-    delete scrollbarBox;
     delete scrollbarBoxOver;
 
     delete trigA;

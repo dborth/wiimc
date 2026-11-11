@@ -91,7 +91,6 @@
 #include "nav_settings_on_png.h"
 #include "nav_highlight_png.h"
 #include "dialogue_box_png.h"
-#include "dialogue_box_large_png.h"
 #include "scrollbar_top_png.h"
 #include "scrollbar_mid_png.h"
 #include "scrollbar_bottom_png.h"

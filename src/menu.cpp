@@ -2023,6 +2023,7 @@ WindowPrompt(const char *title, wchar_t *msg, const char *btn1Label, const char 
     GuiImageData btnOutlineOver(button_over_png);
 
     GuiImageData dialogBox(dialogue_box_png);
+    dialogBox.SetStretch(556, 244, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.SetAlpha(220);
 
@@ -2157,6 +2158,7 @@ ProgressWindow(char *title, char *msg)
     GuiImageData btnOutlineOver(button_over_png);
 
     GuiImageData dialogBox(dialogue_box_png);
+    dialogBox.SetStretch(556, 244, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.SetAlpha(220);
 
@@ -2634,6 +2636,7 @@ SettingWindow(const char *title, GuiWindow *w)
     GuiImageData btnOutlineOver(button_over_png);
 
     GuiImageData dialogBox(dialogue_box_png);
+    dialogBox.SetStretch(556, 244, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.SetAlpha(220);
 
@@ -5508,7 +5511,8 @@ static void LanguageWindow(char *lang)
     GuiImageData btnOutline(button_png);
     GuiImageData btnOutlineOver(button_over_png);
 
-    GuiImageData dialogBox(dialogue_box_large_png);
+    GuiImageData dialogBox(dialogue_box_png);
+    dialogBox.SetStretch(556, 352, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.SetAlpha(220);
 
@@ -6946,7 +6950,8 @@ static void CodepageWindow()
     GuiImageData btnOutline(button_png);
     GuiImageData btnOutlineOver(button_over_png);
 
-    GuiImageData dialogBox(dialogue_box_large_png);
+    GuiImageData dialogBox(dialogue_box_png);
+    dialogBox.SetStretch(556, 352, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.SetAlpha(220);
 

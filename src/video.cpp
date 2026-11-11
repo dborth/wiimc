@@ -299,7 +299,14 @@ void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
     //  mipmap = GX_TRUE;
 
     GX_InitTexObj(&texObj, data, width, height, format, GX_CLAMP, GX_CLAMP, GX_FALSE);
-    //GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
+
+    // An image drawn at its own size takes each pixel from one texel. With
+    // smoothing each pixel also takes a little from the texels beside it and
+    // is rounded down, which wears away detail one step tall, such as the
+    // background's dither.
+    if(scaleX == 1 && scaleY == 1 && degrees == 0 && screenwidth == vmode->fbWidth)
+        GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
+
     GX_LoadTexObj(&texObj, GX_TEXMAP0);
     GX_InvalidateTexAll();
 

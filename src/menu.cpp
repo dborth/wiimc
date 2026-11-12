@@ -1016,7 +1016,7 @@ extern "C" void DoMPlayerGuiDraw()
 
     if(userInput[0].wpad->ir.valid)
         Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-            96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8);
+            96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8, 255);
 
     DoRumble(0);
     mainWindow->Update(&userInput[3]);
@@ -1495,7 +1495,7 @@ static void *GuiThread (void *arg)
 
         if(userInput[0].wpad->ir.valid)
             Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-                96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8);
+                96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8, 255);
 
         DoRumble(0);
         TabBarInput();
@@ -8481,9 +8481,11 @@ static void SetupGui()
     btnBottomOver = new GuiImageData(button_bottom_over_png);
     btnBottomOver->SetStretch(768, 72);
     arrowRightSmall = new GuiImageData(arrow_right_small_png);
-    // The dialog button's image holds its two round ends and a short middle
-    btnOutline = new GuiImageData(button_png);
+    // The dialog button's image holds its two round ends and a short middle.
+    // The plain button is the highlighted one drawn darker
+    btnOutline = new GuiImageData(button_over_png);
     btnOutline->SetStretch(232, 44, 24);
+    btnOutline->SetShade(194);
     btnOutlineOver = new GuiImageData(button_over_png);
     btnOutlineOver->SetStretch(232, 44, 24);
 

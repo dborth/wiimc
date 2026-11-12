@@ -282,10 +282,14 @@ GXColor Menu_Premultiply(GXColor c)
 }
 
 void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
-    f32 degrees, f32 scaleX, f32 scaleY, u8 alpha, u8 format)
+    f32 degrees, f32 scaleX, f32 scaleY, u8 alpha, u8 format, u8 shade)
 {
     if(data == NULL)
         return;
+
+    // The colour is already multiplied by alpha, so a darker image takes
+    // less of the colour and the same alpha
+    const u8 light = (alpha * shade + 127) / 255;
 
     // if width/height are not multiples of 4, assume that we correctly
     // padded the texture and also pad the dimensions
@@ -330,19 +334,19 @@ void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
 
     GX_Begin(GX_QUADS, GX_VTXFMT0,4);
     GX_Position3f32(-width, -height,  0);
-    GX_Color4u8(alpha,alpha,alpha,alpha);
+    GX_Color4u8(light,light,light,alpha);
     GX_TexCoord2f32(0, 0);
 
     GX_Position3f32(width, -height,  0);
-    GX_Color4u8(alpha,alpha,alpha,alpha);
+    GX_Color4u8(light,light,light,alpha);
     GX_TexCoord2f32(1, 0);
 
     GX_Position3f32(width, height,  0);
-    GX_Color4u8(alpha,alpha,alpha,alpha);
+    GX_Color4u8(light,light,light,alpha);
     GX_TexCoord2f32(1, 1);
 
     GX_Position3f32(-width, height,  0);
-    GX_Color4u8(alpha,alpha,alpha,alpha);
+    GX_Color4u8(light,light,light,alpha);
     GX_TexCoord2f32(0, 1);
     GX_End();
 
@@ -407,10 +411,12 @@ static int StretchCuts(int size, int texSize, int edge, f32 pos[3][2], f32 tex[3
  ***************************************************************************/
 void Menu_DrawImgStretched(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
     u16 texWidth, u16 texHeight, u16 edgeX, u16 edgeY,
-    f32 scaleX, f32 scaleY, u8 alpha, u8 format)
+    f32 scaleX, f32 scaleY, u8 alpha, u8 format, u8 shade)
 {
     if(data == NULL)
         return;
+
+    const u8 light = (alpha * shade + 127) / 255;
 
     f32 px[3][2], py[3][2], s[3][2], t[3][2];
     const int nx = StretchCuts(width, texWidth, edgeX, px, s);
@@ -446,19 +452,19 @@ void Menu_DrawImgStretched(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
         for(int i=0; i < nx; ++i)
         {
             GX_Position3f32(px[i][0]-halfWidth, py[j][0]-halfHeight, 0);
-            GX_Color4u8(alpha,alpha,alpha,alpha);
+            GX_Color4u8(light,light,light,alpha);
             GX_TexCoord2f32(s[i][0], t[j][0]);
 
             GX_Position3f32(px[i][1]-halfWidth, py[j][0]-halfHeight, 0);
-            GX_Color4u8(alpha,alpha,alpha,alpha);
+            GX_Color4u8(light,light,light,alpha);
             GX_TexCoord2f32(s[i][1], t[j][0]);
 
             GX_Position3f32(px[i][1]-halfWidth, py[j][1]-halfHeight, 0);
-            GX_Color4u8(alpha,alpha,alpha,alpha);
+            GX_Color4u8(light,light,light,alpha);
             GX_TexCoord2f32(s[i][1], t[j][1]);
 
             GX_Position3f32(px[i][0]-halfWidth, py[j][1]-halfHeight, 0);
-            GX_Color4u8(alpha,alpha,alpha,alpha);
+            GX_Color4u8(light,light,light,alpha);
             GX_TexCoord2f32(s[i][0], t[j][1]);
         }
     }

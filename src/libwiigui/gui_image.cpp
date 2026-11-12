@@ -24,6 +24,7 @@ GuiImage::GuiImage()
     edgeX = -1;
     turns = 0;
     mirror = false;
+    shade = 255;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -40,6 +41,7 @@ GuiImage::GuiImage(GuiImageData * img)
     edgeX = -1;
     turns = 0;
     mirror = false;
+    shade = 255;
     if(img)
     {
         image = img->GetImage();
@@ -52,6 +54,7 @@ GuiImage::GuiImage(GuiImageData * img)
         edgeY = img->GetEdgeY();
         turns = img->GetTurns();
         mirror = img->GetMirror();
+        shade = img->GetShade();
     }
     imageangle = 0;
     tile = -1;
@@ -69,6 +72,7 @@ GuiImage::GuiImage(u8 * img, int w, int h)
     edgeX = -1;
     turns = 0;
     mirror = false;
+    shade = 255;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -85,6 +89,7 @@ GuiImage::GuiImage(int w, int h, GXColor c)
     edgeX = -1;
     turns = 0;
     mirror = false;
+    shade = 255;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -170,6 +175,7 @@ void GuiImage::SetImage(GuiImageData * img)
     edgeX = -1;
     turns = 0;
     mirror = false;
+    shade = 255;
     if(img)
     {
         image = img->GetImage();
@@ -182,6 +188,7 @@ void GuiImage::SetImage(GuiImageData * img)
         edgeY = img->GetEdgeY();
         turns = img->GetTurns();
         mirror = img->GetMirror();
+        shade = img->GetShade();
     }
     imgType = IMAGE_DATA;
 }
@@ -194,6 +201,7 @@ void GuiImage::SetImage(u8 * img, int w, int h)
     edgeX = -1;
     turns = 0;
     mirror = false;
+    shade = 255;
     if(img)
     {
         DCFlushRange(img, w*h*4);
@@ -359,25 +367,25 @@ void GuiImage::Draw()
 
     if(edgeX >= 0)
     {
-        Menu_DrawImgStretched(currLeft, currTop, width, height, image, texWidth, texHeight, edgeX, edgeY, currScaleX, currScaleY, alpha, format);
+        Menu_DrawImgStretched(currLeft, currTop, width, height, image, texWidth, texHeight, edgeX, edgeY, currScaleX, currScaleY, alpha, format, shade);
     }
     else if(tile >= 0)
     {
         for(int i=0; i<tile; ++i)
         {
-            Menu_DrawImg(drawLeft+width*i, drawTop, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format);
+            Menu_DrawImg(drawLeft+width*i, drawTop, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format, shade);
         }
     }
     else if(tileVertical >= 0)
     {
         for(int i=0; i<tileVertical; ++i)
         {
-            Menu_DrawImg(drawLeft, drawTop+height*i, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format);
+            Menu_DrawImg(drawLeft, drawTop+height*i, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format, shade);
         }
     }
     else
     {
-        Menu_DrawImg(drawLeft, drawTop, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format);
+        Menu_DrawImg(drawLeft, drawTop, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format, shade);
     }
 
     if(stripe > 0)

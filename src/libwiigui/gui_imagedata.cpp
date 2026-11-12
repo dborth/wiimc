@@ -26,6 +26,7 @@ GuiImageData::GuiImageData(const u8 * i)
     edgeY = 0;
     turns = 0;
     mirror = false;
+    shade = 255;
     format = GX_TF_RGBA8;
 
     if(i)
@@ -43,6 +44,7 @@ GuiImageData::GuiImageData(const u8 * i, int s, u8 f)
     edgeY = 0;
     turns = 0;
     mirror = false;
+    shade = 255;
     format = f;
 
     if(!i || s < 8)
@@ -174,6 +176,16 @@ int GuiImageData::GetTurns()
 bool GuiImageData::GetMirror()
 {
     return mirror;
+}
+
+void GuiImageData::SetShade(u8 s)
+{
+    shade = s;
+}
+
+u8 GuiImageData::GetShade()
+{
+    return shade;
 }
 
 int GuiImageData::GetTextureWidth()

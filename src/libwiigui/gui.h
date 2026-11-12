@@ -646,6 +646,10 @@ class GuiImageData
         //!\param quarterTurns Quarter turns clockwise (0-3)
         //!\param mirrored Whether to mirror the image
         void SetTurn(int quarterTurns, bool mirrored = false);
+        //!Draws the image darker, such as a plain button from the image of
+        //!the highlighted one
+        //!\param s Brightness (0-255, 255 = as stored)
+        void SetShade(u8 s);
         //!Gets the image width on screen
         //!\return image width
         int GetWidth();
@@ -670,6 +674,9 @@ class GuiImageData
         //!Gets whether the image is drawn mirrored
         //!\return true when mirrored
         bool GetMirror();
+        //!Gets the brightness to draw the image with
+        //!\return brightness (0-255, 255 = as stored)
+        u8 GetShade();
         //!Gets the image texture format
         //!\return texture format
         u8 GetFormat();
@@ -688,6 +695,7 @@ class GuiImageData
         int edgeY; //!< Rows at the top and bottom that keep their size
         int turns; //!< Quarter turns clockwise to draw the image with
         bool mirror; //!< Whether the image is drawn mirrored
+        u8 shade; //!< Brightness to draw the image with (255 = as stored)
 };
 
 //!Display, manage, and manipulate images in the GUI
@@ -780,6 +788,7 @@ class GuiImage : public GuiElement
         int edgeY; //!< Rows of a stretched image that keep their size
         int turns; //!< Quarter turns clockwise to draw the image with
         bool mirror; //!< Whether the image is drawn mirrored
+        u8 shade; //!< Brightness to draw the image with (255 = as stored)
 };
 
 //!Display, manage, and manipulate text in the GUI

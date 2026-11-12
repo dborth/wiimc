@@ -28,6 +28,7 @@ GuiImageData::GuiImageData(const u8 * i)
     mirror = false;
     shade = 255;
     format = GX_TF_RGBA8;
+    greyAllowed = true;
 
     if(i)
         LoadPNG(i);
@@ -46,6 +47,7 @@ GuiImageData::GuiImageData(const u8 * i, int s, u8 f)
     mirror = false;
     shade = 255;
     format = f;
+    greyAllowed = false;
 
     if(!i || s < 8)
         return;
@@ -127,7 +129,17 @@ void GuiImageData::SetImage(const u8 * i, int s)
 
 void GuiImageData::LoadPNG(const u8 *i)
 {
-    data = DecodePNG(i, &width, &height, data);
+    // A format picked from the image may differ from the one the old memory
+    // was sized for
+    if(data && greyAllowed)
+    {
+        gui_free(data);
+        data = NULL;
+    }
+
+    u8 f = GX_TF_RGBA8;
+    data = DecodePNG(i, &width, &height, data, greyAllowed ? &f : NULL);
+    format = f;
 }
 
 void GuiImageData::LoadJPEG(const u8 *i, int s)

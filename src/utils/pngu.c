@@ -413,7 +413,13 @@ static inline u32 coordsRGBA8(u32 x, u32 y, u32 w)
     return ((((y >> 2) * (w >> 2) + (x >> 2)) << 5) + ((y & 3) << 2) + (x & 3)) << 1;
 }
 
-static u8 * PNGU_DecodeTo4x4RGBA8 (IMGCTX ctx, u32 width, u32 height, int * dstWidth, int * dstHeight, u8 *dstPtr)
+// Two bytes a texel in tiles 4 wide and 4 tall
+static inline u32 coordsIA8(u32 x, u32 y, u32 w)
+{
+    return ((((y >> 2) * (w >> 2) + (x >> 2)) << 4) + ((y & 3) << 2) + (x & 3)) << 1;
+}
+
+static u8 * PNGU_DecodeTo4x4RGBA8 (IMGCTX ctx, u32 width, u32 height, int * dstWidth, int * dstHeight, u8 *dstPtr, u8 *format)
 {
     u8 default_alpha = 255;
     u8 *dst;
@@ -513,7 +519,31 @@ static u8 * PNGU_DecodeTo4x4RGBA8 (IMGCTX ctx, u32 width, u32 height, int * dstW
     if(padWidth%4) padWidth += (0-padWidth%4); //clipped avoids issues with padding
     if(padHeight%4) padHeight += (0-padHeight%4);
 
-    int len = (padWidth * padHeight) << 2;
+    const int hasAlpha = ctx->prop.imgColorType == PNGU_COLOR_TYPE_GRAY_ALPHA ||
+        ctx->prop.imgColorType == PNGU_COLOR_TYPE_RGB_ALPHA;
+    const int step = hasAlpha ? 4 : 3;
+
+    // An image with no colour in it fits in two bytes a pixel
+    int grey = 0;
+    if(format)
+    {
+        grey = 1;
+        for (y = 0; y < (int)height && grey; y++)
+        {
+            pixel = ctx->row_pointers[y];
+            for (x = 0; x < (int)width; x++, pixel += step)
+            {
+                if(pixel[0] != pixel[1] || pixel[0] != pixel[2])
+                {
+                    grey = 0;
+                    break;
+                }
+            }
+        }
+        *format = grey ? GX_TF_IA8 : GX_TF_RGBA8;
+    }
+
+    int len = (padWidth * padHeight) << (grey ? 1 : 2);
     if(len%32) len += (32-len%32);
 
     if(dstPtr)
@@ -528,50 +558,47 @@ static u8 * PNGU_DecodeTo4x4RGBA8 (IMGCTX ctx, u32 width, u32 height, int * dstW
     {
         for (x = 0; x < padWidth; x++)
         {
-            offset = coordsRGBA8(x, y, padWidth);
+            u32 a = 0, r = 0, g = 0, b = 0;
 
-            if(y >= newHeight || x >= newWidth)
-            {
-                dst[offset] = 0;
-                dst[offset+1] = 0;
-                dst[offset+32] = 0;
-                dst[offset+33] = 0;
-            }
-            else
+            if(y < newHeight && x < newWidth)
             {
                 if(xRatio > 0)
                 {
                     x2 = ((x*xRatio)>>16);
                     y2 = ((y*yRatio)>>16);
-                }
-
-                if (ctx->prop.imgColorType == PNGU_COLOR_TYPE_GRAY_ALPHA ||
-                    ctx->prop.imgColorType == PNGU_COLOR_TYPE_RGB_ALPHA)
-                {
-                    if(xRatio > 0)
-                        pixel = &(ctx->row_pointers[y2][x2*4]);
-                    else
-                        pixel = &(ctx->row_pointers[y][x*4]);
-
-                    // colour premultiplied by alpha, as the menu blends it
-                    const u32 a = pixel[3];
-                    dst[offset] = a; // Alpha
-                    dst[offset+1] = (pixel[0] * a + 127) / 255; // Red
-                    dst[offset+32] = (pixel[1] * a + 127) / 255; // Green
-                    dst[offset+33] = (pixel[2] * a + 127) / 255; // Blue
+                    pixel = &(ctx->row_pointers[y2][x2*step]);
                 }
                 else
-                {
-                    if(xRatio > 0)
-                        pixel = &(ctx->row_pointers[y2][x2*3]);
-                    else
-                        pixel = &(ctx->row_pointers[y][x*3]);
+                    pixel = &(ctx->row_pointers[y][x*step]);
 
-                    dst[offset] = default_alpha; // Alpha
-                    dst[offset+1] = pixel[0]; // Red
-                    dst[offset+32] = pixel[1]; // Green
-                    dst[offset+33] = pixel[2]; // Blue
+                r = pixel[0];
+                g = pixel[1];
+                b = pixel[2];
+                a = default_alpha;
+
+                if(hasAlpha)
+                {
+                    // colour premultiplied by alpha, as the menu blends it
+                    a = pixel[3];
+                    r = (r * a + 127) / 255;
+                    g = (g * a + 127) / 255;
+                    b = (b * a + 127) / 255;
                 }
+            }
+
+            if(grey)
+            {
+                offset = coordsIA8(x, y, padWidth);
+                dst[offset] = a; // Alpha
+                dst[offset+1] = r; // Grey
+            }
+            else
+            {
+                offset = coordsRGBA8(x, y, padWidth);
+                dst[offset] = a; // Alpha
+                dst[offset+1] = r; // Red
+                dst[offset+32] = g; // Green
+                dst[offset+33] = b; // Blue
             }
         }
     }
@@ -666,7 +693,9 @@ int PNGU_GetImageProperties (IMGCTX ctx, PNGUPROP *imgprop)
     return PNGU_OK;
 }
 
-u8 * DecodePNG(const u8 *src, int * width, int * height, u8 *dstPtr)
+// Decodes to an RGBA8 texture. With format given, an image with no colour in
+// it becomes an IA8 texture of half the size, and format tells which was made.
+u8 * DecodePNG(const u8 *src, int * width, int * height, u8 *dstPtr, u8 *format)
 {
     PNGUPROP imgProp;
     IMGCTX ctx = PNGU_SelectImageFromBuffer(src);
@@ -676,7 +705,7 @@ u8 * DecodePNG(const u8 *src, int * width, int * height, u8 *dstPtr)
         return NULL;
 
     if(PNGU_GetImageProperties(ctx, &imgProp) == PNGU_OK)
-        dst = PNGU_DecodeTo4x4RGBA8 (ctx, imgProp.imgWidth, imgProp.imgHeight, width, height, dstPtr);
+        dst = PNGU_DecodeTo4x4RGBA8 (ctx, imgProp.imgWidth, imgProp.imgHeight, width, height, dstPtr, format);
 
     PNGU_ReleaseImageContext (ctx);
     return dst;

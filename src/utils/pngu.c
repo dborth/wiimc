@@ -682,6 +682,46 @@ u8 * DecodePNG(const u8 *src, int * width, int * height, u8 *dstPtr)
     return dst;
 }
 
+// Decodes grey art to an I8 texture, one byte a pixel in tiles 8 wide and 4
+// tall, for art that is coloured while drawing. A colour image gives its red.
+// The sides must be multiples of 8 and 4.
+u8 * DecodePNGGrey(const u8 *src, int * width, int * height, u8 *dstPtr)
+{
+    PNGUPROP imgProp;
+    IMGCTX ctx = PNGU_SelectImageFromBuffer(src);
+    u8 *dst = NULL;
+
+    if(!ctx)
+        return NULL;
+
+    if(PNGU_GetImageProperties(ctx, &imgProp) == PNGU_OK &&
+        (imgProp.imgWidth & 7) == 0 && (imgProp.imgHeight & 3) == 0 &&
+        pngu_decode(ctx, imgProp.imgWidth, imgProp.imgHeight, 1) == PNGU_OK)
+    {
+        const u32 w = imgProp.imgWidth, h = imgProp.imgHeight;
+        dst = dstPtr ? dstPtr : mem2_memalign(32, w * h, MEM2_GUI);
+
+        if(dst)
+        {
+            u8 *t = dst;
+            u32 x, y, row, col;
+            for(y = 0; y < h; y += 4)
+                for(x = 0; x < w; x += 8)
+                    for(row = 0; row < 4; row++)
+                        for(col = 0; col < 8; col++)
+                            *t++ = ctx->row_pointers[y + row][(x + col) * 3];
+            DCFlushRange(dst, w * h);
+            *width = w;
+            *height = h;
+        }
+        png_free(ctx->img_data);
+        png_free(ctx->row_pointers);
+    }
+
+    PNGU_ReleaseImageContext(ctx);
+    return dst;
+}
+
 int PNGU_EncodeFromRGB (IMGCTX ctx, u32 width, u32 height, void *buffer, u32 stride)
 {
     png_uint_32 rowbytes;

@@ -85,11 +85,21 @@ static bool menuOnScreen = false;
  * flickers or cannot be seen without it. The menus get it on such a TV.
  * A video gets it when the Deflicker setting asks for it.
  ***************************************************************************/
-void UpdateCopyFilter()
+bool MenuFlickerFilter()
 {
     bool interlaced = (vmode->viTVMode & 3) == VI_INTERLACE;
+    return WiiSettings.videoDf == 1 || (interlaced && WiiSettings.night == 0);
+}
 
-    if(WiiSettings.videoDf == 1 || (menuOnScreen && interlaced && WiiSettings.night == 0))
+// How much of the picture the copy keeps, of 64. The Night Filter dims it.
+int MenuCopyLight()
+{
+    return (WiiSettings.night == 0 || MenuFlickerFilter()) ? 64 : 42;
+}
+
+void UpdateCopyFilter()
+{
+    if(WiiSettings.videoDf == 1 || (menuOnScreen && MenuFlickerFilter()))
         SetDf();
     else
         SetDfOff();
@@ -353,6 +363,91 @@ void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
     GX_LoadPosMtxImm (GXmodelView2D, GX_PNMTX0);
 
     GX_SetTevOp (GX_TEVSTAGE0, GX_PASSCLR);
+    GX_SetVtxDesc (GX_VA_TEX0, GX_NONE);
+    Menu_BlendStraight();
+}
+
+/****************************************************************************
+ * Menu_DrawLayers
+ *
+ * Draws a colour image kept as three grey I8 layers, one each for red,
+ * green, and blue. The layers hold their colour already multiplied by
+ * builtAlpha, as the menu's other images do, so at that alpha the graphics
+ * chip only puts them together and rounds nothing. Another alpha (in a
+ * fade) scales them.
+ ***************************************************************************/
+void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height,
+    u8 red[], u8 green[], u8 blue[], f32 scaleX, f32 scaleY, u8 alpha, u8 builtAlpha)
+{
+    if(red == NULL || green == NULL || blue == NULL || builtAlpha == 0)
+        return;
+
+    u8 *layers[3] = { red, green, blue };
+    static const GXColor masks[3] = { {255, 0, 0, 0}, {0, 255, 0, 0}, {0, 0, 255, 0} };
+    for(int i = 0; i < 3; i++)
+    {
+        GXTexObj texObj;
+        GX_InitTexObj(&texObj, layers[i], width, height, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+        // Each pixel takes one texel whole, as Menu_DrawImg does at an
+        // image's own size. The image is made to be drawn pixel for pixel.
+        GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
+        GX_LoadTexObj(&texObj, GX_TEXMAP0 + i);
+
+        // colour = previous + layer x its colour's mask
+        const u8 stage = GX_TEVSTAGE0 + i;
+        GX_SetTevOrder(stage, GX_TEXCOORD0, GX_TEXMAP0 + i, GX_COLOR0A0);
+        GX_SetTevKColor(GX_KCOLOR0 + i, masks[i]);
+        GX_SetTevKColorSel(stage, GX_TEV_KCSEL_K0 + i);
+        GX_SetTevColorIn(stage, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, i == 0 ? GX_CC_ZERO : GX_CC_CPREV);
+        GX_SetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+        GX_SetTevAlphaIn(stage, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+        GX_SetTevAlphaOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    }
+    GX_InvalidateTexAll();
+
+    // colour = the layers x the vertex colour (255 at builtAlpha), alpha = the vertex's
+    GX_SetTevOrder(GX_TEVSTAGE3, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GX_SetTevColorIn(GX_TEVSTAGE3, GX_CC_ZERO, GX_CC_CPREV, GX_CC_RASC, GX_CC_ZERO);
+    GX_SetTevColorOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaIn(GX_TEVSTAGE3, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+    GX_SetTevAlphaOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetNumTevStages(4);
+
+    GX_SetVtxDesc (GX_VA_TEX0, GX_DIRECT);
+    Menu_BlendPremultiplied();
+
+    int light = (255 * alpha + builtAlpha / 2) / builtAlpha;
+    if(light > 255)
+        light = 255;
+
+    Mtx m, mv;
+    const f32 halfW = width * 0.5f, halfH = height * 0.5f;
+    guMtxIdentity(m);
+    guMtxScaleApply(m, m, scaleX, scaleY, 1.0);
+    guMtxTransApply(m, m, xpos + halfW, ypos + halfH, 0);
+    guMtxConcat(GXmodelView2D, m, mv);
+    GX_LoadPosMtxImm(mv, GX_PNMTX0);
+
+    GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+    GX_Position3f32(-halfW, -halfH, 0);
+    GX_Color4u8(light, light, light, alpha);
+    GX_TexCoord2f32(0, 0);
+    GX_Position3f32(halfW, -halfH, 0);
+    GX_Color4u8(light, light, light, alpha);
+    GX_TexCoord2f32(1, 0);
+    GX_Position3f32(halfW, halfH, 0);
+    GX_Color4u8(light, light, light, alpha);
+    GX_TexCoord2f32(1, 1);
+    GX_Position3f32(-halfW, halfH, 0);
+    GX_Color4u8(light, light, light, alpha);
+    GX_TexCoord2f32(0, 1);
+    GX_End();
+
+    GX_LoadPosMtxImm(GXmodelView2D, GX_PNMTX0);
+    GX_SetNumTevStages(1);
+    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_1);
+    GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
     GX_SetVtxDesc (GX_VA_TEX0, GX_NONE);
     Menu_BlendStraight();
 }

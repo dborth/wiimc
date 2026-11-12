@@ -179,7 +179,7 @@ void ThemeBackground::Render(int theme)
         GridPos(y, h, THEME_GAIN_H, yi, yw);
         for (int i = 0; i < THEME_GAIN_W; i++)
             for (int c = 0; c < 3; c++)
-                gainRow[i][c] = (themeArt.gain[yi][i][c] * (256 - yw) + themeArt.gain[yi + 1][i][c] * yw) >> 8;
+                gainRow[i][c] = (themeArt.gain[yi][i][c] * (256 - yw) + themeArt.gain[yi + 1][i][c] * yw) >> 4; // 8.12
 
         for (int x = 0; x < w; x++) {
             const int fc = fieldCol[x], fw = fieldWeight[x];
@@ -192,7 +192,7 @@ void ThemeBackground::Render(int theme)
             const int at = TileI8(x, y, w);
             for (int c = 0; c < 3; c++) {
                 const int gain = (gainRow[gc][c] * (256 - gw) + gainRow[gc + 1][c] * gw) >> 8;
-                int o = (v * gain) >> 8;
+                int o = (v * gain) >> 12;
                 if (o > 65535)
                     o = 65535;
                 o = o * THEME_BG_ALPHA / 255 + d;

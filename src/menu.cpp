@@ -85,15 +85,14 @@ static GuiImageData *navDivider = NULL;
 static GuiImageData *btnBottom = NULL;
 static GuiImageData *btnBottomOver = NULL;
 static GuiImageData *arrowRightSmall = NULL;
-static GuiImageData *pointer[4] = { NULL, NULL, NULL, NULL };
-static const u8 *pointerImg[4] = { NULL, NULL, NULL, NULL };
-static const u8 *pointerGrabImg[4] = { NULL, NULL, NULL, NULL };
+GuiImageData *btnOutline = NULL; // the button in the dialogs, plain
+GuiImageData *btnOutlineOver = NULL; // and highlighted
+static GuiImageData *pointer = NULL;
 static GuiImageData *throbber = NULL;
 static GuiImageData *progressLeft = NULL;
 static GuiImageData *progressMid = NULL;
 static GuiImageData *progressRight = NULL;
 static GuiImageData *progressEmpty = NULL;
-static GuiImageData *progressShortEmpty = NULL;
 static GuiImageData *progressLongEmpty = NULL;
 static GuiImageData *progressLine = NULL;
 static GuiImageData *volumeTop = NULL;
@@ -253,20 +252,14 @@ static GuiTooltip *logoBtnTip = NULL;
 static GuiImageData *logo = NULL;
 static GuiImage *logoBtnImg = NULL;
 static GuiImageData *navHighlight = NULL;
-static GuiImageData *videos = NULL;
-static GuiImageData *videosOver = NULL;
+// The icons at the top are each one image: bright for the screen that is
+// open, dimmer when pointed at, and dimmest when plain
+#define NAV_OVER_ALPHA 196
+#define NAV_PLAIN_ALPHA 122
 static GuiImageData *videosOn = NULL;
-static GuiImageData *music = NULL;
-static GuiImageData *musicOver = NULL;
 static GuiImageData *musicOn = NULL;
-static GuiImageData *dvd = NULL;
-static GuiImageData *dvdOver = NULL;
 static GuiImageData *dvdOn = NULL;
-static GuiImageData *online = NULL;
-static GuiImageData *onlineOver = NULL;
 static GuiImageData *onlineOn = NULL;
-static GuiImageData *settings = NULL;
-static GuiImageData *settingsOver = NULL;
 static GuiImageData *settingsOn = NULL;
 static GuiTooltip *videosBtnTip = NULL;
 static GuiImage *videosBtnOverImg = NULL;
@@ -1023,7 +1016,7 @@ extern "C" void DoMPlayerGuiDraw()
 
     if(userInput[0].wpad->ir.valid)
         Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-            96, 96, pointer[0]->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8);
+            96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8, 255);
 
     DoRumble(0);
     mainWindow->Update(&userInput[3]);
@@ -1502,7 +1495,7 @@ static void *GuiThread (void *arg)
 
         if(userInput[0].wpad->ir.valid)
             Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-                96, 96, pointer[0]->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8);
+                96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8, 255);
 
         DoRumble(0);
         TabBarInput();
@@ -2019,10 +2012,8 @@ WindowPrompt(const char *title, wchar_t *msg, const char *btn1Label, const char 
     GuiWindow promptWindow(556,244);
     promptWindow.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
     promptWindow.SetPosition(0, -10);
-    GuiImageData btnOutline(button_png);
-    GuiImageData btnOutlineOver(button_over_png);
-
     GuiImageData dialogBox(dialogue_box_png);
+    dialogBox.SetStretch(556, 244, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.SetAlpha(220);
 
@@ -2037,9 +2028,9 @@ WindowPrompt(const char *title, wchar_t *msg, const char *btn1Label, const char 
     msgTxt.SetWrap(true, 430);
 
     GuiText btn1Txt(btn1Label, 20, (GXColor){255, 255, 255, 255});
-    GuiImage btn1Img(&btnOutline);
-    GuiImage btn1ImgOver(&btnOutlineOver);
-    GuiButton btn1(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage btn1Img(btnOutline);
+    GuiImage btn1ImgOver(btnOutlineOver);
+    GuiButton btn1(btnOutline->GetWidth(), btnOutline->GetHeight());
 
     if(btn2Label)
     {
@@ -2060,9 +2051,9 @@ WindowPrompt(const char *title, wchar_t *msg, const char *btn1Label, const char 
     btn1.SetEffectGrow();
 
     GuiText btn2Txt(btn2Label, 20, (GXColor){255, 255, 255, 255});
-    GuiImage btn2Img(&btnOutline);
-    GuiImage btn2ImgOver(&btnOutlineOver);
-    GuiButton btn2(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage btn2Img(btnOutline);
+    GuiImage btn2ImgOver(btnOutlineOver);
+    GuiButton btn2(btnOutline->GetWidth(), btnOutline->GetHeight());
     btn2.SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
     btn2.SetPosition(-20, -40);
     btn2.SetLabel(&btn2Txt);
@@ -2153,10 +2144,8 @@ ProgressWindow(char *title, char *msg)
     GuiWindow promptWindow(556,244);
     promptWindow.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
     promptWindow.SetPosition(0, -10);
-    GuiImageData btnOutline(button_png);
-    GuiImageData btnOutlineOver(button_over_png);
-
     GuiImageData dialogBox(dialogue_box_png);
+    dialogBox.SetStretch(556, 244, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.SetAlpha(220);
 
@@ -2199,9 +2188,9 @@ ProgressWindow(char *title, char *msg)
     msgTxt.SetPosition(0, 80);
 
     GuiText cancelBtnTxt("Cancel", 20, (GXColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(&btnOutline);
-    GuiImage cancelBtnImgOver(&btnOutlineOver);
-    GuiButton cancelBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage cancelBtnImg(btnOutline);
+    GuiImage cancelBtnImgOver(btnOutlineOver);
+    GuiButton cancelBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
 
     cancelBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
     cancelBtn.SetPosition(0, -20);
@@ -2488,13 +2477,10 @@ bool OnScreenKeyboard(char *var, u32 maxlen)
 
     GuiKeyboard keyboard(var, maxlen);
 
-    GuiImageData btnOutline(button_png);
-    GuiImageData btnOutlineOver(button_over_png);
-
     GuiText okBtnTxt("OK", 20, (GXColor){255, 255, 255, 255});
-    GuiImage okBtnImg(&btnOutline);
-    GuiImage okBtnImgOver(&btnOutlineOver);
-    GuiButton okBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage okBtnImg(btnOutline);
+    GuiImage okBtnImgOver(btnOutlineOver);
+    GuiButton okBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
 
     okBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
     okBtn.SetPosition(25, -25);
@@ -2506,9 +2492,9 @@ bool OnScreenKeyboard(char *var, u32 maxlen)
     okBtn.SetEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (GXColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(&btnOutline);
-    GuiImage cancelBtnImgOver(&btnOutlineOver);
-    GuiButton cancelBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage cancelBtnImg(btnOutline);
+    GuiImage cancelBtnImgOver(btnOutlineOver);
+    GuiButton cancelBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
     cancelBtn.SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
     cancelBtn.SetPosition(-25, -25);
     cancelBtn.SetLabel(&cancelBtnTxt);
@@ -2557,13 +2543,10 @@ bool OnScreenKeypad(char *var, u32 maxlen, bool enableNegative = false)
     if(enableNegative)
         keypad.EnableNegative();
 
-    GuiImageData btnOutline(button_png);
-    GuiImageData btnOutlineOver(button_over_png);
-
     GuiText okBtnTxt("OK", 20, (GXColor){255, 255, 255, 255});
-    GuiImage okBtnImg(&btnOutline);
-    GuiImage okBtnImgOver(&btnOutlineOver);
-    GuiButton okBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage okBtnImg(btnOutline);
+    GuiImage okBtnImgOver(btnOutlineOver);
+    GuiButton okBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
 
     okBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
     okBtn.SetPosition(25, -25);
@@ -2575,9 +2558,9 @@ bool OnScreenKeypad(char *var, u32 maxlen, bool enableNegative = false)
     okBtn.SetEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (GXColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(&btnOutline);
-    GuiImage cancelBtnImgOver(&btnOutlineOver);
-    GuiButton cancelBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage cancelBtnImg(btnOutline);
+    GuiImage cancelBtnImgOver(btnOutlineOver);
+    GuiButton cancelBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
     cancelBtn.SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
     cancelBtn.SetPosition(-25, -25);
     cancelBtn.SetLabel(&cancelBtnTxt);
@@ -2630,10 +2613,8 @@ SettingWindow(const char *title, GuiWindow *w)
 
     GuiWindow promptWindow(556,244);
     promptWindow.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-    GuiImageData btnOutline(button_png);
-    GuiImageData btnOutlineOver(button_over_png);
-
     GuiImageData dialogBox(dialogue_box_png);
+    dialogBox.SetStretch(556, 244, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.SetAlpha(220);
 
@@ -2643,9 +2624,9 @@ SettingWindow(const char *title, GuiWindow *w)
     titleTxt.SetPosition(0,18);
 
     GuiText okBtnTxt("OK", 20, (GXColor){255, 255, 255, 255});
-    GuiImage okBtnImg(&btnOutline);
-    GuiImage okBtnImgOver(&btnOutlineOver);
-    GuiButton okBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage okBtnImg(btnOutline);
+    GuiImage okBtnImgOver(btnOutlineOver);
+    GuiButton okBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
 
     okBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
     okBtn.SetPosition(20, -25);
@@ -2658,9 +2639,9 @@ SettingWindow(const char *title, GuiWindow *w)
     okBtn.SetEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (GXColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(&btnOutline);
-    GuiImage cancelBtnImgOver(&btnOutlineOver);
-    GuiButton cancelBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage cancelBtnImg(btnOutline);
+    GuiImage cancelBtnImgOver(btnOutlineOver);
+    GuiButton cancelBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
     cancelBtn.SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
     cancelBtn.SetPosition(-20, -25);
     cancelBtn.SetLabel(&cancelBtnTxt);
@@ -5300,10 +5281,13 @@ static void ScreenZoomWindow()
     GuiWindow *w = new GuiWindow(200,200);
     w->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 
-    GuiImageData arrowLeft(arrow_left_png);
+    // The other arrows are the up arrow, mirrored and turned. A plain arrow
+    // is the highlighted one, dimmed
+    GuiImageData arrowLeft(arrow_up_png);
+    arrowLeft.SetTurn(3, true);
     GuiImage arrowLeftImg(&arrowLeft);
-    GuiImageData arrowLeftOver(arrow_left_over_png);
-    GuiImage arrowLeftOverImg(&arrowLeftOver);
+    arrowLeftImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowLeftOverImg(&arrowLeft);
     GuiButton arrowLeftBtn(arrowLeft.GetWidth(), arrowLeft.GetHeight());
     arrowLeftBtn.SetImage(&arrowLeftImg);
     arrowLeftBtn.SetImageOver(&arrowLeftOverImg);
@@ -5314,10 +5298,11 @@ static void ScreenZoomWindow()
     arrowLeftBtn.SetSelectable(false);
     arrowLeftBtn.SetUpdateCallback(ScreenZoomWindowLeftClick);
 
-    GuiImageData arrowRight(arrow_right_png);
+    GuiImageData arrowRight(arrow_up_png);
+    arrowRight.SetTurn(1);
     GuiImage arrowRightImg(&arrowRight);
-    GuiImageData arrowRightOver(arrow_right_over_png);
-    GuiImage arrowRightOverImg(&arrowRightOver);
+    arrowRightImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowRightOverImg(&arrowRight);
     GuiButton arrowRightBtn(arrowRight.GetWidth(), arrowRight.GetHeight());
     arrowRightBtn.SetImage(&arrowRightImg);
     arrowRightBtn.SetImageOver(&arrowRightOverImg);
@@ -5330,8 +5315,8 @@ static void ScreenZoomWindow()
 
     GuiImageData arrowUp(arrow_up_png);
     GuiImage arrowUpImg(&arrowUp);
-    GuiImageData arrowUpOver(arrow_up_over_png);
-    GuiImage arrowUpOverImg(&arrowUpOver);
+    arrowUpImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowUpOverImg(&arrowUp);
     GuiButton arrowUpBtn(arrowUp.GetWidth(), arrowUp.GetHeight());
     arrowUpBtn.SetImage(&arrowUpImg);
     arrowUpBtn.SetImageOver(&arrowUpOverImg);
@@ -5342,10 +5327,11 @@ static void ScreenZoomWindow()
     arrowUpBtn.SetSelectable(false);
     arrowUpBtn.SetUpdateCallback(ScreenZoomWindowUpClick);
 
-    GuiImageData arrowDown(arrow_down_png);
+    GuiImageData arrowDown(arrow_up_png);
+    arrowDown.SetTurn(2, true);
     GuiImage arrowDownImg(&arrowDown);
-    GuiImageData arrowDownOver(arrow_down_over_png);
-    GuiImage arrowDownOverImg(&arrowDownOver);
+    arrowDownImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowDownOverImg(&arrowDown);
     GuiButton arrowDownBtn(arrowDown.GetWidth(), arrowDown.GetHeight());
     arrowDownBtn.SetImage(&arrowDownImg);
     arrowDownBtn.SetImageOver(&arrowDownOverImg);
@@ -5420,10 +5406,11 @@ static void ScreenPositionWindow()
     w->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
     w->SetPosition(0, 0);
 
-    GuiImageData arrowLeft(arrow_left_png);
+    GuiImageData arrowLeft(arrow_up_png);
+    arrowLeft.SetTurn(3, true);
     GuiImage arrowLeftImg(&arrowLeft);
-    GuiImageData arrowLeftOver(arrow_left_over_png);
-    GuiImage arrowLeftOverImg(&arrowLeftOver);
+    arrowLeftImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowLeftOverImg(&arrowLeft);
     GuiButton arrowLeftBtn(arrowLeft.GetWidth(), arrowLeft.GetHeight());
     arrowLeftBtn.SetImage(&arrowLeftImg);
     arrowLeftBtn.SetImageOver(&arrowLeftOverImg);
@@ -5433,10 +5420,11 @@ static void ScreenPositionWindow()
     arrowLeftBtn.SetSelectable(false);
     arrowLeftBtn.SetUpdateCallback(ScreenPositionWindowLeftClick);
 
-    GuiImageData arrowRight(arrow_right_png);
+    GuiImageData arrowRight(arrow_up_png);
+    arrowRight.SetTurn(1);
     GuiImage arrowRightImg(&arrowRight);
-    GuiImageData arrowRightOver(arrow_right_over_png);
-    GuiImage arrowRightOverImg(&arrowRightOver);
+    arrowRightImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowRightOverImg(&arrowRight);
     GuiButton arrowRightBtn(arrowRight.GetWidth(), arrowRight.GetHeight());
     arrowRightBtn.SetImage(&arrowRightImg);
     arrowRightBtn.SetImageOver(&arrowRightOverImg);
@@ -5448,8 +5436,8 @@ static void ScreenPositionWindow()
 
     GuiImageData arrowUp(arrow_up_png);
     GuiImage arrowUpImg(&arrowUp);
-    GuiImageData arrowUpOver(arrow_up_over_png);
-    GuiImage arrowUpOverImg(&arrowUpOver);
+    arrowUpImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowUpOverImg(&arrowUp);
     GuiButton arrowUpBtn(arrowUp.GetWidth(), arrowUp.GetHeight());
     arrowUpBtn.SetImage(&arrowUpImg);
     arrowUpBtn.SetImageOver(&arrowUpOverImg);
@@ -5459,10 +5447,11 @@ static void ScreenPositionWindow()
     arrowUpBtn.SetSelectable(false);
     arrowUpBtn.SetUpdateCallback(ScreenPositionWindowUpClick);
 
-    GuiImageData arrowDown(arrow_down_png);
+    GuiImageData arrowDown(arrow_up_png);
+    arrowDown.SetTurn(2, true);
     GuiImage arrowDownImg(&arrowDown);
-    GuiImageData arrowDownOver(arrow_down_over_png);
-    GuiImage arrowDownOverImg(&arrowDownOver);
+    arrowDownImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowDownOverImg(&arrowDown);
     GuiButton arrowDownBtn(arrowDown.GetWidth(), arrowDown.GetHeight());
     arrowDownBtn.SetImage(&arrowDownImg);
     arrowDownBtn.SetImageOver(&arrowDownOverImg);
@@ -5505,10 +5494,8 @@ static void LanguageWindow(char *lang)
 {
     GuiWindow promptWindow(556,352);
     promptWindow.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-    GuiImageData btnOutline(button_png);
-    GuiImageData btnOutlineOver(button_over_png);
-
-    GuiImageData dialogBox(dialogue_box_large_png);
+    GuiImageData dialogBox(dialogue_box_png);
+    dialogBox.SetStretch(556, 352, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.SetAlpha(220);
 
@@ -5524,9 +5511,9 @@ static void LanguageWindow(char *lang)
     titleTxt.SetPosition(0,18);
 
     GuiText okBtnTxt("OK", 20, (GXColor){255, 255, 255, 255});
-    GuiImage okBtnImg(&btnOutline);
-    GuiImage okBtnImgOver(&btnOutlineOver);
-    GuiButton okBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage okBtnImg(btnOutline);
+    GuiImage okBtnImgOver(btnOutlineOver);
+    GuiButton okBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
 
     okBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
     okBtn.SetPosition(20, -25);
@@ -5539,9 +5526,9 @@ static void LanguageWindow(char *lang)
     okBtn.SetEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (GXColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(&btnOutline);
-    GuiImage cancelBtnImgOver(&btnOutlineOver);
-    GuiButton cancelBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage cancelBtnImg(btnOutline);
+    GuiImage cancelBtnImgOver(btnOutlineOver);
+    GuiButton cancelBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
     cancelBtn.SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
     cancelBtn.SetPosition(-20, -25);
     cancelBtn.SetLabel(&cancelBtnTxt);
@@ -5789,10 +5776,7 @@ static void MenuSettingsVideos()
                 }
                 if (WiiSettings.doubleStrike == 1) // No df in 240p mode
                     WiiSettings.videoDf = 0;
-                if (WiiSettings.videoDf == 1)
-                    SetDf();
-                else
-                    SetDfOff();
+                UpdateCopyFilter();
                 break;
             case 14:
                 WiiSettings.viWidth ^= 1;
@@ -6412,8 +6396,6 @@ static void MenuSettingsNetwork()
     titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
     titleTxt.SetPosition(49, 100);
 
-    GuiImageData btnOutline(button_png);
-    GuiImageData btnOutlineOver(button_over_png);
     GuiImageData iconSMB(icon_smb_png);
     GuiImageData iconFTP(icon_ftp_png);
 
@@ -6441,9 +6423,9 @@ static void MenuSettingsNetwork()
 
     GuiText addsmbBtnTxt("Add SMB Share", 20, (GXColor){255, 255, 255, 255});
     addsmbBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-    GuiImage addsmbBtnImg(&btnOutline);
-    GuiImage addsmbBtnImgOver(&btnOutlineOver);
-    GuiButton addsmbBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage addsmbBtnImg(btnOutline);
+    GuiImage addsmbBtnImgOver(btnOutlineOver);
+    GuiButton addsmbBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
     addsmbBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
     addsmbBtn.SetPosition(-130, -90);
     addsmbBtn.SetLabel(&addsmbBtnTxt);
@@ -6454,9 +6436,9 @@ static void MenuSettingsNetwork()
 
     GuiText addftpBtnTxt("Add FTP Site", 20, (GXColor){255, 255, 255, 255});
     addftpBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-    GuiImage addftpBtnImg(&btnOutline);
-    GuiImage addftpBtnImgOver(&btnOutlineOver);
-    GuiButton addftpBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage addftpBtnImg(btnOutline);
+    GuiImage addftpBtnImgOver(btnOutlineOver);
+    GuiButton addftpBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
     addftpBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
     addftpBtn.SetPosition(130, -90);
     addftpBtn.SetLabel(&addftpBtnTxt);
@@ -6551,9 +6533,6 @@ static void MenuSettingsNetworkSMB()
     titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
     titleTxt.SetPosition(49, 100);
 
-    GuiImageData btnOutline(button_png);
-    GuiImageData btnOutlineOver(button_over_png);
-
     GuiText backBtnTxt("Go back", 18, (GXColor){255, 255, 255, 255});
     backBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
     backBtnTxt.SetPosition(-6, 10);
@@ -6577,9 +6556,9 @@ static void MenuSettingsNetworkSMB()
     backBtn.SetTrigger(trigB);
 
     GuiText deleteBtnTxt("Delete", 20, (GXColor){255, 255, 255, 255});
-    GuiImage deleteBtnImg(&btnOutline);
-    GuiImage deleteBtnImgOver(&btnOutlineOver);
-    GuiButton deleteBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage deleteBtnImg(btnOutline);
+    GuiImage deleteBtnImgOver(btnOutlineOver);
+    GuiButton deleteBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
     deleteBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
     deleteBtn.SetPosition(0, -90);
     deleteBtn.SetLabel(&deleteBtnTxt);
@@ -6770,9 +6749,6 @@ static void MenuSettingsNetworkFTP()
     titleTxt.SetAlignment(ALIGN_LEFT, ALIGN_TOP);
     titleTxt.SetPosition(49, 100);
 
-    GuiImageData btnOutline(button_png);
-    GuiImageData btnOutlineOver(button_over_png);
-
     GuiText backBtnTxt("Go back", 18, (GXColor){255, 255, 255, 255});
     backBtnTxt.SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
     backBtnTxt.SetPosition(-6, 10);
@@ -6796,9 +6772,9 @@ static void MenuSettingsNetworkFTP()
     backBtn.SetTrigger(trigB);
 
     GuiText deleteBtnTxt("Delete", 20, (GXColor){255, 255, 255, 255});
-    GuiImage deleteBtnImg(&btnOutline);
-    GuiImage deleteBtnImgOver(&btnOutlineOver);
-    GuiButton deleteBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage deleteBtnImg(btnOutline);
+    GuiImage deleteBtnImgOver(btnOutlineOver);
+    GuiButton deleteBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
     deleteBtn.SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
     deleteBtn.SetPosition(0, -90);
     deleteBtn.SetLabel(&deleteBtnTxt);
@@ -6946,10 +6922,8 @@ static void CodepageWindow()
 {
     GuiWindow promptWindow(556,352);
     promptWindow.SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-    GuiImageData btnOutline(button_png);
-    GuiImageData btnOutlineOver(button_over_png);
-
-    GuiImageData dialogBox(dialogue_box_large_png);
+    GuiImageData dialogBox(dialogue_box_png);
+    dialogBox.SetStretch(556, 352, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.SetAlpha(220);
 
@@ -6959,9 +6933,9 @@ static void CodepageWindow()
     titleTxt.SetPosition(0,18);
 
     GuiText okBtnTxt("OK", 20, (GXColor){255, 255, 255, 255});
-    GuiImage okBtnImg(&btnOutline);
-    GuiImage okBtnImgOver(&btnOutlineOver);
-    GuiButton okBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage okBtnImg(btnOutline);
+    GuiImage okBtnImgOver(btnOutlineOver);
+    GuiButton okBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
 
     okBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
     okBtn.SetPosition(20, -25);
@@ -6974,9 +6948,9 @@ static void CodepageWindow()
     okBtn.SetEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (GXColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(&btnOutline);
-    GuiImage cancelBtnImgOver(&btnOutlineOver);
-    GuiButton cancelBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage cancelBtnImg(btnOutline);
+    GuiImage cancelBtnImgOver(btnOutlineOver);
+    GuiButton cancelBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
     cancelBtn.SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
     cancelBtn.SetPosition(-20, -25);
     cancelBtn.SetLabel(&cancelBtnTxt);
@@ -8439,18 +8413,7 @@ static void SetupGui()
 
     // pointers
 
-    pointerImg[0] = player1_point_png;
-    pointerImg[1] = player2_point_png;
-    pointerImg[2] = player3_point_png;
-    pointerImg[3] = player4_point_png;
-    pointerGrabImg[0] = grab_png;
-    pointerGrabImg[1] = grab_png;
-    pointerGrabImg[2] = grab_png;
-    pointerGrabImg[3] = grab_png;
-    pointer[0] = new GuiImageData(pointerImg[0]);
-    pointer[1] = new GuiImageData(pointerImg[1]);
-    pointer[2] = new GuiImageData(pointerImg[2]);
-    pointer[3] = new GuiImageData(pointerImg[3]);
+    pointer = new GuiImageData(player1_point_png);
 
     // triggers
 
@@ -8485,22 +8448,41 @@ static void SetupGui()
     throbber = new GuiImageData(throbber_png);
     progressLeft = new GuiImageData(progressbar_left_png);
     progressMid = new GuiImageData(progressbar_mid_png);
-    progressRight = new GuiImageData(progressbar_right_png);
+    // The right end is the left end mirrored, and the volume bar is the
+    // progress bar turned upright
+    progressRight = new GuiImageData(progressbar_left_png);
+    progressRight->SetTurn(0, true);
+    // One image holds the two ends of an empty bar, at any length
     progressEmpty = new GuiImageData(progressbar_empty_png);
-    progressShortEmpty = new GuiImageData(progressbar_short_empty_png);
-    progressLongEmpty = new GuiImageData(progressbar_long_empty_png);
+    progressEmpty->SetStretch(360, 16, 8);
+    progressLongEmpty = new GuiImageData(progressbar_empty_png);
+    progressLongEmpty->SetStretch(560, 16, 8);
     progressLine = new GuiImageData(progressbar_line_png);
-    volumeTop = new GuiImageData(volume_top_png);
-    volumeMid = new GuiImageData(volume_mid_png);
-    volumeBottom = new GuiImageData(volume_bottom_png);
+    volumeTop = new GuiImageData(progressbar_left_png);
+    volumeTop->SetTurn(1);
+    volumeMid = new GuiImageData(progressbar_mid_png);
+    volumeMid->SetTurn(1);
+    volumeBottom = new GuiImageData(progressbar_left_png);
+    volumeBottom->SetTurn(1, true);
     volumeEmpty = new GuiImageData(volume_empty_png);
-    volumeLine = new GuiImageData(volume_line_png);
+    volumeEmpty->SetStretch(16, 140, 0, 8);
+    volumeLine = new GuiImageData(progressbar_line_png);
+    volumeLine->SetTurn(1);
 
     bg = new GuiImageData(bg_sparkle_png);
     navDivider = new GuiImageData(nav_divider_png);
     btnBottom = new GuiImageData(button_bottom_png);
+    btnBottom->SetStretch(768, 72); // the bar is a strip, the same all the way across
     btnBottomOver = new GuiImageData(button_bottom_over_png);
+    btnBottomOver->SetStretch(768, 72);
     arrowRightSmall = new GuiImageData(arrow_right_small_png);
+    // The dialog button's image holds its two round ends and a short middle.
+    // The plain button is the highlighted one drawn darker
+    btnOutline = new GuiImageData(button_over_png);
+    btnOutline->SetStretch(232, 44, 24);
+    btnOutline->SetShade(194);
+    btnOutlineOver = new GuiImageData(button_over_png);
+    btnOutlineOver->SetStretch(232, 44, 24);
 
     // When using 854x screenwidth, this becomes garbled.
     disabled = new GuiImage(768,screenheight,(GXColor){0, 0, 0, 100});
@@ -8508,13 +8490,15 @@ static void SetupGui()
         disabled->SetScaleX(1.112f);
     actionbarLeft = new GuiImageData(actionbar_left_png);
     actionbarMid = new GuiImageData(actionbar_mid_png);
-    actionbarRight = new GuiImageData(actionbar_right_png);
+    actionbarRight = new GuiImageData(actionbar_left_png);
+    actionbarRight->SetTurn(0, true);
     actionbarBackward = new GuiImageData(actionbar_backward_png);
     actionbarPause = new GuiImageData(actionbar_pause_png);
     actionbarStop = new GuiImageData(actionbar_stop_png);
     actionbarSettings = new GuiImageData(actionbar_settings_png);
     actionbarPlay = new GuiImageData(actionbar_play_png);
-    actionbarForward = new GuiImageData(actionbar_forward_png);
+    actionbarForward = new GuiImageData(actionbar_backward_png);
+    actionbarForward->SetTurn(0, true);
     actionbarRotate = new  GuiImageData(actionbar_continuous_png);
     actionbarSingle = new GuiImageData(actionbar_single_png);
     actionbarContinuous = new GuiImageData(actionbar_continuous_png);
@@ -8523,7 +8507,8 @@ static void SetupGui()
     actionbarClose = new GuiImageData(actionbar_close_png);
     actionbarPlaylist = new GuiImageData(actionbar_playlist_png);
     actionbarVolume = new GuiImageData(actionbar_volume_png);
-    actionbarThrough = new GuiImageData(actionbar_through_png);
+    actionbarThrough = new GuiImageData(actionbar_single_png);
+    actionbarThrough->SetTurn(1);
 
     // video bar
 
@@ -8963,26 +8948,18 @@ static void SetupGui()
     menuWindow->Append(logoBtn);
 
     navHighlight = new GuiImageData (nav_highlight_png);
-    videos = new GuiImageData (nav_videos_png);
-    videosOver = new GuiImageData (nav_videos_over_png);
     videosOn = new GuiImageData (nav_videos_on_png);
-    music = new GuiImageData (nav_music_png);
-    musicOver = new GuiImageData (nav_music_over_png);
     musicOn = new GuiImageData (nav_music_on_png);
-    dvd = new GuiImageData (nav_dvd_png);
-    dvdOver = new GuiImageData (nav_dvd_over_png);
     dvdOn = new GuiImageData (nav_dvd_on_png);
-    online = new GuiImageData (nav_onlinemedia_png);
-    onlineOver = new GuiImageData (nav_onlinemedia_over_png);
     onlineOn = new GuiImageData (nav_onlinemedia_on_png);
-    settings = new GuiImageData (nav_settings_png);
-    settingsOver = new GuiImageData (nav_settings_over_png);
     settingsOn = new GuiImageData (nav_settings_on_png);
 
     videosBtnTip = new GuiTooltip ("Videos");
-    videosBtnImg = new GuiImage(videos);
+    videosBtnImg = new GuiImage(videosOn);
+    videosBtnImg->SetAlpha(NAV_PLAIN_ALPHA);
     videosBtnOnImg = new GuiImage(videosOn);
-    videosBtnOverImg = new GuiImage (videosOver);
+    videosBtnOverImg = new GuiImage (videosOn);
+    videosBtnOverImg->SetAlpha(NAV_OVER_ALPHA);
     videosBtnHighlightImg = new GuiImage (navHighlight);
     videosBtnHighlightImg->SetPosition(-20, 30);
     videosBtnHighlightImg->SetAlpha(128);
@@ -9000,9 +8977,11 @@ static void SetupGui()
     videosBtn->SetUpdateCallback(ChangeMenuVideos);
 
     musicBtnTip = new GuiTooltip ("Music");
-    musicBtnImg = new GuiImage(music);
+    musicBtnImg = new GuiImage(musicOn);
+    musicBtnImg->SetAlpha(NAV_PLAIN_ALPHA);
     musicBtnOnImg = new GuiImage(musicOn);
-    musicBtnOverImg = new GuiImage (musicOver);
+    musicBtnOverImg = new GuiImage (musicOn);
+    musicBtnOverImg->SetAlpha(NAV_OVER_ALPHA);
     musicBtnHighlightImg = new GuiImage (navHighlight);
     musicBtnHighlightImg->SetPosition(-20, 30);
     musicBtnHighlightImg->SetAlpha(128);
@@ -9019,9 +8998,11 @@ static void SetupGui()
     musicBtn->SetUpdateCallback(ChangeMenuMusic);
 
     dvdBtnTip = new GuiTooltip ("DVD");
-    dvdBtnImg = new GuiImage(dvd);
+    dvdBtnImg = new GuiImage(dvdOn);
+    dvdBtnImg->SetAlpha(NAV_PLAIN_ALPHA);
     dvdBtnOnImg = new GuiImage(dvdOn);
-    dvdBtnOverImg = new GuiImage (dvdOver);
+    dvdBtnOverImg = new GuiImage (dvdOn);
+    dvdBtnOverImg->SetAlpha(NAV_OVER_ALPHA);
     dvdBtnHighlightImg = new GuiImage (navHighlight);
     dvdBtnHighlightImg->SetPosition(-20, 30);
     dvdBtnHighlightImg->SetAlpha(128);
@@ -9038,9 +9019,11 @@ static void SetupGui()
     dvdBtn->SetUpdateCallback(ChangeMenuDVD);
 
     onlineBtnTip = new GuiTooltip ("Online Media");
-    onlineBtnImg = new GuiImage(online);
+    onlineBtnImg = new GuiImage(onlineOn);
+    onlineBtnImg->SetAlpha(NAV_PLAIN_ALPHA);
     onlineBtnOnImg = new GuiImage(onlineOn);
-    onlineBtnOverImg = new GuiImage (onlineOver);
+    onlineBtnOverImg = new GuiImage (onlineOn);
+    onlineBtnOverImg->SetAlpha(NAV_OVER_ALPHA);
     onlineBtnHighlightImg = new GuiImage (navHighlight);
     onlineBtnHighlightImg->SetPosition(-20, 30);
     onlineBtnHighlightImg->SetAlpha(128);
@@ -9060,9 +9043,11 @@ static void SetupGui()
     onlineBtn->SetUpdateCallback(ChangeMenuOnline);
 
     settingsBtnTip = new GuiTooltip ("Settings");
-    settingsBtnImg = new GuiImage(settings);
+    settingsBtnImg = new GuiImage(settingsOn);
+    settingsBtnImg->SetAlpha(NAV_PLAIN_ALPHA);
     settingsBtnOnImg = new GuiImage(settingsOn);
-    settingsBtnOverImg = new GuiImage (settingsOver);
+    settingsBtnOverImg = new GuiImage (settingsOn);
+    settingsBtnOverImg->SetAlpha(NAV_OVER_ALPHA);
     settingsBtnHighlightImg = new GuiImage (navHighlight);
     settingsBtnHighlightImg->SetPosition(-20, 30);
     settingsBtnHighlightImg->SetAlpha(128);

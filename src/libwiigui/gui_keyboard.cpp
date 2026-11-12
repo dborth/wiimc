@@ -45,14 +45,19 @@ static const struct
 };
 
 /**
- * Makes key k at x on the given row, out of img and over, with label on it.
+ * Makes key k at x on the given row, w pixels wide, with label on it.
  */
-GuiButton * GuiKeyboard::NewKey(GuiImageData * img, GuiImageData * over, const char * label, int x, int row, int k)
+GuiButton * GuiKeyboard::NewKey(int w, const char * label, int x, int row, int k)
 {
-    keyImg[k] = new GuiImage(img);
-    keyImgOver[k] = new GuiImage(over);
+    keyImg[k] = new GuiImage(key);
+    keyImgOver[k] = new GuiImage(keyOver);
+    if(w != key->GetWidth())
+    {
+        keyImg[k]->SetStretch(w, key->GetHeight(), KEY_EDGE);
+        keyImgOver[k]->SetStretch(w, key->GetHeight(), KEY_EDGE);
+    }
     keyTxt[k] = label ? new GuiText(label, 20, (GXColor){255, 255, 255, 0xff}) : NULL;
-    keyBtn[k] = new GuiButton(img->GetWidth(), img->GetHeight());
+    keyBtn[k] = new GuiButton(w, key->GetHeight());
     keyBtn[k]->SetImage(keyImg[k]);
     keyBtn[k]->SetImageOver(keyImgOver[k]);
     if(label)
@@ -93,8 +98,13 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     cursorMoved = gettime();
     textChanged = true;
 
-    keyTextbox = new GuiImageData(keyboard_textbox_png);
-    keyTextboxImg = new GuiImage(keyTextbox);
+    // every key and the text box are the one key image, stretched to size
+    key = new GuiImageData(keyboard_key_png);
+    keyOver = new GuiImageData(keyboard_key_over_png);
+    keyArrow = new GuiImageData(keyboard_arrow_png);
+
+    keyTextboxImg = new GuiImage(key);
+    keyTextboxImg->SetStretch(400, key->GetHeight(), KEY_EDGE);
     keyTextboxImg->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
     keyTextboxImg->SetPosition(0, 0);
     this->Append(keyTextboxImg);
@@ -114,18 +124,6 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     cursorImg->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
     this->Append(cursorImg);
 
-    key = new GuiImageData(keyboard_key_png);
-    keyOver = new GuiImageData(keyboard_key_over_png);
-    keyMedium = new GuiImageData(keyboard_mediumkey_png);
-    keyMediumOver = new GuiImageData(keyboard_mediumkey_over_png);
-    keyWide = new GuiImageData(keyboard_widekey_png);
-    keyWideOver = new GuiImageData(keyboard_widekey_over_png);
-    keyBackspace = new GuiImageData(keyboard_backspacekey_png);
-    keyBackspaceOver = new GuiImageData(keyboard_backspacekey_over_png);
-    keyLarge = new GuiImageData(keyboard_largekey_png);
-    keyLargeOver = new GuiImageData(keyboard_largekey_over_png);
-    keyArrow = new GuiImageData(keyboard_arrow_png);
-
     trigA = new GuiTrigger;
     trigA->SetSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
 
@@ -135,20 +133,20 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     char txt[2] = { 0, 0 };
     int k = 0;
 
-    auto add = [&](GuiImageData *img, GuiImageData *over, const char *label, int x, int i, int n)
+    auto add = [&](int w, const char *label, int x, int i, int n)
     {
         rowX[i][rowKeys[i]] = x;
-        rowKey[i][rowKeys[i]++] = NewKey(img, over, label, x, i, n);
+        rowKey[i][rowKeys[i]++] = NewKey(w, label, x, i, n);
     };
 
-    add(keyBackspace, keyBackspaceOver, "Backspace", 462, 0, KB_KEYS + KB_BACKSPACE);
-    add(keyWide, keyWideOver, "Delete", 482, 1, KB_KEYS + KB_DELETE);
-    add(keyMedium, keyMediumOver, "Caps", 0, 2, KB_KEYS + KB_CAPS);
-    add(keyWide, keyWideOver, "Shift", 0, 3, KB_KEYS + KB_SHIFT);
-    add(keyMedium, keyMediumOver, "Clear", 0, 4, KB_KEYS + KB_CLEAR);
-    add(keyLarge, keyLargeOver, NULL, 209, 4, KB_KEYS + KB_SPACE);
-    add(key, keyOver, NULL, 500, 4, KB_KEYS + KB_LEFT);
-    add(key, keyOver, NULL, 542, 4, KB_KEYS + KB_RIGHT);
+    add(120, "Backspace", 462, 0, KB_KEYS + KB_BACKSPACE);
+    add(100, "Delete", 482, 1, KB_KEYS + KB_DELETE);
+    add(80, "Caps", 0, 2, KB_KEYS + KB_CAPS);
+    add(100, "Shift", 0, 3, KB_KEYS + KB_SHIFT);
+    add(80, "Clear", 0, 4, KB_KEYS + KB_CLEAR);
+    add(204, NULL, 209, 4, KB_KEYS + KB_SPACE);
+    add(40, NULL, 500, 4, KB_KEYS + KB_LEFT);
+    add(40, NULL, 542, 4, KB_KEYS + KB_RIGHT);
 
     // the arrow keys show the one arrow image, the left one turned around
     for(int i=0; i < 2; i++)
@@ -168,7 +166,7 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
             keys[k].ch = keyRows[r].ch[j];
             keys[k].chShift = keyRows[r].chShift[j];
             txt[0] = keys[k].ch;
-            add(key, keyOver, txt, keyRows[r].x + j*42, i, k);
+            add(40, txt, keyRows[r].x + j*42, i, k);
             keyTxt[k]->SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
             keyTxt[k]->SetPosition(0, -10);
         }
@@ -200,7 +198,6 @@ GuiKeyboard::~GuiKeyboard()
     KeyboardTyping(false);
     delete kbText;
     delete measureText;
-    delete keyTextbox;
     delete keyTextboxImg;
     delete cursorImg;
     delete arrowImg[0];
@@ -216,14 +213,6 @@ GuiKeyboard::~GuiKeyboard()
 
     delete key;
     delete keyOver;
-    delete keyMedium;
-    delete keyMediumOver;
-    delete keyWide;
-    delete keyWideOver;
-    delete keyBackspace;
-    delete keyBackspaceOver;
-    delete keyLarge;
-    delete keyLargeOver;
     delete keyArrow;
     delete trigA;
 }

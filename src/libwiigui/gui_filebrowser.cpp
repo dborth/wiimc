@@ -42,7 +42,8 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
 
     scrollbarTop = new GuiImageData(scrollbar_top_png);
     scrollbarMid = new GuiImageData(scrollbar_mid_png);
-    scrollbarBottom = new GuiImageData(scrollbar_bottom_png);
+    scrollbarBottom = new GuiImageData(scrollbar_top_png);
+    scrollbarBottom->SetTurn(2, true); // upside down
     scrollbarTopImg = new GuiImage(scrollbarTop);
     scrollbarTopImg->SetParent(this);
     scrollbarTopImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
@@ -57,17 +58,21 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
     scrollbarBottomImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
     scrollbarBottomImg->SetPosition(-45, height-57);
 
-    arrowDown = new GuiImageData(arrow_down_png);
+    // The down arrow is the up arrow, mirrored and turned. A plain arrow is
+    // the highlighted one, dimmed
+    arrowDown = new GuiImageData(arrow_up_png);
+    arrowDown->SetTurn(2, true);
     arrowDownImg = new GuiImage(arrowDown);
-    arrowDownOver = new GuiImageData(arrow_down_over_png);
-    arrowDownOverImg = new GuiImage(arrowDownOver);
+    arrowDownImg->SetAlpha(ARROW_PLAIN_ALPHA);
+    arrowDownOverImg = new GuiImage(arrowDown);
     arrowUp = new GuiImageData(arrow_up_png);
     arrowUpImg = new GuiImage(arrowUp);
-    arrowUpOver = new GuiImageData(arrow_up_over_png);
-    arrowUpOverImg = new GuiImage(arrowUpOver);
-    scrollbarBox = new GuiImageData(scrollbar_box_png);
-    scrollbarBoxImg = new GuiImage(scrollbarBox);
+    arrowUpImg->SetAlpha(ARROW_PLAIN_ALPHA);
+    arrowUpOverImg = new GuiImage(arrowUp);
+    // The plain box is the highlighted one, dimmed
     scrollbarBoxOver = new GuiImageData(scrollbar_box_over_png);
+    scrollbarBoxImg = new GuiImage(scrollbarBoxOver);
+    scrollbarBoxImg->SetAlpha(201);
     scrollbarBoxOverImg = new GuiImage(scrollbarBoxOver);
 
     arrowUpBtn = new GuiButton(arrowUpImg->GetWidth(), arrowUpImg->GetHeight());
@@ -152,10 +157,7 @@ GuiFileBrowser::~GuiFileBrowser()
     delete scrollbarMid;
     delete scrollbarBottom;
     delete arrowDown;
-    delete arrowDownOver;
     delete arrowUp;
-    delete arrowUpOver;
-    delete scrollbarBox;
     delete scrollbarBoxOver;
 
     delete trigA;

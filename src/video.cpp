@@ -74,9 +74,38 @@ void TakeScreenshot()
     EnableVideoImg();
 }
 
+static bool menuOnScreen = false;
+
+/****************************************************************************
+ * UpdateCopyFilter
+ *
+ * Picks the filter for the copy to the TV picture. The flicker filter
+ * blends each line with the two around it. An interlaced TV shows every
+ * other line in turn, so a detail one line high, such as a button's edge,
+ * flickers or cannot be seen without it. The menus get it on such a TV.
+ * A video gets it when the Deflicker setting asks for it.
+ ***************************************************************************/
+void UpdateCopyFilter()
+{
+    bool interlaced = (vmode->viTVMode & 3) == VI_INTERLACE;
+
+    if(WiiSettings.videoDf == 1 || (menuOnScreen && interlaced && WiiSettings.night == 0))
+        SetDf();
+    else
+        SetDfOff();
+}
+
+void SetCopyFilterForMenu(bool menu)
+{
+    menuOnScreen = menu;
+    UpdateCopyFilter();
+}
+
 void ResetVideo_Menu()
 {
     Mtx44 p;
+
+    SetCopyFilterForMenu(true);
 
     GX_SetNumChans(1);
     GX_SetNumTevStages(1);
@@ -149,6 +178,9 @@ void fadein_copyfilter()
     u8* vfilter = sharp;
 
     GX_SetCopyFilter(vmode->aa,vmode->sample_pattern,GX_TRUE,vfilter);
+
+    if (!fade_not)
+        UpdateCopyFilter(); // the fade is over
 
     GX_Flush();
 
@@ -250,10 +282,14 @@ GXColor Menu_Premultiply(GXColor c)
 }
 
 void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
-    f32 degrees, f32 scaleX, f32 scaleY, u8 alpha, u8 format)
+    f32 degrees, f32 scaleX, f32 scaleY, u8 alpha, u8 format, u8 shade)
 {
     if(data == NULL)
         return;
+
+    // The colour is already multiplied by alpha, so a darker image takes
+    // less of the colour and the same alpha
+    const u8 light = (alpha * shade + 127) / 255;
 
     // if width/height are not multiples of 4, assume that we correctly
     // padded the texture and also pad the dimensions
@@ -267,7 +303,14 @@ void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
     //  mipmap = GX_TRUE;
 
     GX_InitTexObj(&texObj, data, width, height, format, GX_CLAMP, GX_CLAMP, GX_FALSE);
-    //GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
+
+    // An image drawn at its own size takes each pixel from one texel. With
+    // smoothing each pixel also takes a little from the texels beside it and
+    // is rounded down, which wears away detail one step tall, such as the
+    // background's dither.
+    if(scaleX == 1 && scaleY == 1 && degrees == 0 && screenwidth == vmode->fbWidth)
+        GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
+
     GX_LoadTexObj(&texObj, GX_TEXMAP0);
     GX_InvalidateTexAll();
 
@@ -291,20 +334,140 @@ void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
 
     GX_Begin(GX_QUADS, GX_VTXFMT0,4);
     GX_Position3f32(-width, -height,  0);
-    GX_Color4u8(alpha,alpha,alpha,alpha);
+    GX_Color4u8(light,light,light,alpha);
     GX_TexCoord2f32(0, 0);
 
     GX_Position3f32(width, -height,  0);
-    GX_Color4u8(alpha,alpha,alpha,alpha);
+    GX_Color4u8(light,light,light,alpha);
     GX_TexCoord2f32(1, 0);
 
     GX_Position3f32(width, height,  0);
-    GX_Color4u8(alpha,alpha,alpha,alpha);
+    GX_Color4u8(light,light,light,alpha);
     GX_TexCoord2f32(1, 1);
 
     GX_Position3f32(-width, height,  0);
-    GX_Color4u8(alpha,alpha,alpha,alpha);
+    GX_Color4u8(light,light,light,alpha);
     GX_TexCoord2f32(0, 1);
+    GX_End();
+
+    GX_LoadPosMtxImm (GXmodelView2D, GX_PNMTX0);
+
+    GX_SetTevOp (GX_TEVSTAGE0, GX_PASSCLR);
+    GX_SetVtxDesc (GX_VA_TEX0, GX_NONE);
+    Menu_BlendStraight();
+}
+
+/****************************************************************************
+ * StretchCuts
+ *
+ * Splits one side of a stretched image into its two ends and its middle.
+ * Fills in where each part starts and stops on screen and in the texture,
+ * and returns how many parts there are.
+ ***************************************************************************/
+static int StretchCuts(int size, int texSize, int edge, f32 pos[3][2], f32 tex[3][2])
+{
+    const int mid = texSize - 2*edge;
+    const int span = size - 2*edge;
+    const f32 texel = 1.0f / texSize;
+    int n = 0;
+
+    if(edge > 0)
+    {
+        pos[n][0] = 0;
+        pos[n][1] = edge;
+        tex[n][0] = 0;
+        tex[n][1] = edge * texel;
+        ++n;
+    }
+    if(mid > 0 && span > 0)
+    {
+        // The first and last pixels of the middle take the first and last
+        // texels of the middle whole, so the ends do not blend into it
+        const f32 step = span > 1 ? (f32)(mid - 1) / (span - 1) : 0;
+        pos[n][0] = edge;
+        pos[n][1] = size - edge;
+        tex[n][0] = (edge + 0.5f - 0.5f*step) * texel;
+        tex[n][1] = (texSize - edge - 0.5f + 0.5f*step) * texel;
+        ++n;
+    }
+    if(edge > 0)
+    {
+        pos[n][0] = size - edge;
+        pos[n][1] = size;
+        tex[n][0] = (texSize - edge) * texel;
+        tex[n][1] = 1;
+        ++n;
+    }
+    return n;
+}
+
+/****************************************************************************
+ * Menu_DrawImgStretched
+ *
+ * Draws a small image over a larger area. edgeX columns at the left and
+ * right and edgeY rows at the top and bottom keep their size, and the
+ * middle stretches over the rest. The texture's sides must be multiples
+ * of 4.
+ ***************************************************************************/
+void Menu_DrawImgStretched(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
+    u16 texWidth, u16 texHeight, u16 edgeX, u16 edgeY,
+    f32 scaleX, f32 scaleY, u8 alpha, u8 format, u8 shade)
+{
+    if(data == NULL)
+        return;
+
+    const u8 light = (alpha * shade + 127) / 255;
+
+    f32 px[3][2], py[3][2], s[3][2], t[3][2];
+    const int nx = StretchCuts(width, texWidth, edgeX, px, s);
+    const int ny = StretchCuts(height, texHeight, edgeY, py, t);
+
+    if(nx == 0 || ny == 0)
+        return;
+
+    GXTexObj texObj;
+
+    GX_InitTexObj(&texObj, data, texWidth, texHeight, format, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GX_LoadTexObj(&texObj, GX_TEXMAP0);
+    GX_InvalidateTexAll();
+
+    GX_SetTevOp (GX_TEVSTAGE0, GX_MODULATE);
+    GX_SetVtxDesc (GX_VA_TEX0, GX_DIRECT);
+    Menu_BlendPremultiplied();
+
+    // Scale around the centre, as Menu_DrawImg does
+    const f32 halfWidth = width * 0.5f;
+    const f32 halfHeight = height * 0.5f;
+    Mtx m, mv;
+
+    guMtxIdentity (m);
+    guMtxScaleApply(m,m,scaleX,scaleY,1.0);
+    guMtxTransApply(m,m, xpos+halfWidth,ypos+halfHeight,0);
+    guMtxConcat (GXmodelView2D, m, mv);
+    GX_LoadPosMtxImm (mv, GX_PNMTX0);
+
+    GX_Begin(GX_QUADS, GX_VTXFMT0, 4*nx*ny);
+    for(int j=0; j < ny; ++j)
+    {
+        for(int i=0; i < nx; ++i)
+        {
+            GX_Position3f32(px[i][0]-halfWidth, py[j][0]-halfHeight, 0);
+            GX_Color4u8(light,light,light,alpha);
+            GX_TexCoord2f32(s[i][0], t[j][0]);
+
+            GX_Position3f32(px[i][1]-halfWidth, py[j][0]-halfHeight, 0);
+            GX_Color4u8(light,light,light,alpha);
+            GX_TexCoord2f32(s[i][1], t[j][0]);
+
+            GX_Position3f32(px[i][1]-halfWidth, py[j][1]-halfHeight, 0);
+            GX_Color4u8(light,light,light,alpha);
+            GX_TexCoord2f32(s[i][1], t[j][1]);
+
+            GX_Position3f32(px[i][0]-halfWidth, py[j][1]-halfHeight, 0);
+            GX_Color4u8(light,light,light,alpha);
+            GX_TexCoord2f32(s[i][0], t[j][1]);
+        }
+    }
     GX_End();
 
     GX_LoadPosMtxImm (GXmodelView2D, GX_PNMTX0);
@@ -608,10 +771,7 @@ void SetInterlaceOff()
         SetDoubleStrikeOff();
 
     //handle deflicker
-    if(WiiSettings.videoDf == 1)
-        SetDf();
-    else
-        SetDfOff();
+    UpdateCopyFilter();
     //handle 240p and 576p
     if(WiiSettings.doubleStrike == 1)
         SetDoubleStrike();

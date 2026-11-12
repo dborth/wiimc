@@ -21,6 +21,10 @@ GuiImage::GuiImage()
     image = NULL;
     width = 0;
     height = 0;
+    edgeX = -1;
+    turns = 0;
+    mirror = false;
+    shade = 255;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -34,12 +38,23 @@ GuiImage::GuiImage(GuiImageData * img)
     image = NULL;
     width = 0;
     height = 0;
+    edgeX = -1;
+    turns = 0;
+    mirror = false;
+    shade = 255;
     if(img)
     {
         image = img->GetImage();
         width = img->GetWidth();
         height = img->GetHeight();
         format = img->GetFormat();
+        texWidth = img->GetTextureWidth();
+        texHeight = img->GetTextureHeight();
+        edgeX = img->GetEdgeX();
+        edgeY = img->GetEdgeY();
+        turns = img->GetTurns();
+        mirror = img->GetMirror();
+        shade = img->GetShade();
     }
     imageangle = 0;
     tile = -1;
@@ -54,6 +69,10 @@ GuiImage::GuiImage(u8 * img, int w, int h)
     image = img;
     width = w;
     height = h;
+    edgeX = -1;
+    turns = 0;
+    mirror = false;
+    shade = 255;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -67,6 +86,10 @@ GuiImage::GuiImage(int w, int h, GXColor c)
     image = (u8 *)gui_memalign (32, w * h << 2);
     width = w;
     height = h;
+    edgeX = -1;
+    turns = 0;
+    mirror = false;
+    shade = 255;
     imageangle = 0;
     tile = -1;
     tileVertical = -1;
@@ -149,12 +172,23 @@ void GuiImage::SetImage(GuiImageData * img)
     image = NULL;
     width = 0;
     height = 0;
+    edgeX = -1;
+    turns = 0;
+    mirror = false;
+    shade = 255;
     if(img)
     {
         image = img->GetImage();
         width = img->GetWidth();
         height = img->GetHeight();
         format = img->GetFormat();
+        texWidth = img->GetTextureWidth();
+        texHeight = img->GetTextureHeight();
+        edgeX = img->GetEdgeX();
+        edgeY = img->GetEdgeY();
+        turns = img->GetTurns();
+        mirror = img->GetMirror();
+        shade = img->GetShade();
     }
     imgType = IMAGE_DATA;
 }
@@ -164,6 +198,10 @@ void GuiImage::SetImage(u8 * img, int w, int h)
     image = NULL;
     width = 0;
     height = 0;
+    edgeX = -1;
+    turns = 0;
+    mirror = false;
+    shade = 255;
     if(img)
     {
         DCFlushRange(img, w*h*4);
@@ -188,6 +226,14 @@ void GuiImage::SetTile(int t)
 void GuiImage::SetTileVertical(int t)
 {
     tileVertical = t;
+}
+
+void GuiImage::SetStretch(int w, int h, int ex, int ey)
+{
+    width = w;
+    height = h;
+    edgeX = ex;
+    edgeY = ey;
 }
 
 GXColor GuiImage::GetPixel(int x, int y)
@@ -298,23 +344,48 @@ void GuiImage::Draw()
     int currTop = this->GetTop();
     int alpha = this->GetAlpha();
 
-    if(tile >= 0)
+    // A mirrored or turned image is drawn around the centre of the space it
+    // takes on screen. After a quarter turn the texture's sides and scales
+    // run the other way.
+    int drawLeft = currLeft, drawTop = currTop;
+    int drawWidth = width, drawHeight = height;
+    float drawScaleX = currScaleX, drawScaleY = currScaleY;
+
+    if(turns & 1)
+    {
+        drawWidth = height;
+        drawHeight = width;
+        drawLeft += (width - height) / 2;
+        drawTop += (height - width) / 2;
+        drawScaleX = currScaleY;
+        drawScaleY = currScaleX;
+    }
+    if(mirror)
+        drawScaleX = -drawScaleX;
+
+    float angle = imageangle + 90.0f * turns;
+
+    if(edgeX >= 0)
+    {
+        Menu_DrawImgStretched(currLeft, currTop, width, height, image, texWidth, texHeight, edgeX, edgeY, currScaleX, currScaleY, alpha, format, shade);
+    }
+    else if(tile >= 0)
     {
         for(int i=0; i<tile; ++i)
         {
-            Menu_DrawImg(currLeft+width*i, currTop, width, height, image, imageangle, currScaleX, currScaleY, alpha, format);
+            Menu_DrawImg(drawLeft+width*i, drawTop, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format, shade);
         }
     }
     else if(tileVertical >= 0)
     {
         for(int i=0; i<tileVertical; ++i)
         {
-            Menu_DrawImg(currLeft, currTop+height*i, width, height, image, imageangle, currScaleX, currScaleY, alpha, format);
+            Menu_DrawImg(drawLeft, drawTop+height*i, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format, shade);
         }
     }
     else
     {
-        Menu_DrawImg(currLeft, currTop, width, height, image, imageangle, currScaleX, currScaleY, alpha, format);
+        Menu_DrawImg(drawLeft, drawTop, drawWidth, drawHeight, image, angle, drawScaleX, drawScaleY, alpha, format, shade);
     }
 
     if(stripe > 0)

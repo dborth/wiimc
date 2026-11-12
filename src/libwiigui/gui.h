@@ -634,12 +634,49 @@ class GuiImageData
         //!Gets a pointer to the image data
         //!\return pointer to image data
         u8 * GetImage();
-        //!Gets the image width
+        //!Draws a small image over a larger area: the ends keep their size
+        //!and the middle stretches
+        //!\param w Width on screen
+        //!\param h Height on screen
+        //!\param ex Columns at the left and right that keep their size
+        //!\param ey Rows at the top and bottom that keep their size
+        void SetStretch(int w, int h, int ex = 0, int ey = 0);
+        //!Draws the image mirrored left to right, turned, or both. The mirror
+        //!comes first. Not for stretched images
+        //!\param quarterTurns Quarter turns clockwise (0-3)
+        //!\param mirrored Whether to mirror the image
+        void SetTurn(int quarterTurns, bool mirrored = false);
+        //!Draws the image darker, such as a plain button from the image of
+        //!the highlighted one
+        //!\param s Brightness (0-255, 255 = as stored)
+        void SetShade(u8 s);
+        //!Gets the image width on screen
         //!\return image width
         int GetWidth();
-        //!Gets the image height
+        //!Gets the image height on screen
         //!\return image height
         int GetHeight();
+        //!Gets the width of the stored image
+        //!\return texture width
+        int GetTextureWidth();
+        //!Gets the height of the stored image
+        //!\return texture height
+        int GetTextureHeight();
+        //!Gets the columns at the left and right that keep their size
+        //!\return columns, or -1 when the image is not stretched
+        int GetEdgeX();
+        //!Gets the rows at the top and bottom that keep their size
+        //!\return rows, or -1 when the image is not stretched
+        int GetEdgeY();
+        //!Gets the quarter turns clockwise to draw the image with
+        //!\return quarter turns (0-3)
+        int GetTurns();
+        //!Gets whether the image is drawn mirrored
+        //!\return true when mirrored
+        bool GetMirror();
+        //!Gets the brightness to draw the image with
+        //!\return brightness (0-255, 255 = as stored)
+        u8 GetShade();
         //!Gets the image texture format
         //!\return texture format
         u8 GetFormat();
@@ -652,6 +689,13 @@ class GuiImageData
         u8 format; //!< Texture format
         int height; //!< Height of image
         int width; //!< Width of image
+        int stretchWidth; //!< Width on screen when stretched (0 = not stretched)
+        int stretchHeight; //!< Height on screen when stretched
+        int edgeX; //!< Columns at the left and right that keep their size
+        int edgeY; //!< Rows at the top and bottom that keep their size
+        int turns; //!< Quarter turns clockwise to draw the image with
+        bool mirror; //!< Whether the image is drawn mirrored
+        u8 shade; //!< Brightness to draw the image with (255 = as stored)
 };
 
 //!Display, manage, and manipulate images in the GUI
@@ -693,6 +737,13 @@ class GuiImage : public GuiElement
         //!Sets the number of times to draw the image vertically
         //!\param t Number of times to draw the image
         void SetTileVertical(int t);
+        //!Draws the image over a larger area: the ends keep their size and
+        //!the middle stretches. One GuiImageData can serve several sizes
+        //!\param w Width on screen
+        //!\param h Height on screen
+        //!\param ex Columns at the left and right that keep their size
+        //!\param ey Rows at the top and bottom that keep their size
+        void SetStretch(int w, int h, int ex = 0, int ey = 0);
         //!Constantly called to draw the image
         void Draw();
         //!Gets the image data
@@ -731,6 +782,13 @@ class GuiImage : public GuiElement
         int tile; //!< Number of times to draw (tile) the image horizontally
         int tileVertical; //!< Number of times to draw (tile) the image vertically
         int stripe; //!< Alpha value (0-255) to apply a stripe effect to the texture
+        int texWidth; //!< Width of a stretched image's texture
+        int texHeight; //!< Height of a stretched image's texture
+        int edgeX; //!< Columns of a stretched image that keep their size (-1 = not stretched)
+        int edgeY; //!< Rows of a stretched image that keep their size
+        int turns; //!< Quarter turns clockwise to draw the image with
+        bool mirror; //!< Whether the image is drawn mirrored
+        u8 shade; //!< Brightness to draw the image with (255 = as stored)
 };
 
 //!Display, manage, and manipulate text in the GUI
@@ -959,6 +1017,8 @@ typedef struct _keytype {
 } Key;
 
 #define KB_KEYS 47 //!< keys that type a character, space aside
+#define KEY_EDGE 12 //!< columns at each end of a key that keep their size when it stretches
+#define ARROW_PLAIN_ALPHA 168 //!< how solid an arrow is when it is not pointed at
 
 //!On-screen keyboard
 class GuiKeyboard : public GuiWindow
@@ -989,7 +1049,7 @@ class GuiKeyboard : public GuiWindow
         void PlaceCursor(int x);
         void ReadUsbKeyboard();
         int TextWidth(u32 from, u32 to);
-        GuiButton * NewKey(GuiImageData * img, GuiImageData * over, const char * label, int x, int row, int k);
+        GuiButton * NewKey(int w, const char * label, int x, int row, int k);
         const char * placeholder;
         u32 kbtextmaxlen;
         int shift;
@@ -1009,17 +1069,8 @@ class GuiKeyboard : public GuiWindow
         GuiImage * keyImg[KB_KEYS + KB_SPECIALS];
         GuiImage * keyImgOver[KB_KEYS + KB_SPECIALS];
         GuiText * keyTxt[KB_KEYS + KB_SPECIALS];
-        GuiImageData * keyTextbox;
         GuiImageData * key;
         GuiImageData * keyOver;
-        GuiImageData * keyMedium;
-        GuiImageData * keyMediumOver;
-        GuiImageData * keyWide;
-        GuiImageData * keyWideOver;
-        GuiImageData * keyBackspace;
-        GuiImageData * keyBackspaceOver;
-        GuiImageData * keyLarge;
-        GuiImageData * keyLargeOver;
         GuiImageData * keyArrow;
         GuiTrigger * trigA;
         Key keys[KB_KEYS]; // two chars = less space than one pointer
@@ -1053,11 +1104,8 @@ class GuiKeypad : public GuiWindow
         GuiImage * keyImg[4][3];
         GuiImage * keyImgOver[4][3];
         GuiText * keyTxt[4][3];
-        GuiImageData * keyTextbox;
         GuiImageData * key;
         GuiImageData * keyOver;
-        GuiImageData * keyMedium;
-        GuiImageData * keyMediumOver;
         GuiTrigger * trigA;
         char keys[4][3];
 };
@@ -1125,9 +1173,7 @@ class GuiOptionBrowser : public GuiElement
         GuiImageData * scrollbarMid;
         GuiImageData * scrollbarBottom;
         GuiImageData * arrowDown;
-        GuiImageData * arrowDownOver;
         GuiImageData * arrowUp;
-        GuiImageData * arrowUpOver;
 
         GuiSound * btnSoundOver;
         GuiSound * btnSoundClick;
@@ -1195,10 +1241,7 @@ class GuiFileBrowser : public GuiElement
         GuiImageData * scrollbarMid;
         GuiImageData * scrollbarBottom;
         GuiImageData * arrowDown;
-        GuiImageData * arrowDownOver;
         GuiImageData * arrowUp;
-        GuiImageData * arrowUpOver;
-        GuiImageData * scrollbarBox;
         GuiImageData * scrollbarBoxOver;
 
         GuiSound * btnSoundOver;

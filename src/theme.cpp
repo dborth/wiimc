@@ -267,7 +267,7 @@ static void TargetRow(const ThemeTarget *target, int y, int *rgb)
             for (int k = 0; k < 4; k++)
                 gain += gainRow[CurvePoint(gc, k, THEME_GAIN_W)][c] * gw[k];
             gain = gain < 0 ? 0 : gain >> 8;
-            int o = (v * gain) >> 12;
+            int o = ((u32)v * (u32)gain) >> 12; // a strong gain on a sparkle passes 31 bits
             if (o > 65535)
                 o = 65535;
             rgb[x * 3 + c] = o * THEME_BG_ALPHA / 255;

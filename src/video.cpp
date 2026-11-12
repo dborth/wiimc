@@ -85,11 +85,21 @@ static bool menuOnScreen = false;
  * flickers or cannot be seen without it. The menus get it on such a TV.
  * A video gets it when the Deflicker setting asks for it.
  ***************************************************************************/
-void UpdateCopyFilter()
+bool MenuFlickerFilter()
 {
     bool interlaced = (vmode->viTVMode & 3) == VI_INTERLACE;
+    return WiiSettings.videoDf == 1 || (interlaced && WiiSettings.night == 0);
+}
 
-    if(WiiSettings.videoDf == 1 || (menuOnScreen && interlaced && WiiSettings.night == 0))
+// How much of the picture the copy keeps, of 64. The Night Filter dims it.
+int MenuCopyLight()
+{
+    return (WiiSettings.night == 0 || MenuFlickerFilter()) ? 64 : 42;
+}
+
+void UpdateCopyFilter()
+{
+    if(WiiSettings.videoDf == 1 || (menuOnScreen && MenuFlickerFilter()))
         SetDf();
     else
         SetDfOff();

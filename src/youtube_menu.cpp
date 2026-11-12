@@ -960,6 +960,9 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     bool done = false;
     bool scrolling[PAGE] = { false };
     int tabClicks = MenuTabClicks();
+    int lastSel = -1;   // what had the highlight last
+    int tabsTook = -1;  // what had it when the tabs at the top took it
+    bool onTabs = false;
 
     // a tab at the top leaves the screen: Online Media for its list, any
     // other for its menu
@@ -969,13 +972,28 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
         YtList *l = depth > 0 ? lists[depth - 1] : NULL;
 
+        // The tabs at the top take the highlight off this screen. Back from
+        // them, it returns to where it was.
+        int sel = w.GetSelected();
+        bool tabs = TabHighlighted();
+        if (sel >= 0)
+            lastSel = sel;
+        if (tabs && !onTabs)
+            tabsTook = lastSel;
+        else if (!tabs && sel >= 0)
+            tabsTook = -1;
+        onTabs = tabs;
+
         // Without the pointer, the d-pad starts on the first thing to press.
         // A button just pressed says where the highlight goes itself.
-        GuiButton *first = l ? sc.card[0] : sc.search;
+        GuiElement *first = l ? sc.card[0] : sc.search;
+        GuiElement *before = tabsTook >= 0 ? w.GetGuiElementAt(tabsTook) : NULL;
+        if (before && before->IsVisible() && before->GetState() == STATE_DEFAULT)
+            first = before;
         bool pressed = false;
         for (u32 i = 0; i < w.GetSize() && !pressed; i++)
             pressed = w.GetGuiElementAt(i)->GetState() == STATE_CLICKED;
-        if (!pressed && !GuiPointerOn(&userInput[0]) && !TabHighlighted() && w.GetSelected() < 0 &&
+        if (!pressed && !GuiPointerOn(&userInput[0]) && !tabs && sel < 0 &&
             first->IsVisible() && first->GetState() == STATE_DEFAULT)
             first->SetState(STATE_SELECTED);
 

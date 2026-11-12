@@ -88,6 +88,10 @@ static inline void GridPos(int pos, int size, int n, int &index, int &weight)
 // art, and a wide screen all of it, squeezed.
 #define THEME_BG_WIDTH 640
 
+// The glow keeps this share of its range, in percent, around its average.
+// A gentler slope crosses fewer brightness steps, so fewer steps show.
+#define THEME_BG_RANGE 50
+
 ThemeBackground::ThemeBackground(const u8 *a)
 {
     art = a;
@@ -195,12 +199,20 @@ void ThemeBackground::Render(int theme)
         gainWeight[x] = wt;
     }
 
+    int middle = 0;
+    for (int j = 0; j < THEME_FIELD_H; j++)
+        for (int i = 0; i < THEME_FIELD_W; i++)
+            middle += theme_field[j][i];
+    middle /= THEME_FIELD_H * THEME_FIELD_W;
+
     int fieldRow[THEME_FIELD_W], peakRow[THEME_GAIN_W];
     for (int y = 0; y < h; y++) {
         int yi, yw;
         GridPos(y, h, THEME_FIELD_H, yi, yw);
-        for (int i = 0; i < THEME_FIELD_W; i++)
-            fieldRow[i] = (theme_field[yi][i] * (256 - yw) + theme_field[yi + 1][i] * yw) >> 8;
+        for (int i = 0; i < THEME_FIELD_W; i++) {
+            const int f = (theme_field[yi][i] * (256 - yw) + theme_field[yi + 1][i] * yw) >> 8;
+            fieldRow[i] = middle + (f - middle) * THEME_BG_RANGE / 100;
+        }
         GridPos(y, h, THEME_GAIN_H, yi, yw);
         for (int i = 0; i < THEME_GAIN_W; i++)
             peakRow[i] = (peak[yi][i] * (256 - yw) + peak[yi + 1][i] * yw) >> 8;

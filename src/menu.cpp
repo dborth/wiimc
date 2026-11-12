@@ -251,6 +251,7 @@ static ThemeBackground *bgImg = NULL;
 static GuiTooltip *logoBtnTip = NULL;
 static GuiImageData *logo = NULL;
 static GuiImage *logoBtnImg = NULL;
+static GuiImage *logoBtnHighlightImg = NULL;
 static GuiImageData *navHighlight = NULL;
 // The icons at the top are each one image: bright for the screen that is
 // open, dimmer when pointed at, and dimmest when plain
@@ -1343,15 +1344,6 @@ static void TabBarAfterInput()
         guiHideSelection = false;
         return;
     }
-
-    // The logo has no lit picture of its own, so it grows a little under
-    // the pointer or the d-pad's highlight.
-    static bool pointerOnLogo = false;
-    if(t->wpad->ir.valid)
-        pointerOnLogo = logoBtn->IsInside(t->wpad->ir.x, t->wpad->ir.y);
-    else if(!GuiPointerOn(t))
-        pointerOnLogo = false;
-    logoBtnImg->SetScale(tabHighlight == TAB_LOGO || pointerOnLogo ? 1.12f : 1.0f);
 
     guiHideSelection = tabHighlight >= 0 && mainWindow->GetState() != STATE_DISABLED;
 
@@ -8962,6 +8954,15 @@ static void SetupGui()
     menuWindow->Append(logoBtn);
 
     navHighlight = new GuiImageData (nav_highlight_png);
+
+    // The logo lights up as the tabs beside it do: it grows under the
+    // pointer, and their glow shows under it, stretched to its width
+    logoBtnHighlightImg = new GuiImage(navHighlight);
+    logoBtnHighlightImg->SetStretch(logo->GetWidth() + 36, navHighlight->GetHeight(), 30);
+    logoBtnHighlightImg->SetPosition(-18, logo->GetHeight() - 18);
+    logoBtnHighlightImg->SetAlpha(128);
+    logoBtn->SetIconOver(logoBtnHighlightImg);
+    logoBtn->SetEffectGrow();
     videosOn = new GuiImageData (nav_videos_on_png);
     musicOn = new GuiImageData (nav_music_on_png);
     dvdOn = new GuiImageData (nav_dvd_on_png);

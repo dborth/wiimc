@@ -1018,6 +1018,7 @@ typedef struct _keytype {
 
 #define KB_KEYS 47 //!< keys that type a character, space aside
 #define KEY_EDGE 12 //!< columns at each end of a key that keep their size when it stretches
+#define ARROW_PLAIN_ALPHA 168 //!< how solid an arrow is when it is not pointed at
 
 //!On-screen keyboard
 class GuiKeyboard : public GuiWindow
@@ -1172,9 +1173,7 @@ class GuiOptionBrowser : public GuiElement
         GuiImageData * scrollbarMid;
         GuiImageData * scrollbarBottom;
         GuiImageData * arrowDown;
-        GuiImageData * arrowDownOver;
         GuiImageData * arrowUp;
-        GuiImageData * arrowUpOver;
 
         GuiSound * btnSoundOver;
         GuiSound * btnSoundClick;
@@ -1242,9 +1241,7 @@ class GuiFileBrowser : public GuiElement
         GuiImageData * scrollbarMid;
         GuiImageData * scrollbarBottom;
         GuiImageData * arrowDown;
-        GuiImageData * arrowDownOver;
         GuiImageData * arrowUp;
-        GuiImageData * arrowUpOver;
         GuiImageData * scrollbarBoxOver;
 
         GuiSound * btnSoundOver;

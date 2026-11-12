@@ -53,17 +53,17 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
     scrollbarBottomImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
     scrollbarBottomImg->SetPosition(-45, height-57);
 
-    // The down arrow is the up arrow, mirrored and turned
+    // The down arrow is the up arrow, mirrored and turned. A plain arrow is
+    // the highlighted one, dimmed
     arrowDown = new GuiImageData(arrow_up_png);
     arrowDown->SetTurn(2, true);
     arrowDownImg = new GuiImage(arrowDown);
-    arrowDownOver = new GuiImageData(arrow_up_over_png);
-    arrowDownOver->SetTurn(2, true);
-    arrowDownOverImg = new GuiImage(arrowDownOver);
+    arrowDownImg->SetAlpha(ARROW_PLAIN_ALPHA);
+    arrowDownOverImg = new GuiImage(arrowDown);
     arrowUp = new GuiImageData(arrow_up_png);
     arrowUpImg = new GuiImage(arrowUp);
-    arrowUpOver = new GuiImageData(arrow_up_over_png);
-    arrowUpOverImg = new GuiImage(arrowUpOver);
+    arrowUpImg->SetAlpha(ARROW_PLAIN_ALPHA);
+    arrowUpOverImg = new GuiImage(arrowUp);
 
     arrowUpBtn = new GuiButton(arrowUpImg->GetWidth(), arrowUpImg->GetHeight());
     arrowUpBtn->SetParent(this);
@@ -156,9 +156,7 @@ GuiOptionBrowser::~GuiOptionBrowser()
     delete scrollbarMid;
     delete scrollbarBottom;
     delete arrowDown;
-    delete arrowDownOver;
     delete arrowUp;
-    delete arrowUpOver;
 
     delete trigA;
 

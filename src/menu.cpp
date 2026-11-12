@@ -5281,13 +5281,13 @@ static void ScreenZoomWindow()
     GuiWindow *w = new GuiWindow(200,200);
     w->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
 
-    // The other arrows are the up arrow, mirrored and turned
+    // The other arrows are the up arrow, mirrored and turned. A plain arrow
+    // is the highlighted one, dimmed
     GuiImageData arrowLeft(arrow_up_png);
     arrowLeft.SetTurn(3, true);
     GuiImage arrowLeftImg(&arrowLeft);
-    GuiImageData arrowLeftOver(arrow_up_over_png);
-    arrowLeftOver.SetTurn(3, true);
-    GuiImage arrowLeftOverImg(&arrowLeftOver);
+    arrowLeftImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowLeftOverImg(&arrowLeft);
     GuiButton arrowLeftBtn(arrowLeft.GetWidth(), arrowLeft.GetHeight());
     arrowLeftBtn.SetImage(&arrowLeftImg);
     arrowLeftBtn.SetImageOver(&arrowLeftOverImg);
@@ -5301,9 +5301,8 @@ static void ScreenZoomWindow()
     GuiImageData arrowRight(arrow_up_png);
     arrowRight.SetTurn(1);
     GuiImage arrowRightImg(&arrowRight);
-    GuiImageData arrowRightOver(arrow_up_over_png);
-    arrowRightOver.SetTurn(1);
-    GuiImage arrowRightOverImg(&arrowRightOver);
+    arrowRightImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowRightOverImg(&arrowRight);
     GuiButton arrowRightBtn(arrowRight.GetWidth(), arrowRight.GetHeight());
     arrowRightBtn.SetImage(&arrowRightImg);
     arrowRightBtn.SetImageOver(&arrowRightOverImg);
@@ -5316,8 +5315,8 @@ static void ScreenZoomWindow()
 
     GuiImageData arrowUp(arrow_up_png);
     GuiImage arrowUpImg(&arrowUp);
-    GuiImageData arrowUpOver(arrow_up_over_png);
-    GuiImage arrowUpOverImg(&arrowUpOver);
+    arrowUpImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowUpOverImg(&arrowUp);
     GuiButton arrowUpBtn(arrowUp.GetWidth(), arrowUp.GetHeight());
     arrowUpBtn.SetImage(&arrowUpImg);
     arrowUpBtn.SetImageOver(&arrowUpOverImg);
@@ -5331,9 +5330,8 @@ static void ScreenZoomWindow()
     GuiImageData arrowDown(arrow_up_png);
     arrowDown.SetTurn(2, true);
     GuiImage arrowDownImg(&arrowDown);
-    GuiImageData arrowDownOver(arrow_up_over_png);
-    arrowDownOver.SetTurn(2, true);
-    GuiImage arrowDownOverImg(&arrowDownOver);
+    arrowDownImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowDownOverImg(&arrowDown);
     GuiButton arrowDownBtn(arrowDown.GetWidth(), arrowDown.GetHeight());
     arrowDownBtn.SetImage(&arrowDownImg);
     arrowDownBtn.SetImageOver(&arrowDownOverImg);
@@ -5411,9 +5409,8 @@ static void ScreenPositionWindow()
     GuiImageData arrowLeft(arrow_up_png);
     arrowLeft.SetTurn(3, true);
     GuiImage arrowLeftImg(&arrowLeft);
-    GuiImageData arrowLeftOver(arrow_up_over_png);
-    arrowLeftOver.SetTurn(3, true);
-    GuiImage arrowLeftOverImg(&arrowLeftOver);
+    arrowLeftImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowLeftOverImg(&arrowLeft);
     GuiButton arrowLeftBtn(arrowLeft.GetWidth(), arrowLeft.GetHeight());
     arrowLeftBtn.SetImage(&arrowLeftImg);
     arrowLeftBtn.SetImageOver(&arrowLeftOverImg);
@@ -5426,9 +5423,8 @@ static void ScreenPositionWindow()
     GuiImageData arrowRight(arrow_up_png);
     arrowRight.SetTurn(1);
     GuiImage arrowRightImg(&arrowRight);
-    GuiImageData arrowRightOver(arrow_up_over_png);
-    arrowRightOver.SetTurn(1);
-    GuiImage arrowRightOverImg(&arrowRightOver);
+    arrowRightImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowRightOverImg(&arrowRight);
     GuiButton arrowRightBtn(arrowRight.GetWidth(), arrowRight.GetHeight());
     arrowRightBtn.SetImage(&arrowRightImg);
     arrowRightBtn.SetImageOver(&arrowRightOverImg);
@@ -5440,8 +5436,8 @@ static void ScreenPositionWindow()
 
     GuiImageData arrowUp(arrow_up_png);
     GuiImage arrowUpImg(&arrowUp);
-    GuiImageData arrowUpOver(arrow_up_over_png);
-    GuiImage arrowUpOverImg(&arrowUpOver);
+    arrowUpImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowUpOverImg(&arrowUp);
     GuiButton arrowUpBtn(arrowUp.GetWidth(), arrowUp.GetHeight());
     arrowUpBtn.SetImage(&arrowUpImg);
     arrowUpBtn.SetImageOver(&arrowUpOverImg);
@@ -5454,9 +5450,8 @@ static void ScreenPositionWindow()
     GuiImageData arrowDown(arrow_up_png);
     arrowDown.SetTurn(2, true);
     GuiImage arrowDownImg(&arrowDown);
-    GuiImageData arrowDownOver(arrow_up_over_png);
-    arrowDownOver.SetTurn(2, true);
-    GuiImage arrowDownOverImg(&arrowDownOver);
+    arrowDownImg.SetAlpha(ARROW_PLAIN_ALPHA);
+    GuiImage arrowDownOverImg(&arrowDown);
     GuiButton arrowDownBtn(arrowDown.GetWidth(), arrowDown.GetHeight());
     arrowDownBtn.SetImage(&arrowDownImg);
     arrowDownBtn.SetImageOver(&arrowDownOverImg);

@@ -33,7 +33,6 @@
 #include "logo_large_png.h"
 #include "button_over_png.h"
 #include "arrow_up_png.h"
-#include "arrow_up_over_png.h"
 #include "tooltip_left_png.h"
 #include "tooltip_tile_png.h"
 #include "actionbar_backward_png.h"

@@ -286,13 +286,10 @@ static bool SearchKeyboard(char *query)
     GuiTrigger trigA;
     trigA.SetSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
 
-    GuiImageData btnOutline(button_png);
-    GuiImageData btnOutlineOver(button_over_png);
-
     GuiText okBtnTxt("Search", 20, (GXColor){255, 255, 255, 255});
-    GuiImage okBtnImg(&btnOutline);
-    GuiImage okBtnImgOver(&btnOutlineOver);
-    GuiButton okBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage okBtnImg(btnOutline);
+    GuiImage okBtnImgOver(btnOutlineOver);
+    GuiButton okBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
     okBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
     okBtn.SetPosition(25, -25);
     okBtn.SetLabel(&okBtnTxt);
@@ -302,9 +299,9 @@ static bool SearchKeyboard(char *query)
     okBtn.SetEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (GXColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(&btnOutline);
-    GuiImage cancelBtnImgOver(&btnOutlineOver);
-    GuiButton cancelBtn(btnOutline.GetWidth(), btnOutline.GetHeight());
+    GuiImage cancelBtnImg(btnOutline);
+    GuiImage cancelBtnImgOver(btnOutlineOver);
+    GuiButton cancelBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
     cancelBtn.SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
     cancelBtn.SetPosition(-25, -25);
     cancelBtn.SetLabel(&cancelBtnTxt);

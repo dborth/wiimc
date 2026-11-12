@@ -51,14 +51,11 @@ bool TabHighlighted();
 int MenuTabClicks();
 void UpdateBrowser();
 
-void EnableVideoImg();
-bool VideoImgVisible();
 bool WiiMenuSuspended();
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-void    DisableVideoImg();
 void DoMPlayerGuiDraw();
 void ShowProgress (const char *msg, int done, int total);
 void SetBufferingStatus(int s);

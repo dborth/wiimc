@@ -1194,7 +1194,6 @@ int main(int argc, char *argv[])
     global_buffer = (unsigned char *)mem2_malloc(MPLAYER_BUFFER_SIZE, MEM2_MPLAYER_BUFFER);
 
     u32 size = ( (1024*MAX_HEIGHT)+((MAX_WIDTH-1024)*MAX_HEIGHT) + (1024*(MAX_HEIGHT/2)*2) ) + // textures
-                (vmode->fbWidth * vmode->efbHeight * 4) + //videoScreenshot
                 (32*1024); // padding
     AddMem2Area (size, MEM2_VIDEO);
     AddMem2Area (2*1024*1024, MEM2_BROWSER);

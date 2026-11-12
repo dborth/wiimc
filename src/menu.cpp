@@ -111,7 +111,6 @@ static GuiTrigger *trigDown = NULL;
 static GuiTrigger *trigMinus = NULL;
 static GuiTrigger *trigPlus = NULL;
 
-static GuiImage *videoImg = NULL;
 static GuiButton *videosBtn = NULL;
 static GuiButton *musicBtn = NULL;
 static GuiButton *dvdBtn = NULL;
@@ -1143,8 +1142,6 @@ static void StopLoadedFile(bool keepPlace = false)
     for(BROWSERENTRY *i = browser.first; keepPlace && i; i = i->next)
         if(i->icon == ICON_PLAY)
             i->icon = ICON_NONE;
-
-    DisableVideoImg();
 
     for(int i = 1; i < 4; i++)
         audiobarNowPlaying[i]->SetText(NULL);
@@ -2953,34 +2950,6 @@ static void ShowAudioProgressLive()
     audiobarProgressRightImg->SetVisible(true);
 }
 
-void DisableVideoImg()
-{
-    if(!videoImg)
-        return;
-
-    videoImg->SetVisible(false);
-}
-
-void EnableVideoImg()
-{
-    if(!videoImg)
-        return;
-
-    // Tiled rendering messes up screenshot
-    //bgImg->SetAlpha(WiiSettings.tiledRender ? 255 : 200);
-
-    videoImg->SetScaleY(screenheight/(float)vmode->efbHeight);
-    videoImg->SetVisible(true);
-}
-
-bool VideoImgVisible()
-{
-    if(!videoImg)
-        return false;
-
-    return videoImg->IsVisible();
-}
-
 u16 numarray[8192];
 static bool shuffleOnce = true;
 unsigned get_inf = time(0);
@@ -3671,7 +3640,6 @@ static int LoadNewFile()
     isLoadingFile = true;
 
     ResetVideos();
-    DisableVideoImg();
     wiiWantPicture(menuCurrent == MENU_BROWSE_VIDEOS);
     LoadMPlayerFile();
     artFirst = true; // For radio stream
@@ -4802,7 +4770,6 @@ static void MenuDVD()
     mainWindow->Append(disabled);
     ShowAction("Loading...");
     ResetVideos();
-    DisableVideoImg();
     LoadMPlayerFile();
 
     // wait until MPlayer is ready to take or return control
@@ -8837,12 +8804,6 @@ static void SetupGui()
     // setup menu window
     menuWindow = new GuiWindow(screenwidth, screenheight);
 
-    videoImg = new GuiImage();
-    videoImg->SetImage(videoScreenshot, vmode->fbWidth, vmode->viHeight);
-    videoImg->SetScaleX(screenwidth/(float)vmode->fbWidth);
-    videoImg->SetVisible(false);
-    menuWindow->Append(videoImg);
-
     bgImg = new ThemeBackground(bg_sparkle_png);
     bgImg->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
     bgImg->SetAlpha(200);
@@ -9112,7 +9073,8 @@ void WiiMenu()
     mainWindow->Remove(disabled);
     mainWindow->SetState(STATE_DEFAULT);
 
-    selectLoadedFile = videoImg->IsVisible();
+    // back from a video, the list puts the highlight on its file again
+    selectLoadedFile = wiiIsPlaying() && !wiiAudioOnly();
 
     // A stopped video is not kept loaded, as the menus need its memory.
     if(!wiiAudioOnly())

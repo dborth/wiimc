@@ -49,7 +49,6 @@ void SetInterlace();
 extern GXRModeObj *vmode;
 extern int screenheight;
 extern int screenwidth;
-extern u8 * videoScreenshot;
 extern u32 FrameTimer;
 extern bool drawGui;
 

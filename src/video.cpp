@@ -38,7 +38,6 @@ bool need_wait=false;
 bool flip_pending=false;
 
 GXRModeObj *vmode; // Menu video mode
-u8 * videoScreenshot = NULL;
 int screenheight = 480;
 int screenwidth = 640;
 u32 FrameTimer = 0;
@@ -57,22 +56,6 @@ unsigned timerBlack = 12;
 extern bool wiiTiledRender;
 extern bool ssIsActive;
 extern int sync_interlace;
-
-/****************************************************************************
- * TakeScreenshot
- *
- * Copies the current screen into a GX texture
- ***************************************************************************/
-
-void TakeScreenshot()
-{
-    GX_SetTexCopySrc(0, 0, vmode->fbWidth, vmode->efbHeight);
-    GX_SetTexCopyDst(vmode->fbWidth, vmode->efbHeight, GX_TF_RGBA8, GX_FALSE);
-    DCInvalidateRange(videoScreenshot, vmode->fbWidth * vmode->efbHeight * 4);
-    GX_CopyTex(videoScreenshot, GX_FALSE);
-    GX_PixModeSync();
-    EnableVideoImg();
-}
 
 static bool menuOnScreen = false;
 
@@ -1084,8 +1067,6 @@ InitVideo2 ()
 
     GX_SetDrawDoneCallback(Draw_VIDEO);
     GX_Flush();
-
-    videoScreenshot = (u8 *) mem2_malloc(vmode->fbWidth * vmode->efbHeight * 4, MEM2_VIDEO);
 }
 
 }

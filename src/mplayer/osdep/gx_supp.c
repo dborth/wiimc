@@ -50,7 +50,6 @@ static int drawMode = 0;
 
 void StartDrawThread();
 void PauseAndGotoGUI();
-void TakeScreenshot();
 int DrawMPlayerGui();
 void wiiPause();
 int copyScreen = 0;
@@ -544,8 +543,6 @@ inline void DrawMPlayer()
 
     if(copyScreen == 1)
     {
-        if(controlledbygui != 2)
-            TakeScreenshot();
         copyScreen = 2;
         if(goBackto) {
             wiiPause();

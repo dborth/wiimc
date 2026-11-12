@@ -160,7 +160,6 @@ static void * devicecallback (void *arg)
                 {
                     loadedFile[0] = 0;
                     StopMPlayerFile();
-                    DisableVideoImg();
                 }
                 isInserted[DEVICE_SD] = false;
                 devicesChanged = true;
@@ -185,7 +184,6 @@ static void * devicecallback (void *arg)
                 {
                     loadedFile[0] = 0;
                     StopMPlayerFile();
-                    DisableVideoImg();
                     if(menuCurrent == MENU_DVD)
                         UndoChangeMenu();
                 }
@@ -212,7 +210,6 @@ static void * devicecallback (void *arg)
                 {
                     loadedFile[0] = 0;
                     StopMPlayerFile();
-                    DisableVideoImg();
                     if(menuCurrent == MENU_DVD)
                         UndoChangeMenu();
                 }
@@ -1008,7 +1005,6 @@ static bool Remount(int device, int silent)
         {
             loadedFile[0] = 0;
             StopMPlayerFile();
-            DisableVideoImg();
         }
     }
 

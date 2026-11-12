@@ -162,7 +162,8 @@ static bool ThumbWork(int *item)
 
         if ((thumbShownItem[s] != i || thumbShownList[s] != l) && thumbReadyItem[s] != i)
         {
-            GuiImageData *d = new GuiImageData(l->thumb[i], l->thumbsize[i], GX_TF_RGBA8);
+            // A card shows its picture fitted into 160x90
+            GuiImageData *d = new GuiImageData(l->thumb[i], l->thumbsize[i], GX_TF_RGBA8, 160, 90);
             if (d->GetImage() == NULL)
             {
                 delete d;

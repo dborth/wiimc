@@ -63,7 +63,7 @@ int PNGU_GetImageProperties (IMGCTX ctx, PNGUPROP *fileproperties);
 * Image conversion                                                          *
 ****************************************************************************/
 
-u8 * DecodePNG(const u8 *src, int *width, int *height, u8 *dst);
+u8 * DecodePNG(const u8 *src, int *width, int *height, u8 *dst, u8 *format);
 u8 * DecodePNGGrey(const u8 *src, int *width, int *height, u8 *dst);
 int PNGU_EncodeFromRGB (IMGCTX ctx, u32 width, u32 height, void *buffer, u32 stride);
 int PNGU_EncodeFromGXTexture (IMGCTX ctx, u32 width, u32 height, void *buffer, u32 stride);

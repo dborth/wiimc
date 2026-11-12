@@ -1017,7 +1017,7 @@ extern "C" void DoMPlayerGuiDraw()
 
     if(userInput[0].wpad->ir.valid)
         Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-            96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8, 255);
+            96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, pointer->GetFormat(), 255);
 
     DoRumble(0);
     mainWindow->Update(&userInput[3]);
@@ -1487,7 +1487,7 @@ static void *GuiThread (void *arg)
 
         if(userInput[0].wpad->ir.valid)
             Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-                96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, GX_TF_RGBA8, 255);
+                96, 96, pointer->GetImage(), userInput[0].wpad->ir.angle, 1, 1, 255, pointer->GetFormat(), 255);
 
         DoRumble(0);
         TabBarInput();
@@ -3544,9 +3544,9 @@ static void *ThumbThread (void *arg)
                 if((read > 0 && loadIndex == thumbIndex) || (pos_pic && embedded_pic) || (read > 0 && banner_pic)) // file loaded and index has not changed
                 {
                     if(!embedded_pic)
-                        thumb = new GuiImageData((u8 *)thumbBuffer, read, GX_TF_RGBA8);
+                        thumb = new GuiImageData((u8 *)thumbBuffer, read, GX_TF_RGB565);
                     else {
-                        thumb = new GuiImageData((u8 *)pos_pic, 1.5*1024*1024, GX_TF_RGBA8);
+                        thumb = new GuiImageData((u8 *)pos_pic, 1.5*1024*1024, GX_TF_RGB565);
                         if(pos_pic) mem2_free(pos_pic, MEM2_OTHER);
                     }
                     embedded_pic = 0;
@@ -8478,12 +8478,12 @@ static void SetupGui()
     volumeLine = new GuiImageData(progressbar_line_png);
     volumeLine->SetTurn(1);
 
-    navDivider = new GuiImageData(nav_divider_png);
-    btnBottom = new GuiImageData(button_bottom_png);
+    navDivider = new GuiImageData(nav_divider_png, nav_divider_png_size);
+    btnBottom = new GuiImageData(button_bottom_png, button_bottom_png_size);
     btnBottom->SetStretch(768, 72); // the bar is a strip, the same all the way across
-    btnBottomOver = new GuiImageData(button_bottom_over_png);
+    btnBottomOver = new GuiImageData(button_bottom_over_png, button_bottom_over_png_size);
     btnBottomOver->SetStretch(768, 72);
-    arrowRightSmall = new GuiImageData(arrow_right_small_png);
+    arrowRightSmall = new GuiImageData(arrow_right_small_png, arrow_right_small_png_size);
     // The dialog button's image holds its two round ends and a short middle.
     // The plain button is the highlighted one drawn darker
     btnOutline = new GuiImageData(button_over_png);

@@ -602,19 +602,22 @@ class GuiWindow : public GuiElement
         std::vector<GuiElement*> _elements; //!< Contains all elements within the GuiWindow
 };
 
-//!Converts image data into GX-useable RGBA8. Currently designed for use only with PNG files
+//!Converts image data into a GX texture
 class GuiImageData
 {
     public:
         //!Constructor
-        //!Converts the image data to RGBA8 - expects PNG format
+        //!Converts PNG image data to IA8 if it has no colour in it and to
+        //!RGBA8 otherwise
         //!\param i Image data
         GuiImageData(const u8 * i);
         //!\overload
         //!\param i Image data
         //!\param s Image data size
-        //!\param f Target image format
-        GuiImageData(const u8 * i, int s, u8 f = GX_TF_RGBA8);
+        //!\param f Target image format: GX_TF_RGB565 halves a JPEG's memory
+        //!\param fw Width of the box the image is drawn fitted into, or 0
+        //!\param fh Height of that box: a JPEG is unpacked no larger than it needs
+        GuiImageData(const u8 * i, int s, u8 f = GX_TF_RGBA8, int fw = 0, int fh = 0);
         //!Destructor
         ~GuiImageData();
 
@@ -687,6 +690,8 @@ class GuiImageData
         //void LoadGIF(const u8 *i, int s); //!< Load a GIF
         u8 * data; //!< Image data
         u8 format; //!< Texture format
+        bool greyAllowed; //!< An image with no colour in it may take a smaller format
+        int fitW, fitH; //!< Box the image is drawn fitted into, or 0
         int height; //!< Height of image
         int width; //!< Width of image
         int stretchWidth; //!< Width on screen when stretched (0 = not stretched)

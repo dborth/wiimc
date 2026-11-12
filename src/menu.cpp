@@ -1995,6 +1995,22 @@ void ChangeTheme()
 }
 
 /****************************************************************************
+ * RenderBackgroundAgain
+ *
+ * The background is dithered for the copy filter in use, so a change of the
+ * Night Filter or Deflicker setting builds it again.
+ ***************************************************************************/
+static void RenderBackgroundAgain()
+{
+    const int theme = ThemeFind(curTheme);
+    if(theme < 0)
+        return;
+    SuspendGui();
+    bgImg->Render(theme);
+    ResumeGui();
+}
+
+/****************************************************************************
  * WindowPrompt
  *
  * Displays a prompt window to user, with information, an error message, or
@@ -5094,6 +5110,7 @@ static void MenuSettingsGlobal()
                     nightfade_cb();
                 } else
                     nofade_cb();
+                RenderBackgroundAgain();
                 break;
             case 16:
                 WiiSettings.screenDim ^= 1;
@@ -5776,6 +5793,7 @@ static void MenuSettingsVideos()
                 if (WiiSettings.doubleStrike == 1) // No df in 240p mode
                     WiiSettings.videoDf = 0;
                 UpdateCopyFilter();
+                RenderBackgroundAgain();
                 break;
             case 14:
                 WiiSettings.viWidth ^= 1;

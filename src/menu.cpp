@@ -8481,8 +8481,11 @@ static void SetupGui()
     btnBottomOver = new GuiImageData(button_bottom_over_png);
     btnBottomOver->SetStretch(768, 72);
     arrowRightSmall = new GuiImageData(arrow_right_small_png);
+    // The dialog button's image holds its two round ends and a short middle
     btnOutline = new GuiImageData(button_png);
+    btnOutline->SetStretch(232, 44, 24);
     btnOutlineOver = new GuiImageData(button_over_png);
+    btnOutlineOver->SetStretch(232, 44, 24);
 
     // When using 854x screenwidth, this becomes garbled.
     disabled = new GuiImage(768,screenheight,(GXColor){0, 0, 0, 100});

@@ -358,37 +358,57 @@ void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
 }
 
 /****************************************************************************
- * Menu_DrawShaded
+ * Menu_DrawLayers
  *
- * Draws a grey I8 image coloured by a grid of colours that the graphics chip
- * blends across the picture. The grid has cols x rows points at colX and
- * rowY (in texture pixels, from 0 to the width and height), with the red,
- * green, and blue of each in colours. They already hold the alpha, as the
- * menu's other images do.
+ * Draws a colour image kept as three grey I8 layers, one each for red,
+ * green, and blue. The layers hold their colour already multiplied by
+ * builtAlpha, as the menu's other images do, so at that alpha the graphics
+ * chip only puts them together and rounds nothing. Another alpha (in a
+ * fade) scales them.
  ***************************************************************************/
-void Menu_DrawShaded(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
-    f32 scaleX, f32 scaleY, u8 alpha, int cols, int rows,
-    const f32 *colX, const f32 *rowY, const u8 *colours)
+void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height,
+    u8 red[], u8 green[], u8 blue[], f32 scaleX, f32 scaleY, u8 alpha, u8 builtAlpha)
 {
-    if(data == NULL || cols < 2 || rows < 2)
+    if(red == NULL || green == NULL || blue == NULL || builtAlpha == 0)
         return;
 
-    GXTexObj texObj;
-    GX_InitTexObj(&texObj, data, width, height, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-    // Each pixel takes one texel whole, as Menu_DrawImg does at an image's own
-    // size. The image is made to be drawn pixel for pixel.
-    GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
-    GX_LoadTexObj(&texObj, GX_TEXMAP0);
+    u8 *layers[3] = { red, green, blue };
+    static const GXColor masks[3] = { {255, 0, 0, 0}, {0, 255, 0, 0}, {0, 0, 255, 0} };
+    for(int i = 0; i < 3; i++)
+    {
+        GXTexObj texObj;
+        GX_InitTexObj(&texObj, layers[i], width, height, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+        // Each pixel takes one texel whole, as Menu_DrawImg does at an
+        // image's own size. The image is made to be drawn pixel for pixel.
+        GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
+        GX_LoadTexObj(&texObj, GX_TEXMAP0 + i);
+
+        // colour = previous + layer x its colour's mask
+        const u8 stage = GX_TEVSTAGE0 + i;
+        GX_SetTevOrder(stage, GX_TEXCOORD0, GX_TEXMAP0 + i, GX_COLOR0A0);
+        GX_SetTevKColor(GX_KCOLOR0 + i, masks[i]);
+        GX_SetTevKColorSel(stage, GX_TEV_KCSEL_K0 + i);
+        GX_SetTevColorIn(stage, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, i == 0 ? GX_CC_ZERO : GX_CC_CPREV);
+        GX_SetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+        GX_SetTevAlphaIn(stage, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+        GX_SetTevAlphaOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    }
     GX_InvalidateTexAll();
 
-    // colour = grey x grid colour, alpha = the grid's alone (I8 also puts
-    // the grey in the alpha)
-    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
-    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
-    GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    // colour = the layers x the vertex colour (255 at builtAlpha), alpha = the vertex's
+    GX_SetTevOrder(GX_TEVSTAGE3, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GX_SetTevColorIn(GX_TEVSTAGE3, GX_CC_ZERO, GX_CC_CPREV, GX_CC_RASC, GX_CC_ZERO);
+    GX_SetTevColorOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaIn(GX_TEVSTAGE3, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+    GX_SetTevAlphaOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetNumTevStages(4);
+
     GX_SetVtxDesc (GX_VA_TEX0, GX_DIRECT);
     Menu_BlendPremultiplied();
+
+    int light = (255 * alpha + builtAlpha / 2) / builtAlpha;
+    if(light > 255)
+        light = 255;
 
     Mtx m, mv;
     const f32 halfW = width * 0.5f, halfH = height * 0.5f;
@@ -398,23 +418,25 @@ void Menu_DrawShaded(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
     guMtxConcat(GXmodelView2D, m, mv);
     GX_LoadPosMtxImm(mv, GX_PNMTX0);
 
-    for(int r = 0; r < rows - 1; r++)
-    {
-        GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT0, cols * 2);
-        for(int c = 0; c < cols; c++)
-        {
-            for(int k = 0; k < 2; k++)
-            {
-                const u8 *rgb = &colours[((r + k) * cols + c) * 3];
-                GX_Position3f32(colX[c] - halfW, rowY[r + k] - halfH, 0);
-                GX_Color4u8(rgb[0], rgb[1], rgb[2], alpha);
-                GX_TexCoord2f32(colX[c] / width, rowY[r + k] / height);
-            }
-        }
-        GX_End();
-    }
+    GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+    GX_Position3f32(-halfW, -halfH, 0);
+    GX_Color4u8(light, light, light, alpha);
+    GX_TexCoord2f32(0, 0);
+    GX_Position3f32(halfW, -halfH, 0);
+    GX_Color4u8(light, light, light, alpha);
+    GX_TexCoord2f32(1, 0);
+    GX_Position3f32(halfW, halfH, 0);
+    GX_Color4u8(light, light, light, alpha);
+    GX_TexCoord2f32(1, 1);
+    GX_Position3f32(-halfW, halfH, 0);
+    GX_Color4u8(light, light, light, alpha);
+    GX_TexCoord2f32(0, 1);
+    GX_End();
 
     GX_LoadPosMtxImm(GXmodelView2D, GX_PNMTX0);
+    GX_SetNumTevStages(1);
+    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_1);
     GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
     GX_SetVtxDesc (GX_VA_TEX0, GX_NONE);
     Menu_BlendStraight();

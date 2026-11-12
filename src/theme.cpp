@@ -3,8 +3,8 @@
  *
  * A slow dark gradient shows bands at 8 bits, and more so from a JPEG, so the
  * background is computed at 8.8 fixed point and dithered down when a theme is
- * chosen. Any colour costs only a table. The background is kept grey and
- * coloured while drawing, a quarter of the memory of a colour picture.
+ * chosen. Any colour costs only a table. The background is kept as three
+ * grey layers, three quarters of the memory of a colour picture.
  ***************************************************************************/
 #include <gccore.h>
 #include <string.h>
@@ -74,10 +74,6 @@ static inline void GridPos(int pos, int size, int n, int &index, int &weight)
         weight = p & 255;
 }
 
-#if THEME_MESH_W != THEME_GAIN_W + 2 || THEME_MESH_H != THEME_GAIN_H + 2
-#error The colour grid in theme.h does not match the art
-#endif
-
 // The background lets a little of a paused video through. Its colours are
 // worked out for this alpha, so the draw rounds once.
 #define THEME_BG_ALPHA 200
@@ -96,9 +92,6 @@ ThemeBackground::ThemeBackground(const u8 *a)
 {
     art = a;
     format = GX_TF_I8;
-    memset(colours, 0, sizeof(colours));
-    memset(meshX, 0, sizeof(meshX));
-    memset(meshY, 0, sizeof(meshY));
 }
 
 ThemeBackground::~ThemeBackground()
@@ -113,9 +106,8 @@ static inline int TileI8(int x, int y, int w)
     return (((y >> 2) * (w >> 3) + (x >> 3)) << 5) + ((y & 3) << 3) + (x & 7);
 }
 
-// Each pixel holds the brightness of its brightest colour, already at
-// THEME_BG_ALPHA, and the grid holds each colour's share of it. Where that
-// colour is bright enough to clip, the others keep their share.
+// Each layer holds its colour already at THEME_BG_ALPHA, so drawing it
+// rounds nothing.
 void ThemeBackground::Render(int theme)
 {
     if (theme < 0 || theme >= THEMES)
@@ -133,7 +125,7 @@ void ThemeBackground::Render(int theme)
         return;
     }
     if (!image) {
-        image = (u8 *)gui_memalign(32, w * h);
+        image = (u8 *)gui_memalign(32, w * h * 3);
         if (!image) {
             gui_free(src);
             return;
@@ -144,36 +136,6 @@ void ThemeBackground::Render(int theme)
     const int span = screenwidth > w ? aw : w; // art columns across the screen
 
     InitDither();
-
-    // The brightest gain at each point of the grid, and each colour's share
-    int peak[THEME_GAIN_H][THEME_GAIN_W];
-    for (int j = 0; j < THEME_GAIN_H; j++) {
-        for (int i = 0; i < THEME_GAIN_W; i++) {
-            const unsigned short *g = themeArt.gain[j][i];
-            int p = g[0] > g[1] ? g[0] : g[1];
-            peak[j][i] = p > g[2] ? p : g[2];
-        }
-    }
-    for (int j = 0; j < THEME_MESH_H; j++) {
-        const int gj = j == 0 ? 0 : (j > THEME_GAIN_H ? THEME_GAIN_H - 1 : j - 1);
-        for (int i = 0; i < THEME_MESH_W; i++) {
-            const int gi = i == 0 ? 0 : (i > THEME_GAIN_W ? THEME_GAIN_W - 1 : i - 1);
-            for (int c = 0; c < 3; c++)
-                colours[j][i][c] = (themeArt.gain[gj][gi][c] * 255 + peak[gj][gi] / 2) / peak[gj][gi];
-        }
-    }
-
-    // The grid's points sit at the centres of its cells over the art, as
-    // GridPos places them, and its edges keep the colour of the nearest
-    // point. Points past the picture's right edge are off the screen.
-    meshX[0] = 0;
-    for (int i = 0; i < THEME_GAIN_W; i++)
-        meshX[i + 1] = (i + 0.5f) * aw / THEME_GAIN_W * w / span;
-    meshX[THEME_MESH_W - 1] = (f32)aw * w / span;
-    meshY[0] = 0;
-    for (int j = 0; j < THEME_GAIN_H; j++)
-        meshY[j + 1] = (j + 0.5f) * h / THEME_GAIN_H;
-    meshY[THEME_MESH_H - 1] = h;
 
     // Where each column of the picture takes the art from
     static short artCol[THEME_BG_WIDTH], artFrac[THEME_BG_WIDTH];
@@ -205,7 +167,8 @@ void ThemeBackground::Render(int theme)
             middle += theme_field[j][i];
     middle /= THEME_FIELD_H * THEME_FIELD_W;
 
-    int fieldRow[THEME_FIELD_W], peakRow[THEME_GAIN_W];
+    const int layer = w * h;
+    int fieldRow[THEME_FIELD_W], gainRow[THEME_GAIN_W][3];
     for (int y = 0; y < h; y++) {
         int yi, yw;
         GridPos(y, h, THEME_FIELD_H, yi, yw);
@@ -215,7 +178,8 @@ void ThemeBackground::Render(int theme)
         }
         GridPos(y, h, THEME_GAIN_H, yi, yw);
         for (int i = 0; i < THEME_GAIN_W; i++)
-            peakRow[i] = (peak[yi][i] * (256 - yw) + peak[yi + 1][i] * yw) >> 8;
+            for (int c = 0; c < 3; c++)
+                gainRow[i][c] = (themeArt.gain[yi][i][c] * (256 - yw) + themeArt.gain[yi + 1][i][c] * yw) >> 8;
 
         for (int x = 0; x < w; x++) {
             const int fc = fieldCol[x], fw = fieldWeight[x];
@@ -224,16 +188,20 @@ void ThemeBackground::Render(int theme)
             const int sparkle = src[TileI8(a, y, aw)] * (256 - f) + src[TileI8(a + 1, y, aw)] * f;
             v += sparkle / THEME_SPARKLE_SCALE;
             const int gc = gainCol[x], gw = gainWeight[x];
-            const int gain = (peakRow[gc] * (256 - gw) + peakRow[gc + 1] * gw) >> 8;
-            int o = (v * gain) >> 8;
-            if (o > 65535)
-                o = 65535;
-            o = o * THEME_BG_ALPHA / 255 + (dither[y & 63][x & 63] - 128) * THEME_DITHER + 128;
-            image[TileI8(x, y, w)] = o < 0 ? 0 : (o > 65535 ? 255 : o >> 8);
+            const int d = (dither[y & 63][x & 63] - 128) * THEME_DITHER + 128;
+            const int at = TileI8(x, y, w);
+            for (int c = 0; c < 3; c++) {
+                const int gain = (gainRow[gc][c] * (256 - gw) + gainRow[gc + 1][c] * gw) >> 8;
+                int o = (v * gain) >> 8;
+                if (o > 65535)
+                    o = 65535;
+                o = o * THEME_BG_ALPHA / 255 + d;
+                image[c * layer + at] = o < 0 ? 0 : (o > 65535 ? 255 : o >> 8);
+            }
         }
     }
     gui_free(src);
-    DCFlushRange(image, w * h);
+    DCFlushRange(image, layer * 3);
 }
 
 void ThemeBackground::Draw()
@@ -242,24 +210,12 @@ void ThemeBackground::Draw()
     if (!image || !IsVisible() || alpha == 0)
         return;
 
-    // The colours were worked out for THEME_BG_ALPHA, so another alpha (in a
-    // fade) scales them
-    u8 shaded[THEME_MESH_H][THEME_MESH_W][3];
-    const u8 *grid = &colours[0][0][0];
-    if (alpha != THEME_BG_ALPHA) {
-        u8 *s = &shaded[0][0][0];
-        for (int n = 0; n < THEME_MESH_H * THEME_MESH_W * 3; n++) {
-            const int c = (grid[n] * alpha + THEME_BG_ALPHA / 2) / THEME_BG_ALPHA;
-            s[n] = c > 255 ? 255 : c;
-        }
-        grid = s;
-    }
-
     // Across the whole screen, which a wide screen draws in the same 640
     // pixels as a 4:3 one
     const f32 scaleX = (f32)screenwidth / width;
-    Menu_DrawShaded(GetLeft() + (screenwidth - width) * 0.5f, GetTop(), width, height, image,
-        scaleX, 1, alpha, THEME_MESH_W, THEME_MESH_H, meshX, meshY, grid);
+    const int layer = width * height;
+    Menu_DrawLayers(GetLeft() + (screenwidth - width) * 0.5f, GetTop(), width, height,
+        image, image + layer, image + layer * 2, scaleX, 1, alpha, THEME_BG_ALPHA);
     UpdateEffects();
 }
 

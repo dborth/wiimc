@@ -35,6 +35,7 @@
 #include "youtube_menu.h"
 #include "youtube.h"
 #include "theme.h"
+#include "theme_background.h"
 #include "utils/gettext.h"
 #include "utils/http.h"
 #include "utils/playlog.h"
@@ -80,7 +81,6 @@ extern char lavc_missing_video_feature[];
 
 // frequently used objects
 
-static GuiImageData *bg = NULL;
 static GuiImageData *navDivider = NULL;
 static GuiImageData *btnBottom = NULL;
 static GuiImageData *btnBottomOver = NULL;
@@ -247,7 +247,7 @@ static GuiButton *audiobarNowPlayingBtn = NULL;
 bool nowPlayingSet = false;
 
 static GuiImage *navDividerImg = NULL;
-static GuiImage *bgImg = NULL;
+static ThemeBackground *bgImg = NULL;
 static GuiTooltip *logoBtnTip = NULL;
 static GuiImageData *logo = NULL;
 static GuiImage *logoBtnImg = NULL;
@@ -1981,8 +1981,7 @@ void ChangeTheme()
         if(theme < 0)
             theme = 0;
         bgImg->SetAlpha(200);
-        bg->SetImage(bg_sparkle_png);
-        ThemeRenderBackground(bg, theme);
+        bgImg->Render(theme);
         navDivider->SetImage(nav_divider_png);
         ThemeTint(navDivider, theme);
         btnBottom->SetImage(button_bottom_png);
@@ -8469,7 +8468,6 @@ static void SetupGui()
     volumeLine = new GuiImageData(progressbar_line_png);
     volumeLine->SetTurn(1);
 
-    bg = new GuiImageData(bg_sparkle_png);
     navDivider = new GuiImageData(nav_divider_png);
     btnBottom = new GuiImageData(button_bottom_png);
     btnBottom->SetStretch(768, 72); // the bar is a strip, the same all the way across
@@ -8912,7 +8910,7 @@ static void SetupGui()
     videoImg->SetVisible(false);
     menuWindow->Append(videoImg);
 
-    bgImg = new GuiImage(bg);
+    bgImg = new ThemeBackground(bg_sparkle_png);
     bgImg->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
     if(screenwidth > 640)
         bgImg->SetScaleX(1.112f);

@@ -358,6 +358,69 @@ void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
 }
 
 /****************************************************************************
+ * Menu_DrawShaded
+ *
+ * Draws a grey I8 image coloured by a grid of colours that the graphics chip
+ * blends across the picture. The grid has cols x rows points at colX and
+ * rowY (in texture pixels, from 0 to the width and height), with the red,
+ * green, and blue of each in colours. They already hold the alpha, as the
+ * menu's other images do.
+ ***************************************************************************/
+void Menu_DrawShaded(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
+    f32 scaleX, f32 scaleY, u8 alpha, int cols, int rows,
+    const f32 *colX, const f32 *rowY, const u8 *colours)
+{
+    if(data == NULL || cols < 2 || rows < 2)
+        return;
+
+    GXTexObj texObj;
+    GX_InitTexObj(&texObj, data, width, height, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    // At its own size each pixel takes one texel whole, as in Menu_DrawImg
+    if(scaleX == 1 && scaleY == 1 && screenwidth == vmode->fbWidth)
+        GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
+    GX_LoadTexObj(&texObj, GX_TEXMAP0);
+    GX_InvalidateTexAll();
+
+    // colour = grey x grid colour, alpha = the grid's alone (I8 also puts
+    // the grey in the alpha)
+    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
+    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+    GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetVtxDesc (GX_VA_TEX0, GX_DIRECT);
+    Menu_BlendPremultiplied();
+
+    Mtx m, mv;
+    const f32 halfW = width * 0.5f, halfH = height * 0.5f;
+    guMtxIdentity(m);
+    guMtxScaleApply(m, m, scaleX, scaleY, 1.0);
+    guMtxTransApply(m, m, xpos + halfW, ypos + halfH, 0);
+    guMtxConcat(GXmodelView2D, m, mv);
+    GX_LoadPosMtxImm(mv, GX_PNMTX0);
+
+    for(int r = 0; r < rows - 1; r++)
+    {
+        GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT0, cols * 2);
+        for(int c = 0; c < cols; c++)
+        {
+            for(int k = 0; k < 2; k++)
+            {
+                const u8 *rgb = &colours[((r + k) * cols + c) * 3];
+                GX_Position3f32(colX[c] - halfW, rowY[r + k] - halfH, 0);
+                GX_Color4u8(rgb[0], rgb[1], rgb[2], alpha);
+                GX_TexCoord2f32(colX[c] / width, rowY[r + k] / height);
+            }
+        }
+        GX_End();
+    }
+
+    GX_LoadPosMtxImm(GXmodelView2D, GX_PNMTX0);
+    GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+    GX_SetVtxDesc (GX_VA_TEX0, GX_NONE);
+    Menu_BlendStraight();
+}
+
+/****************************************************************************
  * StretchCuts
  *
  * Splits one side of a stretched image into its two ends and its middle.

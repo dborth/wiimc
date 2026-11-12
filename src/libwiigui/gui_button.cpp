@@ -280,6 +280,15 @@ void GuiButton::Update(GuiTrigger * t)
         effectAmount = -effectAmountOver;
         effectTarget = 100;
     }
+    else if((state == STATE_SELECTED || state == STATE_HELD) && effectsOver > 0 &&
+        (effects == 0 || effects == effectsOver) &&
+        !(effectTarget == effectTargetOver && effectAmount == effectAmountOver))
+    {
+        // A highlight from the d-pad grows the button as the pointer does
+        effects = effectsOver;
+        effectAmount = effectAmountOver;
+        effectTarget = effectTargetOver;
+    }
 
     // button triggers
     if(this->IsClickable())

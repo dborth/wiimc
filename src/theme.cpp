@@ -67,6 +67,25 @@ static inline void GridPos(int pos, int size, int n, int &index, int &weight)
 // A gentler slope crosses fewer brightness steps.
 #define THEME_BG_RANGE 50
 
+// The weights of a smooth curve through four grid points (Catmull-Rom), for
+// a place between the middle two. A straight blend of two points leaves a
+// crease at every grid line where the colour changes fast.
+static void CurveWeights(int weight, short out[4])
+{
+    const int t = weight, t2 = t * t >> 8, t3 = t2 * t >> 8; // 8.8
+    out[0] = (-t3 + 2 * t2 - t) / 2;
+    out[1] = (3 * t3 - 5 * t2 + 512) / 2;
+    out[3] = (t3 - t2) / 2;
+    out[2] = 256 - out[0] - out[1] - out[3];
+}
+
+// One of four grid points around index, kept inside the grid
+static inline int CurvePoint(int index, int i, int n)
+{
+    const int p = index - 1 + i;
+    return p < 0 ? 0 : (p > n - 1 ? n - 1 : p);
+}
+
 ThemeBackground::ThemeBackground(const u8 *a)
 {
     art = a;
@@ -209,7 +228,7 @@ struct ThemeTarget {
     int artWidth, height, middle;
     short artCol[THEME_BG_WIDTH], artFrac[THEME_BG_WIDTH];
     short fieldCol[THEME_BG_WIDTH], fieldWeight[THEME_BG_WIDTH];
-    short gainCol[THEME_BG_WIDTH], gainWeight[THEME_BG_WIDTH];
+    short gainCol[THEME_BG_WIDTH], gainWeight[THEME_BG_WIDTH][4];
 };
 
 // One row of it, as red, green, and blue in 8.8, already at THEME_BG_ALPHA
@@ -222,10 +241,17 @@ static void TargetRow(const ThemeTarget *target, int y, int *rgb)
         const int f = (theme_field[yi][i] * (256 - yw) + theme_field[yi + 1][i] * yw) >> 8;
         fieldRow[i] = target->middle + (f - target->middle) * THEME_BG_RANGE / 100;
     }
+    short rowWeight[4];
     GridPos(y, target->height, THEME_GAIN_H, yi, yw);
-    for (int i = 0; i < THEME_GAIN_W; i++)
-        for (int c = 0; c < 3; c++)
-            gainRow[i][c] = (target->art->gain[yi][i][c] * (256 - yw) + target->art->gain[yi + 1][i][c] * yw) >> 4; // 8.12
+    CurveWeights(yw, rowWeight);
+    for (int i = 0; i < THEME_GAIN_W; i++) {
+        for (int c = 0; c < 3; c++) {
+            int sum = 0;
+            for (int k = 0; k < 4; k++)
+                sum += target->art->gain[CurvePoint(yi, k, THEME_GAIN_H)][i][c] * rowWeight[k];
+            gainRow[i][c] = sum >> 4; // 8.12
+        }
+    }
 
     for (int x = 0; x < THEME_BG_WIDTH; x++) {
         const int fc = target->fieldCol[x], fw = target->fieldWeight[x];
@@ -234,9 +260,13 @@ static void TargetRow(const ThemeTarget *target, int y, int *rgb)
         const int sparkle = target->sparkles[TileI8(a, y, target->artWidth)] * (256 - f) +
             target->sparkles[TileI8(a + 1, y, target->artWidth)] * f;
         v += sparkle / THEME_SPARKLE_SCALE;
-        const int gc = target->gainCol[x], gw = target->gainWeight[x];
+        const int gc = target->gainCol[x];
+        const short *gw = target->gainWeight[x];
         for (int c = 0; c < 3; c++) {
-            const int gain = (gainRow[gc][c] * (256 - gw) + gainRow[gc + 1][c] * gw) >> 8;
+            int gain = 0;
+            for (int k = 0; k < 4; k++)
+                gain += gainRow[CurvePoint(gc, k, THEME_GAIN_W)][c] * gw[k];
+            gain = gain < 0 ? 0 : gain >> 8;
             int o = (v * gain) >> 12;
             if (o > 65535)
                 o = 65535;
@@ -304,7 +334,7 @@ void ThemeBackground::Render(int theme)
         target->fieldWeight[x] = wt;
         GridPos(a, aw, THEME_GAIN_W, i, wt);
         target->gainCol[x] = i;
-        target->gainWeight[x] = wt;
+        CurveWeights(wt, target->gainWeight[x]);
     }
     int middle = 0;
     for (int j = 0; j < THEME_FIELD_H; j++)

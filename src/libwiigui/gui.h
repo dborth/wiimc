@@ -615,7 +615,9 @@ class GuiImageData
         //!\param i Image data
         //!\param s Image data size
         //!\param f Target image format: GX_TF_RGB565 halves a JPEG's memory
-        GuiImageData(const u8 * i, int s, u8 f = GX_TF_RGBA8);
+        //!\param fw Width of the box the image is drawn fitted into, or 0
+        //!\param fh Height of that box: a JPEG is unpacked no larger than it needs
+        GuiImageData(const u8 * i, int s, u8 f = GX_TF_RGBA8, int fw = 0, int fh = 0);
         //!Destructor
         ~GuiImageData();
 
@@ -689,6 +691,7 @@ class GuiImageData
         u8 * data; //!< Image data
         u8 format; //!< Texture format
         bool greyAllowed; //!< An image with no colour in it may take a smaller format
+        int fitW, fitH; //!< Box the image is drawn fitted into, or 0
         int height; //!< Height of image
         int width; //!< Width of image
         int stretchWidth; //!< Width on screen when stretched (0 = not stretched)

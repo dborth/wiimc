@@ -440,7 +440,10 @@ static void got_row(void *data, unsigned char *row, int len)
 
 extern bool bannerSSactive;
 
-u8 * DecodeJPEG(const u8 *src, u32 len, int *width, int *height, u8 *dstPtr, u8 format)
+// With fitW and fitH given, the image is unpacked at the smallest of full,
+// half, quarter, and eighth size that still fills a box that large on one
+// side, which is all an image drawn fitted into that box can show.
+u8 * DecodeJPEG(const u8 *src, u32 len, int *width, int *height, u8 *dstPtr, u8 format, int fitW, int fitH)
 {
     struct jpeg_decompress_struct cinfo;
     struct jpeg_error_mgr jerr;
@@ -456,6 +459,16 @@ u8 * DecodeJPEG(const u8 *src, u32 len, int *width, int *height, u8 *dstPtr, u8 
     jpeg_read_header(&cinfo, TRUE);
     if(cinfo.jpeg_color_space == JCS_GRAYSCALE)
         cinfo.out_color_space = JCS_RGB;
+
+    if(fitW > 0 && fitH > 0)
+    {
+        int denom = 1;
+        while(denom < 8 && ((int)cinfo.image_width >= denom * 2 * fitW ||
+            (int)cinfo.image_height >= denom * 2 * fitH))
+            denom <<= 1;
+        cinfo.scale_num = 1;
+        cinfo.scale_denom = denom;
+    }
 
     jpeg_calc_output_dimensions(&cinfo);
     jpeg_start_decompress(&cinfo);

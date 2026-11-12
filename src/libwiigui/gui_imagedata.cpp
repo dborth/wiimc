@@ -29,12 +29,14 @@ GuiImageData::GuiImageData(const u8 * i)
     shade = 255;
     format = GX_TF_RGBA8;
     greyAllowed = true;
+    fitW = 0;
+    fitH = 0;
 
     if(i)
         LoadPNG(i);
 }
 
-GuiImageData::GuiImageData(const u8 * i, int s, u8 f)
+GuiImageData::GuiImageData(const u8 * i, int s, u8 f, int fw, int fh)
 {
     data = NULL;
     width = 0;
@@ -48,6 +50,8 @@ GuiImageData::GuiImageData(const u8 * i, int s, u8 f)
     shade = 255;
     format = f;
     greyAllowed = false;
+    fitW = fw;
+    fitH = fh;
 
     if(!i || s < 8)
         return;
@@ -147,7 +151,7 @@ void GuiImageData::LoadJPEG(const u8 *i, int s)
     // A JPEG has no see-through parts, so it may take RGB565
     if(format != GX_TF_RGB565)
         format = GX_TF_RGBA8;
-    data = DecodeJPEG(i, s, &width, &height, data, format);
+    data = DecodeJPEG(i, s, &width, &height, data, format, fitW, fitH);
 }
 
 u8 * GuiImageData::GetImage()

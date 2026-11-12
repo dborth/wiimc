@@ -375,9 +375,9 @@ void Menu_DrawShaded(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
 
     GXTexObj texObj;
     GX_InitTexObj(&texObj, data, width, height, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-    // At its own size each pixel takes one texel whole, as in Menu_DrawImg
-    if(scaleX == 1 && scaleY == 1 && screenwidth == vmode->fbWidth)
-        GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
+    // Each pixel takes one texel whole, as Menu_DrawImg does at an image's own
+    // size. The image is made to be drawn pixel for pixel.
+    GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
     GX_LoadTexObj(&texObj, GX_TEXMAP0);
     GX_InvalidateTexAll();
 

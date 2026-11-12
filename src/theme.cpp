@@ -82,26 +82,19 @@ static inline void GridPos(int pos, int size, int n, int &index, int &weight)
 // worked out for this alpha, so the draw rounds once.
 #define THEME_BG_ALPHA 200
 
+// The picture is as wide as the picture the Wii sends to the TV, so each of
+// its pixels is drawn as one pixel there. Smoothing it to another size would
+// round it again and wipe out the dither. A 4:3 screen shows the left of the
+// art, and a wide screen all of it, squeezed.
+#define THEME_BG_WIDTH 640
+
 ThemeBackground::ThemeBackground(const u8 *a)
 {
     art = a;
-    int w = 0, h = 0;
-    image = DecodePNGGrey(art, &w, &h, NULL);
-    width = w;
-    height = h;
     format = GX_TF_I8;
     memset(colours, 0, sizeof(colours));
-
-    // The colour grid's points sit at the centres of its cells, as GridPos
-    // places them, and its edges keep the colour of the nearest point
-    meshX[0] = 0;
-    meshX[THEME_MESH_W - 1] = width;
-    for (int i = 0; i < THEME_GAIN_W; i++)
-        meshX[i + 1] = (i + 0.5f) * width / THEME_GAIN_W;
-    meshY[0] = 0;
-    meshY[THEME_MESH_H - 1] = height;
-    for (int j = 0; j < THEME_GAIN_H; j++)
-        meshY[j + 1] = (j + 0.5f) * height / THEME_GAIN_H;
+    memset(meshX, 0, sizeof(meshX));
+    memset(meshY, 0, sizeof(meshY));
 }
 
 ThemeBackground::~ThemeBackground()
@@ -110,20 +103,41 @@ ThemeBackground::~ThemeBackground()
         gui_free(image);
 }
 
+// The offset of a pixel in an I8 texture, in tiles 8 wide and 4 tall
+static inline int TileI8(int x, int y, int w)
+{
+    return (((y >> 2) * (w >> 3) + (x >> 3)) << 5) + ((y & 3) << 3) + (x & 7);
+}
+
 // Each pixel holds the brightness of its brightest colour, already at
 // THEME_BG_ALPHA, and the grid holds each colour's share of it. Where that
 // colour is bright enough to clip, the others keep their share.
 void ThemeBackground::Render(int theme)
 {
-    const int w = width, h = height;
-    if (!image || theme < 0 || theme >= THEMES || w > THEME_MAX_WIDTH)
+    if (theme < 0 || theme >= THEMES)
         return;
-    const ThemeArt &art_ = theme_art[theme];
+    const ThemeArt &themeArt = theme_art[theme];
 
-    // The sparkles are drawn over the old picture, so start from the art
-    int dw = 0, dh = 0;
-    if (!DecodePNGGrey(art, &dw, &dh, image) || dw != w || dh != h)
+    // The grey art, which also holds the sparkles, is only needed here
+    int aw = 0, ah = 0;
+    u8 *src = DecodePNGGrey(art, &aw, &ah, NULL);
+    if (!src)
         return;
+    const int w = THEME_BG_WIDTH, h = ah;
+    if (aw < w || aw > THEME_MAX_WIDTH || (image && height != h)) {
+        gui_free(src);
+        return;
+    }
+    if (!image) {
+        image = (u8 *)gui_memalign(32, w * h);
+        if (!image) {
+            gui_free(src);
+            return;
+        }
+        width = w;
+        height = h;
+    }
+    const int span = screenwidth > w ? aw : w; // art columns across the screen
 
     InitDither();
 
@@ -131,7 +145,7 @@ void ThemeBackground::Render(int theme)
     int peak[THEME_GAIN_H][THEME_GAIN_W];
     for (int j = 0; j < THEME_GAIN_H; j++) {
         for (int i = 0; i < THEME_GAIN_W; i++) {
-            const unsigned short *g = art_.gain[j][i];
+            const unsigned short *g = themeArt.gain[j][i];
             int p = g[0] > g[1] ? g[0] : g[1];
             peak[j][i] = p > g[2] ? p : g[2];
         }
@@ -141,55 +155,72 @@ void ThemeBackground::Render(int theme)
         for (int i = 0; i < THEME_MESH_W; i++) {
             const int gi = i == 0 ? 0 : (i > THEME_GAIN_W ? THEME_GAIN_W - 1 : i - 1);
             for (int c = 0; c < 3; c++)
-                colours[j][i][c] = (art_.gain[gj][gi][c] * 255 + peak[gj][gi] / 2) / peak[gj][gi];
+                colours[j][i][c] = (themeArt.gain[gj][gi][c] * 255 + peak[gj][gi] / 2) / peak[gj][gi];
         }
     }
 
-    static u8 column[THEME_MAX_WIDTH], columnWeight[THEME_MAX_WIDTH];
+    // The grid's points sit at the centres of its cells over the art, as
+    // GridPos places them, and its edges keep the colour of the nearest
+    // point. Points past the picture's right edge are off the screen.
+    meshX[0] = 0;
+    for (int i = 0; i < THEME_GAIN_W; i++)
+        meshX[i + 1] = (i + 0.5f) * aw / THEME_GAIN_W * w / span;
+    meshX[THEME_MESH_W - 1] = (f32)aw * w / span;
+    meshY[0] = 0;
+    for (int j = 0; j < THEME_GAIN_H; j++)
+        meshY[j + 1] = (j + 0.5f) * h / THEME_GAIN_H;
+    meshY[THEME_MESH_H - 1] = h;
+
+    // Where each column of the picture takes the art from
+    static short artCol[THEME_BG_WIDTH], artFrac[THEME_BG_WIDTH];
+    static short fieldCol[THEME_BG_WIDTH], fieldWeight[THEME_BG_WIDTH];
+    static short gainCol[THEME_BG_WIDTH], gainWeight[THEME_BG_WIDTH];
     for (int x = 0; x < w; x++) {
-        int xi, xw;
-        GridPos(x, w, THEME_FIELD_W, xi, xw);
-        column[x] = xi;
-        columnWeight[x] = xw > 255 ? 255 : xw;
+        int pos = ((2 * x + 1) * span * 128) / w - 128; // the centre of the pixel on the art, 8.8
+        if (pos < 0)
+            pos = 0;
+        int a = pos >> 8, f = pos & 255;
+        if (a > aw - 2) {
+            a = aw - 2;
+            f = 256;
+        }
+        artCol[x] = a;
+        artFrac[x] = f;
+        int i, wt;
+        GridPos(a, aw, THEME_FIELD_W, i, wt);
+        fieldCol[x] = i;
+        fieldWeight[x] = wt;
+        GridPos(a, aw, THEME_GAIN_W, i, wt);
+        gainCol[x] = i;
+        gainWeight[x] = wt;
     }
 
-    int fieldRow[4][THEME_FIELD_W];
-    u8 *t = image;
+    int fieldRow[THEME_FIELD_W], peakRow[THEME_GAIN_W];
+    for (int y = 0; y < h; y++) {
+        int yi, yw;
+        GridPos(y, h, THEME_FIELD_H, yi, yw);
+        for (int i = 0; i < THEME_FIELD_W; i++)
+            fieldRow[i] = (theme_field[yi][i] * (256 - yw) + theme_field[yi + 1][i] * yw) >> 8;
+        GridPos(y, h, THEME_GAIN_H, yi, yw);
+        for (int i = 0; i < THEME_GAIN_W; i++)
+            peakRow[i] = (peak[yi][i] * (256 - yw) + peak[yi + 1][i] * yw) >> 8;
 
-    // I8 tiles are 8 pixels wide and 4 tall
-    for (int ty = 0; ty < h; ty += 4) {
-        for (int line = 0; line < 4; line++) {
-            int yi, yw;
-            GridPos(ty + line, h, THEME_FIELD_H, yi, yw);
-            for (int i = 0; i < THEME_FIELD_W; i++)
-                fieldRow[line][i] = (theme_field[yi][i] * (256 - yw) + theme_field[yi + 1][i] * yw) >> 8;
-        }
-
-        int gyi, gyw;
-        GridPos(ty + 2, h, THEME_GAIN_H, gyi, gyw);
-
-        for (int tx = 0; tx < w; tx += 8, t += 32) {
-            // The gains drift slowly, so once per tile is enough
-            int gxi, gxw;
-            GridPos(tx + 4, w, THEME_GAIN_W, gxi, gxw);
-            const int top = peak[gyi][gxi] * (256 - gxw) + peak[gyi][gxi + 1] * gxw;
-            const int bottom = peak[gyi + 1][gxi] * (256 - gxw) + peak[gyi + 1][gxi + 1] * gxw;
-            const int gain = (top * (256 - gyw) + bottom * gyw) >> 16;
-
-            for (int i = 0; i < 32; i++) {
-                const int x = tx + (i & 7), y = ty + (i >> 3);
-                const int xi = column[x], xw = columnWeight[x];
-                const int *row = fieldRow[i >> 3];
-                int v = (row[xi] * (256 - xw) + row[xi + 1] * xw) >> 8;
-                v += (t[i] << 8) / THEME_SPARKLE_SCALE; // the grey art holds the sparkles
-                int o = (v * gain) >> 8;
-                if (o > 65535)
-                    o = 65535;
-                o = o * THEME_BG_ALPHA / 255 + (dither[y & 63][x & 63] - 128) * THEME_DITHER + 128;
-                t[i] = o < 0 ? 0 : (o > 65535 ? 255 : o >> 8);
-            }
+        for (int x = 0; x < w; x++) {
+            const int fc = fieldCol[x], fw = fieldWeight[x];
+            int v = (fieldRow[fc] * (256 - fw) + fieldRow[fc + 1] * fw) >> 8;
+            const int a = artCol[x], f = artFrac[x];
+            const int sparkle = src[TileI8(a, y, aw)] * (256 - f) + src[TileI8(a + 1, y, aw)] * f;
+            v += sparkle / THEME_SPARKLE_SCALE;
+            const int gc = gainCol[x], gw = gainWeight[x];
+            const int gain = (peakRow[gc] * (256 - gw) + peakRow[gc + 1] * gw) >> 8;
+            int o = (v * gain) >> 8;
+            if (o > 65535)
+                o = 65535;
+            o = o * THEME_BG_ALPHA / 255 + (dither[y & 63][x & 63] - 128) * THEME_DITHER + 128;
+            image[TileI8(x, y, w)] = o < 0 ? 0 : (o > 65535 ? 255 : o >> 8);
         }
     }
+    gui_free(src);
     DCFlushRange(image, w * h);
 }
 
@@ -212,8 +243,11 @@ void ThemeBackground::Draw()
         grid = s;
     }
 
-    Menu_DrawShaded(GetLeft(), GetTop(), width, height, image, GetScaleX(), GetScaleY(),
-        alpha, THEME_MESH_W, THEME_MESH_H, meshX, meshY, grid);
+    // Across the whole screen, which a wide screen draws in the same 640
+    // pixels as a 4:3 one
+    const f32 scaleX = (f32)screenwidth / width;
+    Menu_DrawShaded(GetLeft() + (screenwidth - width) * 0.5f, GetTop(), width, height, image,
+        scaleX, 1, alpha, THEME_MESH_W, THEME_MESH_H, meshX, meshY, grid);
     UpdateEffects();
 }
 

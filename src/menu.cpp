@@ -8912,8 +8912,6 @@ static void SetupGui()
 
     bgImg = new ThemeBackground(bg_sparkle_png);
     bgImg->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-    if(screenwidth > 640)
-        bgImg->SetScaleX(1.112f);
     bgImg->SetAlpha(200);
 
     navDividerImg = new GuiImage (navDivider);

@@ -144,7 +144,10 @@ void GuiImageData::LoadPNG(const u8 *i)
 
 void GuiImageData::LoadJPEG(const u8 *i, int s)
 {
-    data = DecodeJPEG(i, s, &width, &height, data);
+    // A JPEG has no see-through parts, so it may take RGB565
+    if(format != GX_TF_RGB565)
+        format = GX_TF_RGBA8;
+    data = DecodeJPEG(i, s, &width, &height, data, format);
 }
 
 u8 * GuiImageData::GetImage()

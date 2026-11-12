@@ -344,7 +344,14 @@ static inline u32 coordsRGBA8(u32 x, u32 y, u32 w)
     return ((((y >> 2) * (w >> 2) + (x >> 2)) << 5) + ((y & 3) << 2) + (x & 3)) << 1;
 }
 
-static u8 * RawTo4x4RGBA(u8 *src, u32 width, u32 height, u32 rowsize, int * dstWidth, int * dstHeight, u8 *dstPtr)
+// Two bytes a texel in tiles 4 wide and 4 tall
+static inline u32 coordsRGB565(u32 x, u32 y, u32 w)
+{
+    return ((((y >> 2) * (w >> 2) + (x >> 2)) << 4) + ((y & 3) << 2) + (x & 3)) << 1;
+}
+
+// Makes an RGB565 texture if format asks for one and an RGBA8 one otherwise
+static u8 * RawTo4x4(u8 *src, u32 width, u32 height, u32 rowsize, int * dstWidth, int * dstHeight, u8 *dstPtr, u8 format)
 {
     u8 *dst;
     int x, y, offset;
@@ -355,7 +362,7 @@ static u8 * RawTo4x4RGBA(u8 *src, u32 width, u32 height, u32 rowsize, int * dstW
     if(padWidth%4) padWidth += (0-padWidth%4);
     if(padHeight%4) padHeight += (0-padHeight%4);
 
-    int len = (padWidth * padHeight) << 2;
+    int len = (padWidth * padHeight) << (format == GX_TF_RGB565 ? 1 : 2);
     if(len%32) len += (32-len%32);
 
     if(dstPtr)
@@ -365,6 +372,29 @@ static u8 * RawTo4x4RGBA(u8 *src, u32 width, u32 height, u32 rowsize, int * dstW
 
     if(!dst)
         return NULL;
+
+    if(format == GX_TF_RGB565)
+    {
+        // The sides are cut to multiples of 4, so every texel has a pixel
+        for (y = 0; y < padHeight; y++)
+        {
+            for (x = 0; x < padWidth; x++)
+            {
+                pixel = &src[rowsize*y+x*3];
+                const u32 r = (pixel[0] * 31 + 127) / 255;
+                const u32 g = (pixel[1] * 63 + 127) / 255;
+                const u32 b = (pixel[2] * 31 + 127) / 255;
+                offset = coordsRGB565(x, y, padWidth);
+                dst[offset] = (r << 3) | (g >> 3);
+                dst[offset+1] = (g << 5) | b;
+            }
+        }
+
+        *dstWidth = padWidth;
+        *dstHeight = padHeight;
+        DCFlushRange(dst, len);
+        return dst;
+    }
 
     for (y = 0; y < padHeight; y++)
     {
@@ -410,7 +440,7 @@ static void got_row(void *data, unsigned char *row, int len)
 
 extern bool bannerSSactive;
 
-u8 * DecodeJPEG(const u8 *src, u32 len, int *width, int *height, u8 *dstPtr)
+u8 * DecodeJPEG(const u8 *src, u32 len, int *width, int *height, u8 *dstPtr, u8 format)
 {
     struct jpeg_decompress_struct cinfo;
     struct jpeg_error_mgr jerr;
@@ -507,7 +537,7 @@ u8 * DecodeJPEG(const u8 *src, u32 len, int *width, int *height, u8 *dstPtr)
     }
     scaler_free(scaler);
 
-    u8 *dst = RawTo4x4RGBA(tmpData, output_width, output_height, stuffer.stride, width, height, dstPtr);
+    u8 *dst = RawTo4x4(tmpData, output_width, output_height, stuffer.stride, width, height, dstPtr, format);
 
     jpeg_finish_decompress(&cinfo);
     jpeg_destroy_decompress(&cinfo);

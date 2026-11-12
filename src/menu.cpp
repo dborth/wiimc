@@ -3544,9 +3544,9 @@ static void *ThumbThread (void *arg)
                 if((read > 0 && loadIndex == thumbIndex) || (pos_pic && embedded_pic) || (read > 0 && banner_pic)) // file loaded and index has not changed
                 {
                     if(!embedded_pic)
-                        thumb = new GuiImageData((u8 *)thumbBuffer, read, GX_TF_RGBA8);
+                        thumb = new GuiImageData((u8 *)thumbBuffer, read, GX_TF_RGB565);
                     else {
-                        thumb = new GuiImageData((u8 *)pos_pic, 1.5*1024*1024, GX_TF_RGBA8);
+                        thumb = new GuiImageData((u8 *)pos_pic, 1.5*1024*1024, GX_TF_RGB565);
                         if(pos_pic) mem2_free(pos_pic, MEM2_OTHER);
                     }
                     embedded_pic = 0;

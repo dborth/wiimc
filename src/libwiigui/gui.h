@@ -614,7 +614,7 @@ class GuiImageData
         //!\overload
         //!\param i Image data
         //!\param s Image data size
-        //!\param f Target image format
+        //!\param f Target image format: GX_TF_RGB565 halves a JPEG's memory
         GuiImageData(const u8 * i, int s, u8 f = GX_TF_RGBA8);
         //!Destructor
         ~GuiImageData();

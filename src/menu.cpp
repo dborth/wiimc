@@ -135,7 +135,6 @@ static GuiWindow *menuWindow = NULL;
 static GuiWindow *mplayerWindow = NULL;
 static GuiText *settingText = NULL;
 static GuiText *settingText2 = NULL;
-static GuiText *nowPlaying = NULL;
 
 // actionbar
 
@@ -1146,7 +1145,6 @@ static void StopLoadedFile(bool keepPlace = false)
             i->icon = ICON_NONE;
 
     DisableVideoImg();
-    nowPlaying->SetVisible(false);
 
     for(int i = 1; i < 4; i++)
         audiobarNowPlaying[i]->SetText(NULL);
@@ -3794,21 +3792,18 @@ void UpdateBrowser()
  * Runs the YouTube screen over the browser, and plays what was picked.
  * Returns LoadNewFile's result, or 0 when nothing was picked.
  ***************************************************************************/
-static int BrowseYouTube(GuiButton *backBtn)
+static int BrowseYouTube()
 {
     char url[128], title[256];
-    bool backVisible = backBtn->IsVisible();
 
     SuspendGui();
     fileBrowser->SetVisible(false);
-    backBtn->SetVisible(false);
     ResumeGui();
 
     bool picked = YouTubeScreen(url, sizeof(url), title, sizeof(title));
 
     SuspendGui();
     fileBrowser->SetVisible(true);
-    backBtn->SetVisible(backVisible);
     fileBrowser->ResetState();
     mainWindow->ChangeFocus(fileBrowser);
     ResumeGui();
@@ -3874,34 +3869,11 @@ static void MenuBrowse(int menu)
         ChangeTheme();
     }
 
-    GuiText backBtnTxt("Resume", 18, (GXColor){255, 255, 255, 255});
-    backBtnTxt.SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-    backBtnTxt.SetPosition(-74, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
-    if(screenwidth > 640) {
-        backBtnImg.SetScaleX(1.112f);
-        backBtnImgOver.SetScaleX(1.112f);
-    }
-    GuiImage backBtnArrow(arrowRightSmall);
-    backBtnArrow.SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-    backBtnArrow.SetPosition(-54, 11);
-    GuiButton backBtn(screenwidth, btnBottom->GetHeight());
-    backBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
-    backBtn.SetPosition(0, 0);
-    backBtn.SetLabel(&backBtnTxt);
-    backBtn.SetImage(&backBtnImg);
-    backBtn.SetImageOver(&backBtnImgOver);
-    backBtn.SetIcon(&backBtnArrow);
-    backBtn.SetTrigger(trigA);
-
     int play = -1;
     int pagesize = 11;
     char origname[1024]; // store original filename when performing searches
 
-    if(VideoImgVisible() && menu != MENU_BROWSE_MUSIC)
-        pagesize = 10;
-    else if(menu == MENU_BROWSE_MUSIC || (menu == MENU_BROWSE_ONLINEMEDIA && wiiAudioOnly()))
+    if(menu == MENU_BROWSE_MUSIC || (menu == MENU_BROWSE_ONLINEMEDIA && wiiAudioOnly()))
         pagesize = 8;
 
     if(menu == MENU_BROWSE_ONLINEMEDIA || (WiiSettings.artwork && (menu == MENU_BROWSE_VIDEOS || menu == MENU_BROWSE_MUSIC)))
@@ -3990,21 +3962,6 @@ static void MenuBrowse(int menu)
         mainWindow->Append(fileYear);
     }
 
-    if(VideoImgVisible() && menu != MENU_BROWSE_MUSIC) // a video is loaded
-    {
-        if(!nowPlaying->IsVisible())
-        {
-            // This fixes the filenames with a "."
-            if(!WiiSettings.hideExtensions)
-                StripExt(loadedFileDisplay);
-
-            nowPlaying->SetText(loadedFileDisplay);
-            nowPlaying->SetVisible(true);
-        }
-
-        backBtn.SetLabel(nowPlaying, 1);
-        mainWindow->Append(&backBtn);
-    }
     ResumeGui();
 
     // populate initial directory listing
@@ -4131,7 +4088,7 @@ static void MenuBrowse(int menu)
         if(reopenYouTube)
         {
             reopenYouTube = false;
-            if(BrowseYouTube(&backBtn) == 1)
+            if(BrowseYouTube() == 1)
                 goto done;
             continue;
         }
@@ -4146,16 +4103,6 @@ static void MenuBrowse(int menu)
         if(devicesChanged)
         {
             devicesChanged = false;
-
-            // video is no longer loaded - remove back button
-            if(pagesize == 10 && !VideoImgVisible())
-            {
-                pagesize = 11;
-                SuspendGui();
-                fileBrowser->ChangeSize(pagesize);
-                mainWindow->Remove(&backBtn);
-                ResumeGui();
-            }
 
             if(!ChangeInterface(browser.dir, SILENT))
             {
@@ -4220,7 +4167,7 @@ static void MenuBrowse(int menu)
 
                 if(browser.selIndex->type == TYPE_YOUTUBE)
                 {
-                    if(BrowseYouTube(&backBtn) == 1)
+                    if(BrowseYouTube() == 1)
                         goto done;
                     continue;
                 }
@@ -4397,7 +4344,6 @@ static void MenuBrowse(int menu)
                         pagesize = 8;
                         SuspendGui();
                         fileBrowser->ChangeSize(pagesize);
-                        mainWindow->Remove(&backBtn);
                         mainWindow->Append(audiobar);
 
                 // Trigger a refresh to avoid audiobar clipping some files.
@@ -4409,16 +4355,6 @@ static void MenuBrowse(int menu)
                         ResumeGui();
                         break;
                     }
-                }
-                else if(pagesize == 10 && !VideoImgVisible()) // video is no longer loaded
-                {
-                    // remove back button
-                    pagesize = 11;
-                    SuspendGui();
-                    fileBrowser->ChangeSize(pagesize);
-                    mainWindow->Remove(&backBtn);
-                    ResumeGui();
-                    break;
                 }
             }
 
@@ -4463,16 +4399,6 @@ static void MenuBrowse(int menu)
         }
         //timer for banner ss
 
-
-        if(backBtn.GetState() == STATE_CLICKED)
-        {
-            backBtn.ResetState();
-            ResumeMPlayerFile(); // go back to MPlayer
-
-            // wait until MPlayer is ready to take control (or return control)
-            while(!guiShutdown && controlledbygui != 1)
-                usleep(THREAD_SLEEP);
-        }
 
         if(playlistAddBtn.GetState() == STATE_CLICKED)
         {
@@ -4763,9 +4689,6 @@ done:
     mainWindow->Remove(&upOneLevelBtn);
     delete fileBrowser;
     fileBrowser = NULL;
-
-    // the video may have closed since the Resume button went up
-    mainWindow->Remove(&backBtn);
 
     if(menu == MENU_BROWSE_MUSIC || menu == MENU_BROWSE_ONLINEMEDIA)
         mainWindow->Remove(audiobar);
@@ -9085,12 +9008,6 @@ static void SetupGui()
     menuWindow->Append(onlineBtn);
     menuWindow->Append(settingsBtn);
 
-    nowPlaying = new GuiText(NULL, 18, (GXColor){255, 255, 255, 255});
-    nowPlaying->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-    nowPlaying->SetPosition(45, 10);
-    nowPlaying->SetMaxWidth(screenwidth-180-4); // -4 to get it away from Resume text.
-    nowPlaying->SetVisible(false);
-
     // setup MPlayer window
     mplayerWindow = new GuiWindow(screenwidth, screenheight);
     mplayerWindow->Append(videobar);
@@ -9351,7 +9268,6 @@ void WiiMenu()
     StopGuiThreads();
     DisableRumble();
     mainWindow = NULL;
-    nowPlaying->SetVisible(false);
     StopDeviceThread();
     StopParseThread();
 

@@ -1745,9 +1745,7 @@ void FindDirectory()
     {
         int pagesize = 11;
 
-        if(VideoImgVisible() && menuCurrent != MENU_BROWSE_MUSIC)
-            pagesize = 10;
-        else if(menuCurrent == MENU_BROWSE_MUSIC || (menuCurrent == MENU_BROWSE_ONLINEMEDIA && wiiAudioOnly()))
+        if(menuCurrent == MENU_BROWSE_MUSIC || (menuCurrent == MENU_BROWSE_ONLINEMEDIA && wiiAudioOnly()))
             pagesize = 8;
 
         if(indexFound >= pagesize)
@@ -1809,9 +1807,7 @@ void FindFile()
 
         int pagesize = 11;
 
-        if(VideoImgVisible() && menuCurrent != MENU_BROWSE_MUSIC)
-            pagesize = 10;
-        else if(menuCurrent == MENU_BROWSE_MUSIC || (menuCurrent == MENU_BROWSE_ONLINEMEDIA && wiiAudioOnly()))
+        if(menuCurrent == MENU_BROWSE_MUSIC || (menuCurrent == MENU_BROWSE_ONLINEMEDIA && wiiAudioOnly()))
             pagesize = 8;
 
         if(indexFound >= pagesize)

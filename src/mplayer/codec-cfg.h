@@ -59,12 +59,16 @@ typedef struct {
 
 
 typedef struct codecs {
-    unsigned int fourcc[CODECS_MAX_FOURCC];
-    unsigned int fourccmap[CODECS_MAX_FOURCC];
-    unsigned int outfmt[CODECS_MAX_OUTFMT];
-    unsigned char outflags[CODECS_MAX_OUTFMT];
-    unsigned int infmt[CODECS_MAX_INFMT];
-    unsigned char inflags[CODECS_MAX_INFMT];
+    // Each list ends at 0xFFFFFFFF or after its CODECS_MAX_* items, and
+    // fourccmap, outflags, and inflags run alongside the list before them.
+    // The built-in table sizes each list to fit; codecs.conf files read at
+    // run time get the full CODECS_MAX_* items.
+    unsigned int *fourcc;
+    unsigned int *fourccmap;
+    unsigned int *outfmt;
+    unsigned char *outflags;
+    unsigned int *infmt;
+    unsigned char *inflags;
     unsigned name_idx;
     unsigned info_idx;
     unsigned comment_idx;

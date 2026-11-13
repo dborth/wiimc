@@ -190,11 +190,16 @@ int mpcodecs_config_vo(sh_video_t *sh, int w, int h,
     }
 
     j = -1;
-    for (i = 0; only_preferred || i < CODECS_MAX_OUTFMT; i++) {
+    for (i = 0; ; i++) {
         int flags;
-        if (i == CODECS_MAX_OUTFMT) {
-            i = 0;
+        // The list ends at 0xFFFFFFFF or after CODECS_MAX_OUTFMT formats.
+        // With a preferred format, a first pass tries only that one.
+        if (i == CODECS_MAX_OUTFMT || sh->codec->outfmt[i] == 0xFFFFFFFF) {
+            if (!only_preferred)
+                break;
             only_preferred = 0;
+            i = -1;
+            continue;
         }
         out_fmt = sh->codec->outfmt[i];
         if (only_preferred && out_fmt != preferred_outfmt)

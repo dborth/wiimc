@@ -606,6 +606,41 @@ static unsigned codec_addstr(const char *s)
     return codec_strs_len - len;
 }
 
+// a codec read from a codecs.conf file gets lists of the full size
+static int alloc_codec_lists(codecs_t *c)
+{
+    c->fourcc    = malloc(CODECS_MAX_FOURCC * sizeof(*c->fourcc));
+    c->fourccmap = calloc(CODECS_MAX_FOURCC, sizeof(*c->fourccmap));
+    c->outfmt    = malloc(CODECS_MAX_OUTFMT * sizeof(*c->outfmt));
+    c->outflags  = calloc(CODECS_MAX_OUTFMT, sizeof(*c->outflags));
+    c->infmt     = malloc(CODECS_MAX_INFMT * sizeof(*c->infmt));
+    c->inflags   = calloc(CODECS_MAX_INFMT, sizeof(*c->inflags));
+    if (!c->fourcc || !c->fourccmap || !c->outfmt || !c->outflags ||
+        !c->infmt || !c->inflags)
+        return 0;
+    memset(c->fourcc, 0xff, CODECS_MAX_FOURCC * sizeof(*c->fourcc));
+    memset(c->outfmt, 0xff, CODECS_MAX_OUTFMT * sizeof(*c->outfmt));
+    memset(c->infmt, 0xff, CODECS_MAX_INFMT * sizeof(*c->infmt));
+    return 1;
+}
+
+static void free_codec_lists(codecs_t *c, int nr)
+{
+#ifndef CODECS2HTML
+    // the built-in table's lists are static
+    if (c == (codecs_t *)builtin_video_codecs || c == (codecs_t *)builtin_audio_codecs)
+        return;
+#endif
+    for (; c && nr > 0; c++, nr--) {
+        free(c->fourcc);
+        free(c->fourccmap);
+        free(c->outfmt);
+        free(c->outflags);
+        free(c->infmt);
+        free(c->inflags);
+    }
+}
+
 int parse_codec_cfg(const char *cfgfile)
 {
     codecs_t *codec = NULL; // current codec
@@ -712,9 +747,10 @@ int parse_codec_cfg(const char *cfgfile)
             codec=*codecsp + *nr_codecsp;
             ++*nr_codecsp;
             memset(codec,0,sizeof(codecs_t));
-            memset(codec->fourcc, 0xff, sizeof(codec->fourcc));
-            memset(codec->outfmt, 0xff, sizeof(codec->outfmt));
-            memset(codec->infmt, 0xff, sizeof(codec->infmt));
+            if (!alloc_codec_lists(codec)) {
+                mp_msg(MSGT_CODECCFG,MSGL_FATAL,MSGTR_CantReallocCodecsp, strerror(errno));
+                goto err_out;
+            }
 
             if (get_token(1, 1) < 0)
                 goto err_out_parse_error;
@@ -866,6 +902,8 @@ err_out_release_num:
 }
 
 void codecs_uninit_free(void) {
+    free_codec_lists(video_codecs, nr_vcodecs);
+    free_codec_lists(audio_codecs, nr_acodecs);
     free(video_codecs);
     video_codecs=NULL;
     free(audio_codecs);
@@ -928,8 +966,13 @@ codecs_t* find_codec(unsigned int fourcc,unsigned int *fourccmap,
         if(!i) return NULL;
         for (/* NOTHING */; i--; c++) {
             if(start && c<=start) continue;
-            for (j = 0; j < CODECS_MAX_FOURCC; j++) {
-                if (c->fourcc[j]==fourcc || c->flags & CODECS_FLAG_DUMMY) {
+            if (c->flags & CODECS_FLAG_DUMMY) {
+                if (fourccmap)
+                    *fourccmap = c->fourccmap[0];
+                return c;
+            }
+            for (j = 0; j < CODECS_MAX_FOURCC && c->fourcc[j] != 0xffffffff; j++) {
+                if (c->fourcc[j]==fourcc) {
                     if (fourccmap)
                         *fourccmap = c->fourccmap[j];
                     return c;
@@ -1075,17 +1118,6 @@ void skiphtml(FILE *f1){
     }
 }
 
-static void print_int_array(const unsigned int* a, int size)
-{
-    printf("{ ");
-    while (size--)
-        if(abs(*a)<256)
-            printf("%d%s", *a++, size?", ":"");
-        else
-            printf("0x%X%s", *a++, size?", ":"");
-    printf(" }");
-}
-
 static void print_char_array(const unsigned char* a, int size)
 {
     printf("{ ");
@@ -1095,6 +1127,60 @@ static void print_char_array(const unsigned char* a, int size)
         else
             printf("0x%02x%s", *a++, size?", ":"");
     printf(" }");
+}
+
+static int list_len(const unsigned int *a, int max)
+{
+    int n = 0;
+    while (n < max && a[n] != 0xffffffff)
+        n++;
+    return n;
+}
+
+#define MAX_LISTS 8192
+static char *list_text[MAX_LISTS];
+static char list_name[MAX_LISTS][12];
+static int nr_lists;
+
+// Print a list as a static array, once for each distinct content, and
+// return its name. text is malloc()ed and kept.
+static const char *emit_list(const char *type, char *text)
+{
+    int k;
+    for (k = 0; k < nr_lists; k++)
+        if (!strcmp(list_text[k], text)) {
+            free(text);
+            return list_name[k];
+        }
+    if (nr_lists == MAX_LISTS)
+        exit(1);
+    sprintf(list_name[nr_lists], "cl%d", nr_lists);
+    list_text[nr_lists] = text;
+    printf("static const %s %s[] = %s;\n", type, list_name[nr_lists], text);
+    return list_name[nr_lists++];
+}
+
+// n items and then the end marker
+static const char *emit_int_list(const unsigned int *a, int n, unsigned int end)
+{
+    char *text = malloc(16 * (n + 1) + 8), *t = text;
+    int k;
+    t += sprintf(t, "{ ");
+    for (k = 0; k <= n; k++)
+        t += sprintf(t, "0x%X%s", k < n ? a[k] : end, k < n ? ", " : "");
+    sprintf(t, " }");
+    return emit_list("unsigned int", text);
+}
+
+static const char *emit_char_list(const unsigned char *a, int n)
+{
+    char *text = malloc(8 * (n + 1) + 8), *t = text;
+    int k;
+    t += sprintf(t, "{ ");
+    for (k = 0; k <= n; k++)
+        t += sprintf(t, "%d%s", k < n ? a[k] : 0, k < n ? ", " : "");
+    sprintf(t, " }");
+    return emit_list("unsigned char", text);
 }
 
 int main(int argc, char* argv[])
@@ -1124,6 +1210,7 @@ int main(int argc, char* argv[])
         const char* nm[2];
         codecs_t* cod[2];
         int nr[2];
+        const char *(*list_names[2])[6];
 
         nm[0] = "builtin_video_codecs";
         cod[0] = video_codecs;
@@ -1133,33 +1220,41 @@ int main(int argc, char* argv[])
         cod[1] = audio_codecs;
         nr[1] = nr_acodecs;
 
+        list_names[0] = malloc(sizeof(*list_names[0]) * (nr[0] + 1));
+        list_names[1] = malloc(sizeof(*list_names[1]) * (nr[1] + 1));
+
         printf("/* GENERATED FROM %s, DO NOT EDIT! */\n\n",argv[1]);
         printf("#include <stddef.h>\n");
         printf("#include \"codec-cfg.h\"\n\n");
         printf("#define CODEC_CFG_MIN %i\n\n", codecs_conf_release);
 
+        // Each entry's lists, sized to fit, come first. A list with the
+        // same items as an earlier one shares it.
+        for (i=0; i<2; i++) {
+            for (j = 0; j < nr[i]; j++) {
+                codecs_t *e = &cod[i][j];
+                int nf = list_len(e->fourcc, CODECS_MAX_FOURCC);
+                int no = list_len(e->outfmt, CODECS_MAX_OUTFMT);
+                int ni = list_len(e->infmt, CODECS_MAX_INFMT);
+                list_names[i][j][0] = emit_int_list(e->fourcc, nf, 0xffffffff);
+                list_names[i][j][1] = emit_int_list(e->fourccmap, nf, 0);
+                list_names[i][j][2] = emit_int_list(e->outfmt, no, 0xffffffff);
+                list_names[i][j][3] = emit_char_list(e->outflags, no);
+                list_names[i][j][4] = emit_int_list(e->infmt, ni, 0xffffffff);
+                list_names[i][j][5] = emit_char_list(e->inflags, ni);
+            }
+        }
+        printf("\n");
+
         for (i=0; i<2; i++) {
             printf("const codecs_t %s[] = {\n", nm[i]);
             for (j = 0; j < nr[i]; j++) {
-                printf("{");
-
-                print_int_array(cod[i][j].fourcc, CODECS_MAX_FOURCC);
-                printf(", /* fourcc */\n");
-
-                print_int_array(cod[i][j].fourccmap, CODECS_MAX_FOURCC);
-                printf(", /* fourccmap */\n");
-
-                print_int_array(cod[i][j].outfmt, CODECS_MAX_OUTFMT);
-                printf(", /* outfmt */\n");
-
-                print_char_array(cod[i][j].outflags, CODECS_MAX_OUTFMT);
-                printf(", /* outflags */\n");
-
-                print_int_array(cod[i][j].infmt, CODECS_MAX_INFMT);
-                printf(", /* infmt */\n");
-
-                print_char_array(cod[i][j].inflags, CODECS_MAX_INFMT);
-                printf(", /* inflags */\n");
+                printf("{ (unsigned int *)%s, /* fourcc */\n", list_names[i][j][0]);
+                printf("(unsigned int *)%s, /* fourccmap */\n", list_names[i][j][1]);
+                printf("(unsigned int *)%s, /* outfmt */\n", list_names[i][j][2]);
+                printf("(unsigned char *)%s, /* outflags */\n", list_names[i][j][3]);
+                printf("(unsigned int *)%s, /* infmt */\n", list_names[i][j][4]);
+                printf("(unsigned char *)%s, /* inflags */\n", list_names[i][j][5]);
 
                 printf("%i, /* name */\n%i, /* info */\n"
                        "%i, /* comment */\n%i, /* dll */\n%i, /* drv */\n",
@@ -1296,20 +1391,20 @@ next:
             printf("flags=%X status=%d cpuflags=%d\n",
                    c->flags, c->status, c->cpuflags);
 
-            for(j=0;j<CODECS_MAX_FOURCC;j++){
-                if(c->fourcc[j]!=0xFFFFFFFF){
+            for(j=0;j<CODECS_MAX_FOURCC && c->fourcc[j]!=0xFFFFFFFF;j++){
+                {
                     printf("fourcc %02d:  %08X (%.4s) ===> %08X (%.4s)\n",j,c->fourcc[j],(char *) &c->fourcc[j],c->fourccmap[j],(char *) &c->fourccmap[j]);
                 }
             }
 
-            for(j=0;j<CODECS_MAX_OUTFMT;j++){
-                if(c->outfmt[j]!=0xFFFFFFFF){
+            for(j=0;j<CODECS_MAX_OUTFMT && c->outfmt[j]!=0xFFFFFFFF;j++){
+                {
                     printf("outfmt %02d:  %08X (%.4s)  flags: %d\n",j,c->outfmt[j],(char *) &c->outfmt[j],c->outflags[j]);
                 }
             }
 
-            for(j=0;j<CODECS_MAX_INFMT;j++){
-                if(c->infmt[j]!=0xFFFFFFFF){
+            for(j=0;j<CODECS_MAX_INFMT && c->infmt[j]!=0xFFFFFFFF;j++){
+                {
                     printf("infmt %02d:  %08X (%.4s)  flags: %d\n",j,c->infmt[j],(char *) &c->infmt[j],c->inflags[j]);
                 }
             }

@@ -680,7 +680,7 @@ static void update_configuration(sh_video_t *sh, enum AVPixelFormat pix_fmt, int
 static int is_in_format_list(sh_video_t *sh, int imgfmt)
 {
     int i;
-    for (i = 0; i < CODECS_MAX_OUTFMT; i++)
+    for (i = 0; i < CODECS_MAX_OUTFMT && sh->codec->outfmt[i] != 0xFFFFFFFF; i++)
         if (sh->codec->outfmt[i] == imgfmt)
             return 1;
     return 0;

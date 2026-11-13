@@ -383,6 +383,7 @@ void StopParseThread()
 #define PARTITION_TYPE_NTFS                 0x07 /* Windows NT NTFS */
 #define PARTITION_TYPE_WIN95_EXTENDED       0x0F /* Windows 95 extended partition */
 #define PARTITION_TYPE_LINUX                0x83 /* EXT2/3/4 */
+#define PARTITION_TYPE_GPT                  0xEE /* Stands in for a GUID partition table */
 
 #define PARTITION_STATUS_NONBOOTABLE        0x00 /* Non-bootable */
 #define PARTITION_STATUS_BOOTABLE           0x80 /* Bootable (active) */
@@ -640,6 +641,113 @@ static void AddPartition(sec_t sector, int device, int type, int *devnum)
     ++*devnum;
 }
 
+static u64 le64(const u8 *p) { return le32(p) | ((u64)le32(p + 4) << 32); }
+
+// what the first sector of a partition says it holds: T_NTFS, T_FAT, or 0
+static int BootSectorType(const u8 *buf)
+{
+    if(memcmp(buf + 3, "NTFS    ", 8) == 0)
+        return T_NTFS;
+
+    if(memcmp(buf + BPB_FAT16_fileSysType, FAT_SIG, sizeof(FAT_SIG)) == 0 ||
+        memcmp(buf + BPB_FAT32_fileSysType, FAT_SIG, sizeof(FAT_SIG)) == 0)
+        return T_FAT;
+
+    return 0;
+}
+
+static bool ReadGPT(const DISC_INTERFACE *disc, int device, int *devnum, u8 *buf, u8 *boot)
+{
+    static const u8 unused[16] = { 0 };
+    // an EFI system partition holds what a PC starts from, not media
+    static const u8 efiSystem[16] = { 0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11,
+        0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B };
+
+    // The table counts in the drive's own sectors, and nothing here says how
+    // large those are. One sector read over a known pattern shows it.
+    memset(buf, 0xA5, BYTES_PER_SECTOR);
+
+    if(!disc->readSectors(1, 1, buf) || memcmp(buf, "EFI PART", 8) != 0)
+        return false;
+
+    u32 secsize = BYTES_PER_SECTOR;
+
+    for(u32 size = 512; size < BYTES_PER_SECTOR; size <<= 1)
+    {
+        u32 i = size;
+        while(i < BYTES_PER_SECTOR && buf[i] == 0xA5)
+            i++;
+
+        if(i == BYTES_PER_SECTOR)
+        {
+            secsize = size;
+            break;
+        }
+    }
+
+    u64 entries = le64(buf + 72); // the sector the list of partitions starts at
+    u32 count = le32(buf + 80);
+    u32 entrySize = le32(buf + 84);
+
+    if(entries < 2 || entries > 0xFFFFFF00ULL || count == 0 ||
+        entrySize < 128 || entrySize > secsize || secsize % entrySize != 0)
+        return false;
+
+    if(count > 128)
+        count = 128;
+
+    u32 perSector = secsize / entrySize;
+
+    for(u32 i = 0; i < count; i++)
+    {
+        if(i % perSector == 0 && !disc->readSectors((sec_t)entries + i / perSector, 1, buf))
+            break;
+
+        const u8 *entry = buf + (i % perSector) * entrySize;
+
+        if(memcmp(entry, unused, 16) == 0 || memcmp(entry, efiSystem, 16) == 0)
+            continue;
+
+        u64 first = le64(entry + 32);
+        u64 last = le64(entry + 40);
+
+        // Sectors are counted in 32 bits here. A partition that reaches past
+        // that can't be read to its end, so it's left out whole.
+        if(first < 2 || last < first || last > 0xFFFFFFFFULL)
+            continue;
+
+        if(!disc->readSectors((sec_t)first, 1, boot))
+            continue;
+
+        int type = BootSectorType(boot);
+
+        if(type)
+            AddPartition((sec_t)first, device, type, devnum);
+    }
+    return true;
+}
+
+/****************************************************************************
+ * FindGPTPartitions
+ *
+ * Adds the partitions of a GUID partition table. Drives over 2 TB have one,
+ * and so do drives set up by a current PC or Mac. The four entries in the
+ * first sector then hold only a stand-in. Returns false when the drive has
+ * no such table.
+ ***************************************************************************/
+static bool FindGPTPartitions(const DISC_INTERFACE *disc, int device, int *devnum)
+{
+    // off the stack, which is the device thread's and already holds a sector
+    u8 *buf = (u8 *)memalign(32, BYTES_PER_SECTOR * 2);
+
+    if(!buf)
+        return false;
+
+    bool found = ReadGPT(disc, device, devnum, buf, buf + BYTES_PER_SECTOR);
+    free(buf);
+    return found;
+}
+
 static int FindPartitions(int device)
 {
     int i;
@@ -664,6 +772,7 @@ static int FindPartitions(int device)
 
     MASTER_BOOT_RECORD mbr;
     PARTITION_RECORD *partition = NULL;
+    bool gpt = false;
     devnum = 0;
     sec_t part_lba = 0;
 
@@ -730,6 +839,14 @@ static int FindPartitions(int device)
                             debug_printf("Partition %i: Invalid NTFS boot sector, not actually NTFS\n", i + 1);
                         }
                     }
+                    break;
+                }
+                // the real list of partitions follows this sector
+                case PARTITION_TYPE_GPT:
+                {
+                    debug_printf("Partition %i: Claims to be a GUID partition table\n", i + 1);
+                    if(FindGPTPartitions(interface, device, &devnum))
+                        gpt = true;
                     break;
                 }
                 // DOS 3.3+ or Windows 95 extended partition
@@ -864,7 +981,7 @@ static int FindPartitions(int device)
             }
         }
     }
-    if(devnum==0) // it is assumed this device has no master boot record or no partitions found
+    if(devnum==0 && !gpt) // it is assumed this device has no master boot record or no partitions found
     {
         debug_printf("No Master Boot Record was found or no partitions found!\n");
 

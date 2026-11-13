@@ -12,7 +12,7 @@
 #include "network.h"
 
 #define APPNAME         "WiiMC"
-#define APPVERSION      "3.0.0"
+#define APPVERSION      "4.0.0"
 #define APPFOLDER       "wiimc"
 
 enum {

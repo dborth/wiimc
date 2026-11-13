@@ -542,6 +542,20 @@ int FAT_setAttr(const char* path, unsigned attr)
 	return _FAT_set_errno(fr, NULL) ? 0 : -1;
 }
 
+// WiiMC: the label comes in UTF-8, so label_out needs room for 34 bytes
+void fatGetVolumeLabel(const char* name, char* label_out)
+{
+	label_out[0] = 0;
+
+	FatVolume* vol = _fatVolumeFromPath(name);
+	if (!vol) {
+		errno = ENOSYS;
+		return;
+	}
+
+	_FAT_set_errno(f_getlabel(&vol->fs, label_out, NULL), NULL);
+}
+
 //-----------------------------------------------------------------------------
 
 DWORD get_fattime(void)

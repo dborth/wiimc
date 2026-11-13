@@ -61,6 +61,8 @@ Local patch, so it builds against devkitPro's libogc 3 instead of libogc2:
 Local changes:
 
 - `fatfs/source/ffconf.h` sets `FF_FS_EXFAT` to 1, which turns on exFAT.
+- `source/fat_driver.c` defines `fatGetVolumeLabel`, which `fat.h`
+  declares. It gives the label in UTF-8, in up to 34 bytes.
 
 ## libiconv
 

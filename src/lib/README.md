@@ -54,9 +54,13 @@ Local patch, so it builds against devkitPro's libogc 3 instead of libogc2:
   (`dvm_calico.c`, `dvm_libgba.c`, `nitrofs.c`, and `filesystem.h`),
   FatFs's example `diskio.c` and `ffsystem.c`, its test program, and the
   build files are removed.
-- Reads and writes SD cards and USB drives formatted FAT. `CMakeLists.txt`
-  builds it as `libfat.a` with the package's options for the Wii, in place
-  of devkitPro's.
+- Reads and writes SD cards and USB drives formatted FAT or exFAT.
+  `CMakeLists.txt` builds it as `libfat.a` with the package's options for
+  the Wii, in place of devkitPro's.
+
+Local changes:
+
+- `fatfs/source/ffconf.h` sets `FF_FS_EXFAT` to 1, which turns on exFAT.
 
 ## libiconv
 

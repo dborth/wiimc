@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <app version="1">
-  <name>WiiMC</name>
-  <coder>Tantric, rodries</coder>
-  <version>1.3.4</version>
-  <release_date>20131123</release_date>
-  <short_description>Wii Media Player</short_description>
-  <long_description>Homebrew media player for Nintendo Wii.</long_description>
-  <no_ios_reload/>
+    <name>WiiMC Delta</name>
+    <coder>Tantric, rodries, SuperrSonic, &amp; DeltaResero</coder>
+    <version>4.0.0</version>
+    <release_date>20261113</release_date>
+    <short_description>Media player for the Wii</short_description>
+    <long_description>Plays videos, music, and online media on the Wii
+- Based on WiiMC 3.0.0 by SuperrSonic
+- Originally made by Tantric &amp; rodries
+- Updated by DeltaResero with various improvements &amp; fixes
+- Reads SD cards &amp; USB drives in FAT32, exFAT, or NTFS
+- Streams from SMB &amp; FTP shares, online radio, &amp; YouTube
+- Supports Wii Remote, C/GC Controller, &amp; USB keyboard
+
+For more info, visit: github.com/DeltaResero/WiiMC-Delta</long_description>
+    <no_ios_reload/>
 </app>

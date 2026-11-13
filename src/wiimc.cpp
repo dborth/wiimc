@@ -1065,60 +1065,57 @@ char onlinePLS[256] = {0};
 char onlineBNR[256] = {0};
 
 void setOption(char* key, char* valuePointer){
-    bool isString = valuePointer[0] == '"';
-
-    if(isString) {
-        char* p = valuePointer++;
-        while(*++p != '"');
-        *p = 0;
+    if(valuePointer[0] == '"') {
+        ++valuePointer;
+        char* end = strchr(valuePointer, '"');
+        if(end)
+            *end = 0;
     }
 
-    unsigned int i = 0;
-    for(i=0; i<12; i++){
-        if(!strcmp("path", key)) {
-            sprintf(loadedFile, valuePointer);
-            AutobootExit = true;
-        } else if(!strcmp("theme", key)) {
-            sprintf(curTheme, "%s", valuePointer);
-            if(strcmp(curTheme, "dynamic") == 0)
-                isDynamic = true;
-        } else if(!strcmp("ios", key)) {
-            isReload = true;
-            iosVal = atoi(valuePointer);
-        } else if(!strcmp("32khz", key)) {
-            if(atoi(valuePointer) == 1)
-                use32kHz = true;
-        } else if(!strcmp("dumbRestorePoints", key)) {
-            if(atoi(valuePointer) == 0)
-                useDumbRP = false;
-        } else if(!strcmp("3ds", key)) {
-            if(atoi(valuePointer) == 1)
-                want3DS = true;
-        } else if(!strcmp("fadeArtwork", key)) {
-            if(atoi(valuePointer) > 1)
-                cover_fade = atoi(valuePointer);
-        } else if(!strcmp("artForceVal", key)) {
-            if(atoi(valuePointer) > 0)
-                forceArtVal = atoi(valuePointer);
-        } else if(!strcmp("onlinePlaylist", key)) {
-            sprintf(onlinePLS, valuePointer);
-        } else if(!strcmp("onlineBanners", key)) {
-            sprintf(onlineBNR, valuePointer);
-        } else if(!strcmp("hide240p", key)) {
-            if(atoi(valuePointer) == 1)
-                hide240p = true;
-        } else if(!strcmp("hide576p", key)) {
-            if(atoi(valuePointer) == 1)
-                hide576p = true;
-        }
-        //break;
+    if(!strcmp("path", key)) {
+        snprintf(loadedFile, sizeof(loadedFile), "%s", valuePointer);
+        AutobootExit = true;
+    } else if(!strcmp("theme", key)) {
+        snprintf(curTheme, sizeof(curTheme), "%s", valuePointer);
+        if(strcmp(curTheme, "dynamic") == 0)
+            isDynamic = true;
+    } else if(!strcmp("ios", key)) {
+        isReload = true;
+        iosVal = atoi(valuePointer);
+    } else if(!strcmp("32khz", key)) {
+        if(atoi(valuePointer) == 1)
+            use32kHz = true;
+    } else if(!strcmp("dumbRestorePoints", key)) {
+        if(atoi(valuePointer) == 0)
+            useDumbRP = false;
+    } else if(!strcmp("3ds", key)) {
+        if(atoi(valuePointer) == 1)
+            want3DS = true;
+    } else if(!strcmp("fadeArtwork", key)) {
+        if(atoi(valuePointer) > 1)
+            cover_fade = atoi(valuePointer);
+    } else if(!strcmp("artForceVal", key)) {
+        if(atoi(valuePointer) > 0)
+            forceArtVal = atoi(valuePointer);
+    } else if(!strcmp("onlinePlaylist", key)) {
+        snprintf(onlinePLS, sizeof(onlinePLS), "%s", valuePointer);
+    } else if(!strcmp("onlineBanners", key)) {
+        snprintf(onlineBNR, sizeof(onlineBNR), "%s", valuePointer);
+    } else if(!strcmp("hide240p", key)) {
+        if(atoi(valuePointer) == 1)
+            hide240p = true;
+    } else if(!strcmp("hide576p", key)) {
+        if(atoi(valuePointer) == 1)
+            hide576p = true;
     }
 }
 
 void handleConfigPair(char* kv){
     char* vs = kv;
-    while(*vs != ' ' && *vs != '\t' && *vs != ':' && *vs != '=')
+    while(*vs && *vs != ' ' && *vs != '\t' && *vs != ':' && *vs != '=')
             ++vs;
+    if(!*vs)
+        return; // a key with no value
     *(vs++) = 0;
     while(*vs == ' ' || *vs == '\t' || *vs == ':' || *vs == '=')
             ++vs;
@@ -1167,7 +1164,7 @@ int main(int argc, char *argv[])
     // path sent by the plugin's argument
     if(argc > 1 && (argv[1][0] == 'u' || argv[1][0] == 's' || argv[1][0] == 'h'))
     {
-        sprintf(loadedFile, argv[1]);
+        snprintf(loadedFile, sizeof(loadedFile), "%s", argv[1]);
         AutobootExit = true;
         //VIDEO_SetBlack(FALSE);
     } else {

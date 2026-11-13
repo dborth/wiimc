@@ -9,6 +9,12 @@
 #include "fat_driver.h"
 #include "dvm_debug.h"
 
+// An open file, with the map of its fragments that fast seek uses
+typedef struct FatFile {
+	FFFIL fil; // first, so a FatFile* is also an FFFIL*
+	DWORD* linkmap;
+} FatFile;
+
 static bool _FAT_mount(devoptab_t* dotab, DvmDisc* disc, sec_t start_sector);
 static void _FAT_umount(void* device_data);
 
@@ -33,7 +39,7 @@ static int _FAT_fsync_r(struct _reent*, void*);
 static int _FAT_rmdir_r(struct _reent*, const char*);
 
 static const devoptab_t _FAT_devoptab = {
-	.structSize   = sizeof(FFFIL),
+	.structSize   = sizeof(FatFile),
 	.open_r       = _FAT_open_r,
 	.close_r      = _FAT_close_r,
 	.write_r      = _FAT_write_r,
@@ -193,6 +199,47 @@ static void _FAT_set_stat(struct stat* st, const FILINFO* fno, DvmDisc* disc)
 	st->st_blocks  = st->st_size / st->st_blksize;
 }
 
+// Files smaller than this seek quickly enough without a map
+#define FAT_LINKMAP_MIN_SIZE (1024 * 1024)
+// The most fragments a map is made for (8 bytes each)
+#define FAT_LINKMAP_MAX_ITEMS 16384
+
+// FatFs follows a file's cluster chain from its first cluster for every seek
+// backwards, which near the end of a big FAT32 file reads hundreds of FAT
+// sectors. A map of the file's fragments lets it find any cluster at once.
+// FatFs can't grow a file in this mode, so only files opened to read get one.
+static void _FAT_make_linkmap(FatFile* file)
+{
+	DWORD items = 64;
+	for (int tries = 0; tries < 2; tries++) {
+		DWORD* map = (DWORD*)malloc(items * sizeof(DWORD));
+		if (!map) {
+			return;
+		}
+
+		map[0] = items;
+		file->fil.cltbl = map;
+		FRESULT fr = f_lseek(&file->fil, CREATE_LINKMAP);
+		if (fr == FR_OK) {
+			file->linkmap = map;
+			return;
+		}
+
+		// map[0] now holds the size needed
+		items = map[0];
+		file->fil.cltbl = NULL;
+		free(map);
+		if (fr != FR_NOT_ENOUGH_CORE) {
+			// a broken chain: read as before, up to the break
+			file->fil.err = 0;
+			return;
+		}
+		if (items > FAT_LINKMAP_MAX_ITEMS) {
+			return;
+		}
+	}
+}
+
 int _FAT_open_r(struct _reent* r, void* fd, const char* path, int flags, int mode)
 {
 	FatVolume* vol = (FatVolume*)r->deviceData;
@@ -239,15 +286,24 @@ int _FAT_open_r(struct _reent* r, void* fd, const char* path, int flags, int mod
 		ffmode &= ~FA_OPEN_ALWAYS;
 	}
 
+	FatFile* file = (FatFile*)fd;
+	file->linkmap = NULL;
+
 	FRESULT fr = f_open(fp, &vol->fs, _FAT_strip_device(path), ffmode);
+	if (fr == FR_OK && ffmode == FA_READ && f_size(fp) >= FAT_LINKMAP_MIN_SIZE) {
+		_FAT_make_linkmap(file);
+	}
 
 	return _FAT_set_errno(fr, &r->_errno) ? 0 : -1;
 }
 
 int _FAT_close_r(struct _reent* r, void* fd)
 {
-	FFFIL* fp = (FFFIL*)fd;
-	FRESULT fr = f_close(fp);
+	FatFile* file = (FatFile*)fd;
+	FRESULT fr = f_close(&file->fil);
+
+	free(file->linkmap);
+	file->linkmap = NULL;
 
 	return _FAT_set_errno(fr, &r->_errno) ? 0 : -1;
 }

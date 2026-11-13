@@ -60,9 +60,16 @@ Local patch, so it builds against devkitPro's libogc 3 instead of libogc2:
 
 Local changes:
 
-- `fatfs/source/ffconf.h` sets `FF_FS_EXFAT` to 1, which turns on exFAT.
+- `fatfs/source/ffconf.h` sets `FF_FS_EXFAT` to 1, which turns on exFAT,
+  and `FF_USE_FASTSEEK` to 1. `source/fat_driver.c` gives a file opened
+  to read and at least 1 MiB in size a map of its fragments, so seeking
+  back in it no longer follows its cluster chain from the start.
 - `source/fat_driver.c` defines `fatGetVolumeLabel`, which `fat.h`
   declares. It gives the label in UTF-8, in up to 34 bytes.
+- Two fixes from libdvm's master after 2.1.0 (commits `4416c7af` and
+  `aa0b5aa7`): `FAT_setAttr` passes the attribute and mask to `f_chmod`
+  the right way round, and the partition prober reads its numbers with
+  `_dvmRead32`.
 
 ## libiconv
 

@@ -68,6 +68,12 @@ rtp_streaming_start (stream_t *stream)
   return 0;
 }
 
+static void
+rtp_stream_close (stream_t *stream)
+{
+  rtp_free_buffer ();
+}
+
 static int
 rtp_stream_open (stream_t *stream, int mode, void *opts, int *file_format)
 {
@@ -99,6 +105,7 @@ rtp_stream_open (stream_t *stream, int mode, void *opts, int *file_format)
   }
 
   stream->type = STREAMTYPE_STREAM;
+  stream->close = rtp_stream_close;
   fixup_network_stream_cache (stream);
 
   return STREAM_OK;

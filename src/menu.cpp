@@ -2769,7 +2769,7 @@ static void CreditsWindow()
 
     txt[i] = new GuiText("|  rodries", 20, (GXColor){255, 255, 255, 255});
     txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-    txt[i]->SetPosition(15+80,y); i++; y+=26;
+    txt[i]->SetPosition(15+94,y); i++; y+=26;
 
     txt[i] = new GuiText("Extrems", 20, (GXColor){255, 255, 255, 255});
     txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
@@ -2777,7 +2777,7 @@ static void CreditsWindow()
 
     txt[i] = new GuiText("|  FFmpeg", 20, (GXColor){255, 255, 255, 255});
     txt[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-    txt[i]->SetPosition(15+80,y); i++; y+=26;
+    txt[i]->SetPosition(15+94,y); i++; y+=26;
 
     //break
     txt[i] = new GuiText(" ", 20, (GXColor){255, 255, 255, 255});

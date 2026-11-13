@@ -1,9 +1,10 @@
 # Vendored libraries
 
-devkitPro doesn't package these for the Wii, so WiiMC carries copies of
-them here, with the local changes each section lists.
-`CMakeLists.txt` builds them before MPlayer and WiiMC: libntfs and mbedTLS
-as its own targets, libiconv and FFmpeg with their own build systems. The
+devkitPro doesn't package most of these for the Wii, so WiiMC carries
+copies of them here, with the local changes each section lists.
+`CMakeLists.txt` builds them before MPlayer and WiiMC: libntfs, libdvm, and
+mbedTLS as its own targets, libiconv and FFmpeg with their own build
+systems. The
 libraries MPlayer and FFmpeg look for go into `external` in the build
 folder (headers in `include/`, static libraries in `lib/`), and nothing is
 installed into `$DEVKITPRO`.
@@ -29,6 +30,39 @@ Local patch, so it builds against devkitPro's libogc 3 instead of libogc2:
   libogc 3 lacks.
 - `source/types.h` includes `<gcbool.h>` for `BOOL`, `TRUE` and `FALSE`.
 - `source/ea.c` maps `makedev` to libogc 3's `mkdev`.
+
+## libdvm and FatFs
+
+- Upstream: https://github.com/devkitPro/libdvm and
+  https://github.com/devkitPro/fatfs-mod (ChaN's FatFs R0.15a with
+  devkitPro's changes)
+- Version: libdvm 2.1.0 (tag `v2.1.0`, commit
+  `3006b93714b2cac7e052dbc44903b3ef29d2965a`) and fatfs-mod 0.15.3 (tag
+  `v0.15.3`, commit `6d3e8f89202223bf70e957357dd31405b17d1f95`), the
+  sources of devkitPro's `libfat-ogc` 2.1.0-4 package
+- SHA-256 of the GitHub tarballs, as that package lists them:
+  `f3fc17671c8234b345a8b742252d4f26bbe481d8f73b6f990b0d820e97a0616f`
+  (libdvm) and
+  `26f55e648df6b5cc05204d9288b0c93d30572872c834c2a861b591bad1a3997f`
+  (fatfs-mod)
+- Fetched: 2026-11-15
+- Licence: libdvm is under the Zope Public License 2.1 (`COPYING`); FatFs
+  is under ChaN's own licence, which `fatfs/LICENSE.txt` copies from the
+  head of `ff.h`.
+- Laid out as the package builds it, with fatfs-mod in `fatfs/`. Trimmed
+  to the files a Wii build compiles: the GBA and DS sources
+  (`dvm_calico.c`, `dvm_libgba.c`, `nitrofs.c`, and `filesystem.h`),
+  FatFs's example `diskio.c` and `ffsystem.c`, its test program, and the
+  build files are removed.
+- Reads and writes SD cards and USB drives formatted FAT or exFAT.
+  `CMakeLists.txt` builds it as `libfat.a` with the package's options for
+  the Wii, in place of devkitPro's.
+
+Local changes:
+
+- `fatfs/source/ffconf.h` sets `FF_FS_EXFAT` to 1, which turns on exFAT.
+- `source/fat_driver.c` defines `fatGetVolumeLabel`, which `fat.h`
+  declares. It gives the label in UTF-8, in up to 34 bytes.
 
 ## libiconv
 

@@ -61,6 +61,29 @@ target_compile_options(ntfs PRIVATE -O2 -Wall -Wno-address-of-packed-member
 target_include_directories(ntfs PUBLIC ${LIBSRC}/libntfs/include)
 
 #---------------------------------------------------------------------------------
+# libdvm and FatFs, the SD and USB drive library, with the sources and
+# options devkitPro's libfat package builds for the Wii. Named fat, it takes
+# the place of that package's libfat.a, and its fat.h and dvm.h come first.
+#---------------------------------------------------------------------------------
+set(LIBDVM ${LIBSRC}/libdvm)
+add_library(fatfs OBJECT ${LIBDVM}/fatfs/source/ff.c ${LIBDVM}/fatfs/source/ffunicode.c)
+target_compile_definitions(fatfs PUBLIC FF_MAX_SS=4096)
+target_include_directories(fatfs PUBLIC ${LIBDVM}/fatfs/source)
+
+add_library(fat STATIC
+  ${LIBDVM}/source/dvm_disc.c
+  ${LIBDVM}/source/dvm_cache.c
+  ${LIBDVM}/source/dvm_volume.c
+  ${LIBDVM}/source/dvm_prober.c
+  ${LIBDVM}/source/fat_wrappers.c
+  ${LIBDVM}/source/fat_driver.c
+  ${LIBDVM}/source/dvm_libogc.c)
+target_compile_options(fat PRIVATE -Wall)
+target_compile_definitions(fat PRIVATE LIBDVM_BUFFER_ALIGN=32 LIBDVM_WITH_DETECT_SECTOR_SHIFT)
+target_include_directories(fat PUBLIC ${LIBDVM}/include)
+target_link_libraries(fat PRIVATE fatfs)
+
+#---------------------------------------------------------------------------------
 # mbedTLS, configured by its committed include/mbedtls/mbedtls_config.h, in
 # the three archives upstream builds; libmbedcrypto also gets the Wii's
 # clock and entropy source. FFmpeg's configure looks for them in EXTPREFIX.

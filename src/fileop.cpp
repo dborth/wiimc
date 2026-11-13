@@ -376,13 +376,13 @@ void StopParseThread()
 #define le32_to_cpu(x) bswap32(x)
 
 #define BYTES_PER_SECTOR 4096
-#define NTFS_OEM_ID                         (0x4e54465320202020ULL)
 
 #define PARTITION_TYPE_EMPTY                0x00 /* Empty */
 #define PARTITION_TYPE_DOS33_EXTENDED       0x05 /* DOS 3.3+ extended partition */
 #define PARTITION_TYPE_NTFS                 0x07 /* Windows NT NTFS */
 #define PARTITION_TYPE_WIN95_EXTENDED       0x0F /* Windows 95 extended partition */
 #define PARTITION_TYPE_LINUX                0x83 /* EXT2/3/4 */
+#define PARTITION_TYPE_GPT                  0xEE /* Stands in for a GUID partition table */
 
 #define PARTITION_STATUS_NONBOOTABLE        0x00 /* Non-bootable */
 #define PARTITION_STATUS_BOOTABLE           0x80 /* Bootable (active) */
@@ -426,48 +426,6 @@ typedef struct _MASTER_BOOT_RECORD {
 } __attribute__((__packed__)) MASTER_BOOT_RECORD;
 
 /**
- * struct BIOS_PARAMETER_BLOCK - BIOS parameter block (bpb) structure.
- */
-typedef struct {
-    u16 bytes_per_sector;                   /* Size of a sector in bytes. */
-    u8  sectors_per_cluster;                /* Size of a cluster in sectors. */
-    u16 reserved_sectors;                   /* zero */
-    u8  fats;                               /* zero */
-    u16 root_entries;                       /* zero */
-    u16 sectors;                            /* zero */
-    u8  media_type;                         /* 0xf8 = hard disk */
-    u16 sectors_per_fat;                    /* zero */
-    u16 sectors_per_track;                  /* Required to boot Windows. */
-    u16 heads;                              /* Required to boot Windows. */
-    u32 hidden_sectors;                     /* Offset to the start of the partition */
-    u32 large_sectors;                      /* zero */
-} __attribute__((__packed__)) BIOS_PARAMETER_BLOCK;
-
-/**
- * struct NTFS_BOOT_SECTOR - NTFS boot sector structure.
- */
-typedef struct {
-    u8  jump[3];                            /* Irrelevant (jump to boot up code).*/
-    u64 oem_id;                             /* Magic "NTFS    ". */
-    BIOS_PARAMETER_BLOCK bpb;               /* See BIOS_PARAMETER_BLOCK. */
-    u8 physical_drive;                      /* 0x00 floppy, 0x80 hard disk */
-    u8 current_head;                        /* zero */
-    u8 extended_boot_signature;             /* 0x80 */
-    u8 reserved2;                           /* zero */
-    s64 number_of_sectors;                  /* Number of sectors in volume. */
-    s64 mft_lcn;                            /* Cluster location of mft data. */
-    s64 mftmirr_lcn;                        /* Cluster location of copy of mft. */
-    s8  clusters_per_mft_record;            /* Mft record size in clusters. */
-    u8  reserved0[3];                       /* zero */
-    s8  clusters_per_index_record;          /* Index block size in clusters. */
-    u8  reserved1[3];                       /* zero */
-    u64 volume_serial_number;               /* Irrelevant (serial number). */
-    u32 checksum;                           /* Boot sector checksum. */
-    u8  bootstrap[426];                     /* Irrelevant (boot up code). */
-    u16 end_of_sector_marker;               /* End of bootsector magic. */
-} __attribute__((__packed__)) NTFS_BOOT_SECTOR;
-
-/**
  * EXTENDED_PARTITION - Block device extended boot record
  */
 typedef struct _EXTENDED_BOOT_RECORD {
@@ -492,8 +450,9 @@ DEVICE_STRUCT part[2][MAX_DEVICES];
 static u32 le16(const u8 *p) { return p[0] | (p[1] << 8); }
 static u32 le32(const u8 *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((u32)p[3] << 24); }
 
-// libfat-ogc declares fatGetVolumeLabel() but doesn't define it
-static void GetFATVolumeLabel(const DISC_INTERFACE *disc, sec_t start, char *label)
+// The label of a FAT or exFAT partition mounted as mount. FAT keeps it in
+// the root folder or, failing that, in the boot sector, and is read here.
+static void GetFATVolumeLabel(const char *mount, const DISC_INTERFACE *disc, sec_t start, char *label)
 {
     u8 buf[BYTES_PER_SECTOR] ATTRIBUTE_ALIGN (32);
     char bpblabel[12];
@@ -505,6 +464,15 @@ static void GetFATVolumeLabel(const DISC_INTERFACE *disc, sec_t start, char *lab
 
     if(!disc->readSectors(start, 1, buf))
         return;
+
+    // exFAT keeps it in an entry of its own, which libdvm finds
+    if(memcmp(buf + 3, "EXFAT   ", 8) == 0)
+    {
+        char volume[12];
+        snprintf(volume, sizeof(volume), "%s:", mount);
+        fatGetVolumeLabel(volume, label);
+        return;
+    }
 
     u32 bps = le16(buf + 11);
     u32 spc = buf[13];
@@ -581,7 +549,7 @@ static void AddPartition(sec_t sector, int device, int type, int *devnum)
         case T_FAT:
             if(!fatMount(mount, disc, sector, 2, 64))
                 return;
-            GetFATVolumeLabel(disc, sector, part[device][*devnum].name);
+            GetFATVolumeLabel(mount, disc, sector, part[device][*devnum].name);
             break;
 #ifdef WANT_NTFS
         case T_NTFS:
@@ -640,6 +608,117 @@ static void AddPartition(sec_t sector, int device, int type, int *devnum)
     ++*devnum;
 }
 
+static u64 le64(const u8 *p) { return le32(p) | ((u64)le32(p + 4) << 32); }
+
+// what the first sector of a partition says it holds: T_NTFS, T_FAT (for
+// FAT and exFAT), or 0
+static int BootSectorType(const u8 *buf)
+{
+    if(memcmp(buf + 3, "NTFS    ", 8) == 0)
+        return T_NTFS;
+
+    if(memcmp(buf + 3, "EXFAT   ", 8) == 0)
+        return T_FAT;
+
+    if(memcmp(buf + BPB_FAT16_fileSysType, FAT_SIG, sizeof(FAT_SIG)) == 0 ||
+        memcmp(buf + BPB_FAT32_fileSysType, FAT_SIG, sizeof(FAT_SIG)) == 0)
+        return T_FAT;
+
+    return 0;
+}
+
+static bool ReadGPT(const DISC_INTERFACE *disc, int device, int *devnum, u8 *buf, u8 *boot)
+{
+    static const u8 unused[16] = { 0 };
+    // an EFI system partition holds what a PC starts from, not media
+    static const u8 efiSystem[16] = { 0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11,
+        0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B };
+
+    // The table counts in the drive's own sectors, and nothing here says how
+    // large those are. One sector read over a known pattern shows it.
+    memset(buf, 0xA5, BYTES_PER_SECTOR);
+
+    if(!disc->readSectors(1, 1, buf) || memcmp(buf, "EFI PART", 8) != 0)
+        return false;
+
+    u32 secsize = BYTES_PER_SECTOR;
+
+    for(u32 size = 512; size < BYTES_PER_SECTOR; size <<= 1)
+    {
+        u32 i = size;
+        while(i < BYTES_PER_SECTOR && buf[i] == 0xA5)
+            i++;
+
+        if(i == BYTES_PER_SECTOR)
+        {
+            secsize = size;
+            break;
+        }
+    }
+
+    u64 entries = le64(buf + 72); // the sector the list of partitions starts at
+    u32 count = le32(buf + 80);
+    u32 entrySize = le32(buf + 84);
+
+    if(entries < 2 || entries > 0xFFFFFF00ULL || count == 0 ||
+        entrySize < 128 || entrySize > secsize || secsize % entrySize != 0)
+        return false;
+
+    if(count > 128)
+        count = 128;
+
+    u32 perSector = secsize / entrySize;
+
+    for(u32 i = 0; i < count; i++)
+    {
+        if(i % perSector == 0 && !disc->readSectors((sec_t)entries + i / perSector, 1, buf))
+            break;
+
+        const u8 *entry = buf + (i % perSector) * entrySize;
+
+        if(memcmp(entry, unused, 16) == 0 || memcmp(entry, efiSystem, 16) == 0)
+            continue;
+
+        u64 first = le64(entry + 32);
+        u64 last = le64(entry + 40);
+
+        // Sectors are counted in 32 bits here. A partition that reaches past
+        // that can't be read to its end, so it's left out whole.
+        if(first < 2 || last < first || last > 0xFFFFFFFFULL)
+            continue;
+
+        if(!disc->readSectors((sec_t)first, 1, boot))
+            continue;
+
+        int type = BootSectorType(boot);
+
+        if(type)
+            AddPartition((sec_t)first, device, type, devnum);
+    }
+    return true;
+}
+
+/****************************************************************************
+ * FindGPTPartitions
+ *
+ * Adds the partitions of a GUID partition table. Drives over 2 TB have one,
+ * and so do drives set up by a current PC or Mac. The four entries in the
+ * first sector then hold only a stand-in. Returns false when the drive has
+ * no such table.
+ ***************************************************************************/
+static bool FindGPTPartitions(const DISC_INTERFACE *disc, int device, int *devnum)
+{
+    // off the stack, which is the device thread's and already holds a sector
+    u8 *buf = (u8 *)memalign(32, BYTES_PER_SECTOR * 2);
+
+    if(!buf)
+        return false;
+
+    bool found = ReadGPT(disc, device, devnum, buf, buf + BYTES_PER_SECTOR);
+    free(buf);
+    return found;
+}
+
 static int FindPartitions(int device)
 {
     int i;
@@ -664,6 +743,7 @@ static int FindPartitions(int device)
 
     MASTER_BOOT_RECORD mbr;
     PARTITION_RECORD *partition = NULL;
+    bool gpt = false;
     devnum = 0;
     sec_t part_lba = 0;
 
@@ -672,7 +752,6 @@ static int FindPartitions(int device)
         u8 buffer[BYTES_PER_SECTOR];
         MASTER_BOOT_RECORD mbr;
         EXTENDED_BOOT_RECORD ebr;
-        NTFS_BOOT_SECTOR boot;
     } sector ATTRIBUTE_ALIGN (32);
 
     if (device == DEVICE_USB && USBStorage_IsDVD())
@@ -710,26 +789,27 @@ static int FindPartitions(int device)
             // Figure out what type of partition this is
             switch (partition->type)
             {
-                // NTFS partition
+                // NTFS or exFAT partition
                 case PARTITION_TYPE_NTFS:
                 {
-                    debug_printf("Partition %i: Claims to be NTFS\n", i + 1);
+                    debug_printf("Partition %i: Claims to be NTFS or exFAT\n", i + 1);
 
-                    // Read and validate the NTFS partition
+                    // Read the boot sector, which tells them apart
                     if (interface->readSectors(part_lba, 1, &sector))
                     {
-                        debug_printf("sector.boot.oem_id: 0x%x\n", sector.boot.oem_id);
-                        debug_printf("NTFS_OEM_ID: 0x%x\n", NTFS_OEM_ID);
-                        if (sector.boot.oem_id == NTFS_OEM_ID)
-                        {
-                            debug_printf("Partition %i: Valid NTFS boot sector found\n", i + 1);
-                            AddPartition(part_lba, device, T_NTFS, &devnum);
-                        }
-                        else
-                        {
-                            debug_printf("Partition %i: Invalid NTFS boot sector, not actually NTFS\n", i + 1);
-                        }
+                        int type = BootSectorType(sector.buffer);
+
+                        if (type)
+                            AddPartition(part_lba, device, type, &devnum);
                     }
+                    break;
+                }
+                // the real list of partitions follows this sector
+                case PARTITION_TYPE_GPT:
+                {
+                    debug_printf("Partition %i: Claims to be a GUID partition table\n", i + 1);
+                    if(FindGPTPartitions(interface, device, &devnum))
+                        gpt = true;
                     break;
                 }
                 // DOS 3.3+ or Windows 95 extended partition
@@ -775,32 +855,11 @@ static int FindPartitions(int device)
                                 if (interface->readSectors(part_lba, 1, &sector))
 #endif
                                 {
-                                    if (sector.boot.oem_id == NTFS_OEM_ID)
-                                    {
-                                        debug_printf(
-                                                "Logical Partition @ %d: Valid NTFS boot sector found\n",
-                                                part_lba);
-                                        if (sector.ebr.partition.type
-                                                != PARTITION_TYPE_NTFS)
-                                        {
-                                            debug_printf(
-                                                    "Logical Partition @ %d: Is NTFS but type is 0x%x; 0x%x was expected\n",
-                                                    part_lba,
-                                                    sector.ebr.partition.type,
-                                                    PARTITION_TYPE_NTFS);
-                                        }
-                                        AddPartition(part_lba, device, T_NTFS, &devnum);
-                                    }
-                                    else if (!memcmp(sector.buffer
-                                            + BPB_FAT16_fileSysType, FAT_SIG,
-                                            sizeof(FAT_SIG)) || !memcmp(
-                                            sector.buffer
-                                                    + BPB_FAT32_fileSysType,
-                                            FAT_SIG, sizeof(FAT_SIG)))
-                                    {
-                                        debug_printf("Partition : Valid FAT boot sector found\n");
-                                        AddPartition(part_lba, device, T_FAT, &devnum);
-                                    }
+                                    int type = BootSectorType(sector.buffer);
+
+                                    debug_printf("Logical Partition @ %d: type %d\n", part_lba, type);
+                                    if (type)
+                                        AddPartition(part_lba, device, type, &devnum);
                                 }
                             }
                             else
@@ -827,30 +886,15 @@ static int FindPartitions(int device)
                 // Unknown or unsupported partition type
                 default:
                 {
-                    // Check if this partition has a valid NTFS boot record anyway,
-                    // it might be misrepresented due to a lazy partition editor
+                    // Check the boot sector anyway, as a lazy partition editor
+                    // might have given the wrong type
                     if (interface->readSectors(part_lba, 1, &sector))
                     {
-                        if (sector.boot.oem_id == NTFS_OEM_ID)
-                        {
-                            debug_printf("Partition %i: Valid NTFS boot sector found\n",i + 1);
-                            if (partition->type != PARTITION_TYPE_NTFS)
-                            {
-                                debug_printf(
-                                        "Partition %i: Is NTFS but type is 0x%x; 0x%x was expected\n",
-                                        i + 1, partition->type,
-                                        PARTITION_TYPE_NTFS);
-                            }
-                            AddPartition(part_lba, device, T_NTFS, &devnum);
-                        }
-                        else if (!memcmp(sector.buffer + BPB_FAT16_fileSysType,
-                                FAT_SIG, sizeof(FAT_SIG)) || !memcmp(
-                                sector.buffer + BPB_FAT32_fileSysType, FAT_SIG,
-                                sizeof(FAT_SIG)))
-                        {
-                            debug_printf("Partition : Valid FAT boot sector found\n");
-                            AddPartition(part_lba, device, T_FAT, &devnum);
-                        }
+                        int type = BootSectorType(sector.buffer);
+
+                        debug_printf("Partition %i: type 0x%x holds %d\n", i + 1, partition->type, type);
+                        if (type)
+                            AddPartition(part_lba, device, type, &devnum);
 #ifdef WANT_EXT2
                         else
                         {
@@ -864,7 +908,7 @@ static int FindPartitions(int device)
             }
         }
     }
-    if(devnum==0) // it is assumed this device has no master boot record or no partitions found
+    if(devnum==0 && !gpt) // it is assumed this device has no master boot record or no partitions found
     {
         debug_printf("No Master Boot Record was found or no partitions found!\n");
 
@@ -873,18 +917,12 @@ static int FindPartitions(int device)
         {
             if (interface->readSectors(i, 1, &sector))
             {
-                if (sector.boot.oem_id == NTFS_OEM_ID)
+                int type = BootSectorType(sector.buffer);
+
+                if (type)
                 {
-                    debug_printf("Valid NTFS boot sector found at sector %d!\n", i);
-                    AddPartition(i, device, T_NTFS, &devnum);
-                    break;
-                }
-                else if (!memcmp(sector.buffer + BPB_FAT16_fileSysType, FAT_SIG,
-                        sizeof(FAT_SIG)) || !memcmp(sector.buffer
-                        + BPB_FAT32_fileSysType, FAT_SIG, sizeof(FAT_SIG)))
-                {
-                    debug_printf("Partition : Valid FAT boot sector found\n");
-                    AddPartition(i, device, T_FAT, &devnum);
+                    debug_printf("Boot sector of type %d found at sector %d\n", type, i);
+                    AddPartition(i, device, type, &devnum);
                     break;
                 }
 #ifdef WANT_EXT2

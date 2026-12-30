@@ -7,14 +7,16 @@
 # ===================================================================
 # Build output directories
 # ===================================================================
-# The CMake build folder: objects, embedded files' headers, the external
-# library builds, wiimc.elf, and wiimc.dol
+# Object files, embedded image headers and the external library builds
 /build/
+# wiimc.elf and wiimc.dol
+/executables/
 
 # ===================================================================
 # Compiled files and build artifacts
 # ===================================================================
 # MPlayer builds in place, next to its sources
+# (FFmpeg builds in build/)
 *.o
 *.d
 *.a

@@ -21,7 +21,8 @@ MPLAYER		:=	$(CURDIR)/source/mplayer
 TARGET		:=	wiimc
 TARGETDIR	:=	executables
 BUILD		:=	build
-SOURCES		:=	source source/libgui source/widgets source/utils source/utils/unzip
+SOURCES		:=	source source/libgui source/widgets source/drivers source/drivers/ogc source/drivers/ogc/wii \
+				source/utils source/utils/unzip
 DATA		:=	source/images source/lang source/fonts
 INCLUDES	:=	source source/mplayer
 
@@ -54,7 +55,7 @@ LDFLAGS		+=	-Wl,--wrap=__syscall_gettod_r,--wrap=__syscall_clock_gettime
 #---------------------------------------------------------------------------------
 LIBS    := -lmplayerwii -lavformat -lavcodec -lswscale -lswresample -lavutil \
                         -lmbedtls -lmbedx509 -lmbedcrypto -lnetcompat \
-                        -ljpeg -ldi -liso9660 -liconv -lpng -lz -lmxml $(FREETYPE_LIBS) \
+                        -ljpeg -ldi -liso9660 -liconv -lpng -lz -lmxml $(FREETYPE_LIBS) -lsmb2 \
                         -lfat -lwiikeyboard -lwiiuse -lbte -logc -ltinysmb
 
 ifeq ($(ENABLE_NTFS), 1)

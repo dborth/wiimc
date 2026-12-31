@@ -43,6 +43,8 @@ char MPLAYER_CSSDIR[512];
 #include "input/input.h"
 #include "osdep/gx_supp.h"
 
+Platform* platform = nullptr; // stub
+
 bool want3DS = false;
 bool isReload = false;
 u8 iosVal = 58;

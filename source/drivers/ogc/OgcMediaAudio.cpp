@@ -84,7 +84,7 @@ void OgcMediaAudio::startAudio()
 	playing = false;
 	clearBuffers();
 
-	AUDIO_SetDSPSampleRate(AI_SAMPLERATE_48KHZ);
+	AUDIO_SetDSPSampleRate(sampleRate == 32000 ? AI_SAMPLERATE_32KHZ : AI_SAMPLERATE_48KHZ);
 	attach();
 }
 

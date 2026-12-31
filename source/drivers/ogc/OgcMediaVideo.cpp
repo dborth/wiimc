@@ -37,6 +37,7 @@
 #include <unistd.h>
 
 #include "OgcMediaVideo.h"
+#include "OgcVideoDriver.h"
 #include "libvo/csputils.h"
 #include "osdep/gx_supp.h"
 #include "utils/mem2_manager.h"
@@ -46,12 +47,15 @@
 extern bool ssIsActive;
 extern int sync_interlace;
 
+static OgcVideoDriver *videoDriver = NULL;
+static volatile bool flip_pending = false; // a frame waits to be shown
+static bool need_wait = false; // the GPU may still be drawing one
+static bool pal = false; // the console's mode is 50Hz, or 576p is on
+static bool pal60 = false;
+static bool want576i = false;
+
 extern "C" {
 
-extern bool need_wait;
-extern bool flip_pending;
-extern u8 whichfb;
-extern unsigned int *xfb[2];
 extern bool wiiTiledRender;
 extern bool tiledBlack;
 extern unsigned timerBlack;
@@ -670,15 +674,14 @@ else {
 
         //      GX_SetColorUpdate(GX_TRUE);
             u32 xfb_offset = (((vmode->fbWidth * VI_DISPLAY_PIX_SZ) * (vmode->xfbHeight / 2)) * y) + ((half_wh * VI_DISPLAY_PIX_SZ) * x);
-            GX_CopyDisp((void *)((u32)xfb[whichfb] + xfb_offset), GX_TRUE);
+            GX_CopyDisp((u8 *)videoDriver->getBackBuffer() + xfb_offset, GX_TRUE);
         }
 //      }
 #endif
     }
     if(!wiiTiledRender)
-        GX_CopyDisp(xfb[whichfb], GX_TRUE);
+        GX_CopyDisp(videoDriver->getBackBuffer(), GX_TRUE);
     GX_SetDrawDone();
-    //VIDEO_SetNextFramebuffer(xfb[whichfb]);
     need_wait=true;
 }
 
@@ -731,7 +734,7 @@ void GX_StartYUV(u16 width, u16 height, u16 haspect, u16 vaspect)
     GX_SetCullMode(GX_CULL_NONE);
     GX_SetClipMode(GX_DISABLE);
     GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_TRUE);
-    GX_CopyDisp(xfb[0], GX_TRUE);
+    GX_CopyDisp(videoDriver->getBackBuffer(), GX_TRUE);
     GX_SetDispCopyGamma(GX_GM_1_0);
     guOrtho(p, mplayerheight/2.0, -(mplayerheight/2.0), -(mplayerwidth/2.0), mplayerwidth/2.0, 10.0, 1000.0);
     GX_LoadProjectionMtx (p, GX_ORTHOGRAPHIC);
@@ -960,15 +963,32 @@ static void vblank_cb(u32 retraceCnt)
 
     waited = 0;
     last_flip = retraceCnt;
-    VIDEO_SetNextFramebuffer(xfb[whichfb]);
-    VIDEO_Flush();
-    whichfb ^= 1;
+    videoDriver->swapBuffers();
     flip_pending = false;
 }
 
 /****************************************************************************
  * Video modes
  ***************************************************************************/
+static void HOffset()
+{
+    if (pal)
+    {
+        vmode->viXOrigin = (VI_MAX_WIDTH_PAL - vmode->viWidth) / 2;
+        vmode->viYOrigin = (VI_MAX_HEIGHT_PAL - vmode->viHeight) / 2;
+    }
+    else
+    {
+        vmode->viXOrigin = (VI_MAX_WIDTH_NTSC - vmode->viWidth) / 2;
+        vmode->viYOrigin = (VI_MAX_HEIGHT_NTSC - vmode->viHeight) / 2;
+    }
+
+    s8 hoffset = 0;
+
+    if (CONF_GetDisplayOffsetH(&hoffset) == 0)
+        vmode->viXOrigin += hoffset;
+}
+
 void SetDoubleStrikeOff()
 {
     CONF_GetVideo();
@@ -1031,18 +1051,9 @@ void Set576pOff()
     GX_SetFieldMode(GX_DISABLE, GX_DISABLE);
     GX_Flush();
 
-    // Allocate framebuffers
-/*  xfb[0] = (u32 *) SYS_AllocateFramebuffer (vmode);
-    xfb[1] = (u32 *) SYS_AllocateFramebuffer (vmode);
-    DCInvalidateRange(xfb[0], VIDEO_GetFrameBufferSize(vmode));
-    DCInvalidateRange(xfb[1], VIDEO_GetFrameBufferSize(vmode));
-    xfb[0] = (u32 *) MEM_K0_TO_K1 (xfb[0]);
-    xfb[1] = (u32 *) MEM_K0_TO_K1 (xfb[1]);*/
-
     // Clear framebuffers
-    VIDEO_ClearFrameBuffer (vmode, xfb[0], COLOR_BLACK);
-    VIDEO_ClearFrameBuffer (vmode, xfb[1], COLOR_BLACK);
-    VIDEO_SetNextFramebuffer (xfb[0]);
+    videoDriver->clearBuffers();
+    videoDriver->showFrontBuffer();
 
     VIDEO_Configure(vmode);
     VIDEO_Flush();
@@ -1065,18 +1076,9 @@ void Set576p()
     GX_SetFieldMode(GX_DISABLE,GX_DISABLE);
     GX_Flush();
 
-    // Allocate framebuffers
-/*  xfb[0] = (u32 *) SYS_AllocateFramebuffer (vmode);
-    xfb[1] = (u32 *) SYS_AllocateFramebuffer (vmode);
-    DCInvalidateRange(xfb[0], VIDEO_GetFrameBufferSize(vmode));
-    DCInvalidateRange(xfb[1], VIDEO_GetFrameBufferSize(vmode));
-    xfb[0] = (u32 *) MEM_K0_TO_K1 (xfb[0]);
-    xfb[1] = (u32 *) MEM_K0_TO_K1 (xfb[1]);*/
-
     // Clear framebuffers
-    VIDEO_ClearFrameBuffer (vmode, xfb[0], COLOR_BLACK);
-    VIDEO_ClearFrameBuffer (vmode, xfb[1], COLOR_BLACK);
-    VIDEO_SetNextFramebuffer (xfb[0]);
+    videoDriver->clearBuffers();
+    videoDriver->showFrontBuffer();
 
     VIDEO_Configure(vmode);
     VIDEO_Flush();
@@ -1177,8 +1179,7 @@ void SetMplTiled()
     GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
     GX_Flush();
 
-    // Clear framebuffers
-    VIDEO_SetNextFramebuffer (xfb[0]);
+    videoDriver->showFrontBuffer();
 
     // TEST: If 480i is set this line can make line 21 cc work
     //vmode->viYOrigin = -2;
@@ -1193,12 +1194,9 @@ void SetMplTiledOff()
         return;
 
     // This fixes tearing when calling the menu.
-    int i = 0;
-    do {
-        VIDEO_WaitVSync();
-        VIDEO_ClearFrameBuffer (vmode, xfb[i], COLOR_BLACK);
-        i++;
-    } while(i < 2);
+    VIDEO_WaitVSync();
+    VIDEO_WaitVSync();
+    videoDriver->clearBuffers();
 
     timerBlack = 12; //12 is good, lower might be too annoying.
     tiledBlack = true;
@@ -1230,10 +1228,8 @@ void SetMplTiledOff()
 
     GX_Flush();
 
-    // Clear framebuffers
-    VIDEO_ClearFrameBuffer (vmode, xfb[0], COLOR_BLACK);
-    VIDEO_ClearFrameBuffer (vmode, xfb[1], COLOR_BLACK);
-    VIDEO_SetNextFramebuffer (xfb[0]);
+    videoDriver->clearBuffers();
+    videoDriver->showFrontBuffer();
 
     VIDEO_Configure(vmode);
     VIDEO_Flush();
@@ -1242,21 +1238,31 @@ void SetMplTiledOff()
 
 }
 
-void OgcMediaVideo::installCallbacks()
-{
-    VIDEO_SetPreRetraceCallback(vblank_cb);
-    GX_SetDrawDoneCallback(Draw_VIDEO);
-}
-
 void OgcMediaVideo::init(VideoDriver* videoDriver)
 {
     video = videoDriver;
+    ::videoDriver = static_cast<OgcVideoDriver *>(videoDriver);
+
+    const GXRModeObj *preferred = VIDEO_GetPreferredMode(NULL);
+    if (preferred == &TVPal576IntDfScale || preferred == &TVPal576ProgScale) { // 50Hz
+        pal = true;
+        want576i = preferred == &TVPal576IntDfScale;
+    } else if (CONF_GetVideo() == CONF_VIDEO_PAL) // 60Hz
+        pal60 = true;
 }
 
 void OgcMediaVideo::resetVideo()
 {
+    flip_pending = false;
+    need_wait = false;
+    VIDEO_SetPreRetraceCallback(vblank_cb);
+    GX_SetDrawDoneCallback(Draw_VIDEO);
 }
 
 void OgcMediaVideo::stopVideo()
 {
+    VIDEO_SetPreRetraceCallback(NULL);
+    GX_SetDrawDoneCallback(NULL);
+    flip_pending = false;
+    need_wait = false;
 }

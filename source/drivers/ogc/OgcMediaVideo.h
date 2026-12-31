@@ -17,9 +17,6 @@ class OgcMediaVideo : public MediaVideoDriver
 		void resetVideo() override;
 		void stopVideo() override;
 
-		//!Shows each finished frame from the retrace callback.
-		static void installCallbacks();
-
 	private:
 		VideoDriver* video = nullptr;
 };

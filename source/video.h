@@ -24,15 +24,18 @@ extern "C" {
 void InitVideo();
 void InitVideo2();
 void StopGX();
-void HOffset();
 void SetDf();
 void SetDfOff();
 void ResetVideo_Menu();
+void StartMenuVideo();
+void StartPlaybackVideo();
 void UpdateCopyFilter();
 bool MenuFlickerFilter(); // whether the menus are copied to the TV picture with the flicker filter
 int MenuCopyLight(); // how much of the picture that copy keeps, of 64
 void SetCopyFilterForMenu(bool menu);
 void Menu_Render();
+void Menu_RenderTiled(void (*draw)(int), int arg);
+void Menu_ClearBuffers();
 void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[], f32 degrees, f32 scaleX, f32 scaleY, u8 alphaF, u8 format, u8 shade);
 void Menu_DrawImgStretched(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
     u16 texWidth, u16 texHeight, u16 edgeX, u16 edgeY,
@@ -54,9 +57,6 @@ extern int screenheight;
 extern int screenwidth;
 extern u32 FrameTimer;
 extern bool drawGui;
-extern bool pal;
-extern bool pal60;
-extern bool want576i;
 extern u8 night;
 
 #ifdef __cplusplus

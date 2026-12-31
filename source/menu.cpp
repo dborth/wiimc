@@ -963,12 +963,6 @@ done:
 //for debug
 //int test_if_work = 0;
 
-extern "C" {
-extern unsigned int *xfb[2];
-extern u8 whichfb;
-extern bool flip_pending;
-}
-
 // Prevent hang if loading a file.
 static bool isLoadingFile = false;
 
@@ -989,8 +983,7 @@ static void ResumeScreensaverThread()
             Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
             Menu_Render();
         }
-        for(int j=0;j < 2;++j)
-            VIDEO_ClearFrameBuffer (vmode, xfb[j], COLOR_BLACK);
+        Menu_ClearBuffers();
         // Solution for screensaverThreadHalt not always being accurate.
         ssIsActive = true;
         // Avoid undefined behavior by forcing setting off.
@@ -1371,6 +1364,15 @@ static void TabBarAfterInput()
         HighlightTab(CurrentTab());
 }
 
+// One half of a frame for Menu_RenderTiled: the menu, darkened by dim
+static void DrawDimmedMenu(int dim)
+{
+    mainWindow->draw();
+
+    if(dim > 0)
+        Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, (u8)dim},1);
+}
+
 /****************************************************************************
  * GuiThread
  *
@@ -1400,8 +1402,7 @@ static void *GuiThread (void *arg)
         if(vmode->fbWidth == 640) {
             vmode->fbWidth = 720;
             vmode->viWidth = 720;
-            for(int j=0;j < 2;++j)
-                VIDEO_ClearFrameBuffer (vmode, xfb[j], COLOR_BLACK);
+            Menu_ClearBuffers();
             GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
             f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
             u32 xfbHeight = GX_SetDispCopyYScale(yscale);
@@ -1420,37 +1421,7 @@ static void *GuiThread (void *arg)
         mainWindow->update(&userInput[1]);
         mainWindow->update(&userInput[0]);
 
-        GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
-        GX_SetColorUpdate(GX_TRUE);
-        GX_DrawDone();
-        if (flip_pending) {
-            VIDEO_SetNextFramebuffer(xfb[whichfb]);
-            VIDEO_Flush();
-            whichfb ^= 1;
-            flip_pending = false;
-            VIDEO_WaitVSync();
-        }
-        int half_ht = vmode->efbHeight; // >> 2 causes trouble, but let's not do height.
-        int half_wh = vmode->fbWidth / 2;
-        bool pad_wh = (half_wh / 8) % 2;
-        int corr_wh = half_wh + (8 * pad_wh);
-        int y = 0;
-        for (int x = 0; x < 2; x++)
-        {
-            int hor_offset = (half_wh - (8 * pad_wh)) * x;
-
-            GX_SetScissor(hor_offset, half_ht * y, corr_wh + ((8 * pad_wh) * x), half_ht);
-            GX_SetScissorBoxOffset(hor_offset, half_ht * y);
-            GX_SetDispCopySrc(0, 0, corr_wh, half_ht);
-
-            //! render everything
-            mainWindow->draw();
-
-            u32 xfb_offset = (((vmode->fbWidth * VI_DISPLAY_PIX_SZ) * (vmode->xfbHeight / 2)) * y) + ((half_wh * VI_DISPLAY_PIX_SZ) * x);
-            GX_CopyDisp((void *)((u32)xfb[whichfb] + xfb_offset), GX_TRUE);
-        }
-        //VIDEO_SetNextFramebuffer(xfb[whichfb]);
-        //VIDEO_Flush();
+        Menu_RenderTiled(DrawDimmedMenu, 0);
     }
     else
     {
@@ -1529,37 +1500,8 @@ static void *GuiThread (void *arg)
                     break;
                 }
 
-                GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
-                GX_SetColorUpdate(GX_TRUE);
-                GX_DrawDone();
-                if (flip_pending) {
-                    VIDEO_SetNextFramebuffer(xfb[whichfb]);
-                    VIDEO_Flush();
-                    whichfb ^= 1;
-                    flip_pending = false;
-                    VIDEO_WaitVSync();
-                }
-
-                int half_ht = vmode->efbHeight; // >> 2 causes trouble, but let's not do height.
-                int half_wh = vmode->fbWidth / 2;
-                bool pad_wh = (half_wh / 8) % 2;
-                int corr_wh = half_wh + (8 * pad_wh);
-                int y = 0;
-                for (int x = 0; x < 2; x++)
-                {
-                    int hor_offset = (half_wh - (8 * pad_wh)) * x;
-
-                    GX_SetScissor(hor_offset, half_ht * y, corr_wh + ((8 * pad_wh) * x), half_ht);
-                    GX_SetScissorBoxOffset(hor_offset, half_ht * y);
-                    GX_SetDispCopySrc(0, 0, corr_wh, half_ht);
-
-                    doneSafe = false;
-                    mainWindow->draw();
-                    Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
-
-                    u32 xfb_offset = (((vmode->fbWidth * VI_DISPLAY_PIX_SZ) * (vmode->xfbHeight / 2)) * y) + ((half_wh * VI_DISPLAY_PIX_SZ) * x);
-                    GX_CopyDisp((void *)((u32)xfb[whichfb] + xfb_offset), GX_TRUE);
-                }
+                doneSafe = false;
+                Menu_RenderTiled(DrawDimmedMenu, i);
             }
             doneSafe = true;
 
@@ -1669,33 +1611,7 @@ static void *GuiThread (void *arg)
             } else {
                 for(i = 0; i <= 255; i += 15)
                 {
-                    GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
-                    GX_SetColorUpdate(GX_TRUE);
-                    GX_DrawDone();
-                    if (flip_pending) {
-                        VIDEO_SetNextFramebuffer(xfb[whichfb]);
-                        VIDEO_Flush();
-                        whichfb ^= 1;
-                        flip_pending = false;
-                        VIDEO_WaitVSync();
-                    }
-                    int half_ht = vmode->efbHeight; // >> 2 causes trouble, but let's not do height.
-                    int half_wh = vmode->fbWidth / 2;
-                    bool pad_wh = (half_wh / 8) % 2;
-                    int corr_wh = half_wh + (8 * pad_wh);
-                    int y = 0;
-                    for (int x = 0; x < 2; x++)
-                    {
-                        int hor_offset = (half_wh - (8 * pad_wh)) * x;
-                        GX_SetScissor(hor_offset, half_ht * y, corr_wh + ((8 * pad_wh) * x), half_ht);
-                        GX_SetScissorBoxOffset(hor_offset, half_ht * y);
-                        GX_SetDispCopySrc(0, 0, corr_wh, half_ht);
-
-                        mainWindow->draw();
-                        Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
-                        u32 xfb_offset = (((vmode->fbWidth * VI_DISPLAY_PIX_SZ) * (vmode->xfbHeight / 2)) * y) + ((half_wh * VI_DISPLAY_PIX_SZ) * x);
-                        GX_CopyDisp((void *)((u32)xfb[whichfb] + xfb_offset), GX_TRUE);
-                    }
+                    Menu_RenderTiled(DrawDimmedMenu, i);
                 }
             }
             // Turn off dimming on exit
@@ -3564,36 +3480,7 @@ static void *ThumbThread (void *arg)
                                     }
                                     break;
                                 }
-                                GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
-                                GX_SetColorUpdate(GX_TRUE);
-                                GX_DrawDone();
-                                if (flip_pending) {
-                                    VIDEO_SetNextFramebuffer(xfb[whichfb]);
-                                    VIDEO_Flush();
-                                    whichfb ^= 1;
-                                    flip_pending = false;
-                                    VIDEO_WaitVSync();
-                                }
-
-                                int half_ht = vmode->efbHeight; // >> 2 causes trouble, but let's not do height.
-                                int half_wh = vmode->fbWidth / 2;
-                                bool pad_wh = (half_wh / 8) % 2;
-                                int corr_wh = half_wh + (8 * pad_wh);
-                                int y = 0;
-                                for (int x = 0; x < 2; x++)
-                                {
-                                    int hor_offset = (half_wh - (8 * pad_wh)) * x;
-
-                                    GX_SetScissor(hor_offset, half_ht * y, corr_wh + ((8 * pad_wh) * x), half_ht);
-                                    GX_SetScissorBoxOffset(hor_offset, half_ht * y);
-                                    GX_SetDispCopySrc(0, 0, corr_wh, half_ht);
-
-                                    mainWindow->draw();
-                                    Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, j},1);
-
-                                    u32 xfb_offset = (((vmode->fbWidth * VI_DISPLAY_PIX_SZ) * (vmode->xfbHeight / 2)) * y) + ((half_wh * VI_DISPLAY_PIX_SZ) * x);
-                                    GX_CopyDisp((void *)((u32)xfb[whichfb] + xfb_offset), GX_TRUE);
-                                }
+                                Menu_RenderTiled(DrawDimmedMenu, j);
                             }
                         }
 

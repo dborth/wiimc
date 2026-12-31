@@ -18,7 +18,6 @@ extern void __exception_setreload(int t);
 // Drivers are switched on as the WiiMC code they replace is removed
 static constexpr bool kUseInput = true;       // controllers, keyboard and mouse
 static constexpr bool kUseAudio = true;
-static constexpr bool kUseVideo = false;
 static constexpr bool kUseFileSystem = false;
 
 /****************************************************************************
@@ -212,12 +211,6 @@ void WiiPlatform::init(const PlatformConfig& config)
 	this->threadDriver = new OgcThreadDriver();
 	this->threadDriver->init();
 
-	if(kUseVideo)
-	{
-		this->videoDriver = new OgcVideoDriver();
-		this->videoDriver->init(config.canvasHeight, config.displayAspect);
-	}
-
 	if(kUseAudio)
 	{
 		this->audioDriver = new WiiAudioDriver();
@@ -259,6 +252,12 @@ void WiiPlatform::init(const PlatformConfig& config)
 
 	this->logger->init(logConfig);
 #endif
+}
+
+void WiiPlatform::initVideo()
+{
+	this->videoDriver = new OgcVideoDriver();
+	this->videoDriver->init(config.canvasHeight, config.displayAspect);
 }
 
 void WiiPlatform::initUsbInput()

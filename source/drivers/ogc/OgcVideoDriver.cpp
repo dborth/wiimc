@@ -24,11 +24,11 @@
 
 /*** 2D Video ***/
 static u32 *xfb[2] = { nullptr, nullptr }; // Double buffered
-static int whichfb = 0; // Switch
+static volatile int whichfb = 0; // the buffer last shown
 
-#define MAX_FB_WIDTH 640
+#define MAX_FB_WIDTH 720
 #define MAX_FB_HEIGHT 576
-#define DEFAULT_FIFO_SIZE (256 * 1024)
+#define DEFAULT_FIFO_SIZE (384 * 1024)
 
 static volatile unsigned int copynow = GX_FALSE;
 static unsigned char gp_fifo[DEFAULT_FIFO_SIZE] ATTRIBUTE_ALIGN (32);
@@ -215,16 +215,7 @@ void OgcVideoDriver::adjustMode(GXRModeObj * mode, bool centreY)
 
 	#ifdef HW_RVL
 	widescreen = (CONF_GetAspectRatio() == CONF_ASPECT_16_9);
-	if (widescreen) {
-		WiiPlatform * wiiPlatform = static_cast<WiiPlatform*>(platform);
-		if(wiiPlatform->isWiiU())
-			mode->viWidth = 720;
-		else
-			mode->viWidth = 678;
-	}
-	else {
-		mode->viWidth = 672;
-	}
+	mode->viWidth = widescreen ? 711 : 704;
 
 	if ((mode->viTVMode >> 2) == VI_PAL)
 	{
@@ -240,6 +231,11 @@ void OgcVideoDriver::adjustMode(GXRModeObj * mode, bool centreY)
 		if (centreY)
 			mode->viYOrigin = (VI_MAX_HEIGHT_NTSC - mode->viHeight) / 2;
 	}
+
+	// the console's screen position setting
+	s8 hoffset = 0;
+	if (CONF_GetDisplayOffsetH(&hoffset) == 0)
+		mode->viXOrigin += hoffset;
 	#endif
 }
 
@@ -254,6 +250,8 @@ GXRModeObj* OgcVideoDriver::findVideoMode()
 {
 	GXRModeObj * mode = VIDEO_GetPreferredMode(NULL);
 
+	mode->fbWidth = 640;
+	mode->xfbHeight = (mode == &TVPal576IntDfScale) ? 576 : 480;
 	adjustMode(mode, true);
 	return mode;
 }
@@ -356,7 +354,7 @@ void OgcVideoDriver::startMenuVideo()
 	Mtx44 p;
 	f32 yscale;
 	u32 xfbHeight;
-	GXRModeObj * rmode = findVideoMode();
+	GXRModeObj * rmode = menuMode ? menuMode : findVideoMode();
 
 	setupVideoMode(rmode); // reconfigure VI
 
@@ -417,6 +415,40 @@ void OgcVideoDriver::startMenuVideo()
 	GX_SetAlphaUpdate(GX_TRUE);
 }
 
+void OgcVideoDriver::adoptVideoMode(GXRModeObj * mode)
+{
+	menuMode = mode;
+	videoMode = mode;
+	appliedMode = *mode;
+	appliedValid = true;
+}
+
+u32 * OgcVideoDriver::getBackBuffer() const
+{
+	return xfb[whichfb ^ 1];
+}
+
+void OgcVideoDriver::swapBuffers()
+{
+	whichfb ^= 1;
+	VIDEO_SetNextFramebuffer(xfb[whichfb]);
+	VIDEO_Flush();
+}
+
+void OgcVideoDriver::showFrontBuffer()
+{
+	VIDEO_SetNextFramebuffer(xfb[whichfb]);
+}
+
+void OgcVideoDriver::clearBuffers()
+{
+	const u32 words = (MAX_FB_WIDTH * MAX_FB_HEIGHT * 2) / 4;
+	for(u32 i = 0; i < words; i++) {
+		xfb[0][i] = COLOR_BLACK;
+		xfb[1][i] = COLOR_BLACK;
+	}
+}
+
 void OgcVideoDriver::waitForIdle()
 {
 	u32 level;
@@ -471,6 +503,7 @@ OgcVideoDriver::OgcVideoDriver()
 
 OgcVideoDriver::~OgcVideoDriver()
 {
+	delete mediaVideo;
 	delete imageRenderer;
 	delete glyphRenderer;
 }
@@ -498,14 +531,6 @@ void OgcVideoDriver::init(int canvasHeight, DisplayAspect aspect)
 
 	GXRModeObj *rmode = findVideoMode();
 
-#ifdef HW_RVL
-if (CONF_GetAspectRatio() == CONF_ASPECT_16_9 && (*(u32*)(0xCD8005A0) >> 16) == 0xCAFE) // Wii U
-{
-	/* vWii widescreen patch by tueidj */
-	write32(0xd8006a0, 0x30000004), mask32(0xd8006a8, 0, 2);
-}
-#endif
-
 	setupVideoMode(rmode);
 
 	// The shape of the TV. The Wii has a setting for it; a GameCube has to be told
@@ -516,6 +541,8 @@ if (CONF_GetAspectRatio() == CONF_ASPECT_16_9 && (*(u32*)(0xCD8005A0) >> 16) == 
 	#endif
 	tvAspect = ViewTransform::AspectOf(aspect, detected);
 	screenWidth = ViewTransform::CanvasWidth(canvasHeight, tvAspect);
+	if(screenWidth > canvasHeight * 16 / 9)
+		screenWidth = canvasHeight * 16 / 9 + 1; // 854 at 480, not 856
 	setView(ViewTransform::Fit(screenWidth, screenHeight, rmode->fbWidth, rmode->efbHeight, tvAspect));
 
 	// Setup synchronization queues
@@ -541,6 +568,7 @@ if (CONF_GetAspectRatio() == CONF_ASPECT_16_9 && (*(u32*)(0xCD8005A0) >> 16) == 
 
 void OgcVideoDriver::shutdown()
 {
+	mediaVideo->stopVideo();
 	GX_AbortFrame();
 	GX_Flush();
 	OgcFreeRetiredMeshes(); // the abort left the GPU idle

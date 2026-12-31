@@ -64,6 +64,18 @@ class OgcVideoDriver : public VideoDriver
 		void waitForBufferReady();
 		void presentBuffer();
 
+		//!For media playback, which draws and shows frames itself.
+		//!The buffer that isn't on screen
+		u32* getBackBuffer() const;
+		//!Shows the back buffer from the next vertical blank. Safe in a retrace callback
+		void swapBuffers();
+		//!Points the VI back at the buffer last shown, after a mode change
+		void showFrontBuffer();
+		//!Blackens both buffers
+		void clearBuffers();
+		//!The caller has configured the VI with `mode` itself: startMenuVideo() keeps it
+		void adoptVideoMode(GXRModeObj* mode);
+
 	private:
 		void adjustMode(GXRModeObj* mode, bool centreY);
 
@@ -72,6 +84,7 @@ class OgcVideoDriver : public VideoDriver
 		int screenHeight = 0;
 		GXRModeObj *videoMode = nullptr; // Current video mode
 		GXRModeObj mediaMode;         // findMediaMode()'s copy of a stock mode
+		GXRModeObj *menuMode = nullptr;  // adoptVideoMode()'s, else the preferred mode
 		GXRModeObj appliedMode;          // what the VI was last configured with, to tell a changed mode at the same address
 		bool appliedValid = false;
 		bool vmode_60hz = true;

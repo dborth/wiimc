@@ -1097,13 +1097,13 @@ int main(int argc, char *argv[])
     // create GUI thread
     while(1)
     {
-        ResetVideo_Menu();
+        StartMenuVideo();
         WiiMenu();
 
         if(ExitRequested)
             break;
 
-        SetCopyFilterForMenu(false);
+        StartPlaybackVideo();
         MPlayerMenu();
     }
 

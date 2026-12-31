@@ -22,30 +22,19 @@
 #include "settings.h"
 
 #include "utils/vi_encoder.h"
-#include "drivers/ogc/OgcMediaVideo.h"
+#include "drivers/ogc/wii/WiiPlatform.h"
 
 extern bool AutobootExit; //if autobooting a video, ignore delay.
 
 extern "C" {
 
-#define DEFAULT_FIFO_SIZE 384 * 1024
-static unsigned char *gp_fifo; // must be in MEM1
 static Mtx GXmodelView2D;
 
-unsigned int *xfb[2] = { NULL, NULL }; // Double buffered
-//unsigned int *xfb[3] = { NULL, NULL, NULL };
-u8 whichfb = 0; // Switch
-bool need_wait=false;
-bool flip_pending=false;
-
-GXRModeObj *vmode; // Menu video mode
+GXRModeObj *vmode; // the video mode in use
 int screenheight = 480;
 int screenwidth = 640;
 u32 FrameTimer = 0;
 bool drawGui = false;
-bool pal = false;
-bool pal60 = false;
-bool want576i = false;
 u8 night = 22;
 bool fade_boot = false;
 bool fade_not = false;
@@ -95,6 +84,11 @@ void SetCopyFilterForMenu(bool menu)
     UpdateCopyFilter();
 }
 
+static OgcVideoDriver *Video()
+{
+    return static_cast<OgcVideoDriver *>(platform->getVideo());
+}
+
 void ResetVideo_Menu()
 {
     Mtx44 p;
@@ -130,6 +124,27 @@ void ResetVideo_Menu()
 
     guOrtho(p,0,screenheight,0,screenwidth,0,300);
     GX_LoadProjectionMtx(p, GX_ORTHOGRAPHIC);
+    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
+}
+
+/****************************************************************************
+ * StartMenuVideo / StartPlaybackVideo
+ *
+ * Passes the display between the menus and the player. The menus keep the
+ * mode the player or the settings left.
+ ***************************************************************************/
+void StartMenuVideo()
+{
+    Video()->getMediaVideo()->stopVideo();
+    Video()->adoptVideoMode(vmode);
+    Video()->startMenuVideo();
+    ResetVideo_Menu();
+}
+
+void StartPlaybackVideo()
+{
+    Video()->getMediaVideo()->resetVideo();
+    SetCopyFilterForMenu(false);
 }
 
 /****************************************************************************
@@ -139,6 +154,9 @@ void ResetVideo_Menu()
  ***************************************************************************/
 void StopGX()
 {
+    if(!platform->getVideo())
+        return; // exiting before the video was set up
+
     GX_AbortFrame();
     GX_Flush();
 
@@ -217,22 +235,7 @@ void Menu_Render()
             tiledBlack = false;
     }
 
-    //whichfb ^= 1; // flip framebuffer
-    GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
-    GX_SetColorUpdate(GX_TRUE);
-    GX_CopyDisp(xfb[whichfb],GX_TRUE);
-    //VIDEO_SetNextFramebuffer(xfb[whichfb]);
-    GX_DrawDone();
-    if (flip_pending) {
-        VIDEO_SetNextFramebuffer(xfb[whichfb]);
-        VIDEO_Flush();
-        whichfb ^= 1;
-        /*++whichfb;
-        if (whichfb > 2)
-            whichfb = 0;*/
-        flip_pending = false;
-        VIDEO_WaitVSync();
-    }
+    Video()->renderMenu();
 
     if (fade_boot)
         fadeout_copyfilter();
@@ -245,6 +248,46 @@ void Menu_Render()
             VIDEO_SetBlack(FALSE);
         delayrender = false;
     }
+}
+
+/****************************************************************************
+ * Menu_RenderTiled
+ *
+ * Renders a frame wider than the EFB, as two halves side by side. draw() is
+ * called once for each.
+ ***************************************************************************/
+void Menu_RenderTiled(void (*draw)(int), int arg)
+{
+    u8 *buffer = (u8 *)Video()->getBackBuffer();
+
+    GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+    GX_SetColorUpdate(GX_TRUE);
+
+    int half_wh = vmode->fbWidth / 2;
+    bool pad_wh = (half_wh / 8) % 2;
+    int corr_wh = half_wh + (8 * pad_wh);
+
+    for (int x = 0; x < 2; x++)
+    {
+        int hor_offset = (half_wh - (8 * pad_wh)) * x;
+
+        GX_SetScissor(hor_offset, 0, corr_wh + ((8 * pad_wh) * x), vmode->efbHeight);
+        GX_SetScissorBoxOffset(hor_offset, 0);
+        GX_SetDispCopySrc(0, 0, corr_wh, vmode->efbHeight);
+
+        draw(arg);
+
+        GX_CopyDisp(buffer + (half_wh * VI_DISPLAY_PIX_SZ) * x, GX_TRUE);
+    }
+
+    GX_DrawDone();
+    Video()->swapBuffers();
+    VIDEO_WaitForFlush();
+}
+
+void Menu_ClearBuffers()
+{
+    Video()->clearBuffers();
 }
 
 /****************************************************************************
@@ -613,25 +656,6 @@ int DrawMPlayerGui()
     return 1;
 }
 
-void HOffset()
-{
-    if (pal)
-    {
-        vmode->viXOrigin = (VI_MAX_WIDTH_PAL - vmode->viWidth) / 2;
-        vmode->viYOrigin = (VI_MAX_HEIGHT_PAL - vmode->viHeight) / 2;
-    }
-    else
-    {
-        vmode->viXOrigin = (VI_MAX_WIDTH_NTSC - vmode->viWidth) / 2;
-        vmode->viYOrigin = (VI_MAX_HEIGHT_NTSC - vmode->viHeight) / 2;
-    }
-
-    s8 hoffset = 0;
-
-    if (CONF_GetDisplayOffsetH(&hoffset) == 0)
-        vmode->viXOrigin += hoffset;
-}
-
 void SetDf()
 {
     if (vmode == &TVNtsc240Ds || vmode == &TVEurgb60Hz240Ds) {
@@ -657,97 +681,36 @@ void SetDfOff()
 /****************************************************************************
  * InitVideo
  *
- * This function MUST be called at startup.
- * - also sets up menu video mode
+ * Blanks the screen while the app starts.
  ***************************************************************************/
 void
 InitVideo ()
 {
     VIDEO_Init();
-    vmode = VIDEO_GetPreferredMode(NULL); // get default video mode
-    vmode->viWidth = 704;
-
-    //static vu32* const _vigReg = (vu32*)0xCC002030;
-    //*_vigReg = 0x1001; //0x1001(30fps), 0x120E(60fps)
-
-    if (vmode == &TVPal576IntDfScale || vmode == &TVPal576ProgScale) { // 50Hz
-        pal = true;
-        if(vmode == &TVPal576IntDfScale)
-            want576i = true;
-    } else if (CONF_GetVideo() == CONF_VIDEO_PAL) // 60Hz
-        pal60 = true;
-
-    if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
-        vmode->viWidth = 711;
-        screenwidth = 854;
-    }
-
-    HOffset();
-
-    VIDEO_SetBlack (TRUE);
-    VIDEO_Configure (vmode);
+    VIDEO_SetBlack(TRUE);
+    VIDEO_Flush();
 }
 
+/****************************************************************************
+ * InitVideo2
+ *
+ * Starts the video driver. Call once USB and the network have their memory.
+ ***************************************************************************/
 void
 InitVideo2 ()
 {
-    // Allocate framebuffers
-    vmode->fbWidth = 720;
-    vmode->xfbHeight = 576;
-    xfb[0] = (u32 *) SYS_AllocateFramebuffer (vmode);
-    xfb[1] = (u32 *) SYS_AllocateFramebuffer (vmode);
-    DCInvalidateRange(xfb[0], VIDEO_GetFrameBufferSize(vmode));
-    DCInvalidateRange(xfb[1], VIDEO_GetFrameBufferSize(vmode));
-    xfb[0] = (u32 *) MEM_K0_TO_K1 (xfb[0]);
-    xfb[1] = (u32 *) MEM_K0_TO_K1 (xfb[1]);
+    static_cast<WiiPlatform *>(platform)->initVideo();
 
-    // Clear framebuffers
-    VIDEO_ClearFrameBuffer (vmode, xfb[0], COLOR_BLACK);
-    VIDEO_ClearFrameBuffer (vmode, xfb[1], COLOR_BLACK);
-    //VIDEO_ClearFrameBuffer (vmode, xfb[2], COLOR_BLACK);
-    // It's immportant to clear the fb before going back to 640x480
-    // otherwise changing to 720x480 will show some green lines on the first frame.
-    vmode->fbWidth = 640;
-    vmode->xfbHeight = want576i ? 576 : 480;
-    VIDEO_SetNextFramebuffer (xfb[0]);
+    vmode = Video()->getVideoMode();
+    screenwidth = Video()->getScreenWidth();
+    screenheight = Video()->getScreenHeight();
 
+    // stays black until the first few menu frames are drawn
+    VIDEO_SetBlack(TRUE);
     VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
-
-/*  if (vmode->viTVMode & VI_NON_INTERLACE)
-        VIDEO_WaitVSync();
-    else
-        while (VIDEO_GetNextField())
-            VIDEO_WaitVSync();
-*/
 
     // TODO: Should this be a setting?
     VIDEO_SetTrapFilter(1);
-
-    // Initialize GX
-    GXColor background = { 0, 0, 0, 0xff };
-    gp_fifo=(unsigned char *)memalign(32,DEFAULT_FIFO_SIZE);
-    memset (gp_fifo, 0, DEFAULT_FIFO_SIZE);
-    GX_Init (gp_fifo, DEFAULT_FIFO_SIZE);
-    GX_SetCopyClear (background, 0x00ffffff);
-    GX_SetDispCopyGamma (GX_GM_1_0);
-    GX_SetCullMode (GX_CULL_NONE);
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
-    GX_SetAlphaUpdate(GX_TRUE);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-//  GX_SetDispCopySrc(0, 0, ((vmode->fbWidth >> 1) + 15) & ~15, vmode->efbHeight);
-//  GX_SetDispCopySrc(0, 0, ((640) + 15) & ~15, vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
-
-    OgcMediaVideo::installCallbacks();
-
-    GX_Flush();
 }
 
 }

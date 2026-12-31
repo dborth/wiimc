@@ -8,16 +8,19 @@
 
 #pragma once
 
-#define EFFECT_SLIDE_TOP            1
-#define EFFECT_SLIDE_BOTTOM         2
-#define EFFECT_SLIDE_RIGHT          4
-#define EFFECT_SLIDE_LEFT           8
-#define EFFECT_SLIDE_IN             16
-#define EFFECT_SLIDE_OUT            32
-#define EFFECT_FADE                 64
-#define EFFECT_SCALE                128
-#define EFFECT_COLOR_TRANSITION     256
-#define EFFECT_ROTATE               512
+enum EFFECT
+{
+    SLIDE_TOP = (1u << 0),
+    SLIDE_BOTTOM = (1u << 1),
+    SLIDE_RIGHT = (1u << 2),
+    SLIDE_LEFT = (1u << 3),
+    SLIDE_IN = (1u << 4),
+    SLIDE_OUT = (1u << 5),
+    FADE = (1u << 6),
+    SCALE = (1u << 7),
+    COLOR_TRANSITION = (1u << 8),
+    ROTATE = (1u << 9)
+};
 
 typedef void (*UpdateCallback)(void * e);
 
@@ -107,7 +110,7 @@ class GuiElement
         void setHoldable(bool h);
         //!Gets the element's current state
         //!\return state
-        int getState();
+        STATE getState();
         //!Gets the controller channel that last changed the element's state
         //!\return Channel number (0-3, -1 = no channel)
         int getStateChan();
@@ -166,8 +169,8 @@ class GuiElement
         //!\param a Amount of the effect (usage varies on effect)
         //!\param t Target amount of the effect (usage varies on effect)
         void setEffectOnOver(int e, int a, int t=0);
-        //!Shortcut to setEffectOnOver(EFFECT_SCALE, 4, 110)
-        void setEffectGrow();
+        //!Shortcut to setEffectOnOver(EFFECT::SCALE, 4, percent)
+        void setEffectGrow(int percent = 110);
         //!Gets the current element effects
         //!\return element effects
         int getEffect();
@@ -196,18 +199,18 @@ class GuiElement
         //!\param f Focus (true = in focus)
         virtual void setFocus(int f);
         //!Sets the element's state
-        //!\param s State (STATE_DEFAULT, STATE_SELECTED, STATE_CLICKED, STATE_DISABLED)
+        //!\param s State (STATE::DEFAULT, STATE::SELECTED, STATE::CLICKED, STATE::DISABLED)
         //!\param c Controller channel (0-3, -1 = none)
-        virtual void setState(int s, int c = -1);
-        //!Resets the element's state to STATE_DEFAULT
+        virtual void setState(STATE s, int c = -1);
+        //!Resets the element's state to STATE::DEFAULT
         virtual void resetState();
-        //!Gets whether or not the element is in STATE_SELECTED
+        //!Gets whether or not the element is in STATE::SELECTED
         //!\return true if selected, false otherwise
         virtual int getSelected();
         //!Sets the element's alignment respective to its parent element
-        //!\param hor Horizontal alignment (ALIGN_LEFT, ALIGN_RIGHT, ALIGN_CENTRE)
-        //!\param vert Vertical alignment (ALIGN_TOP, ALIGN_BOTTOM, ALIGN_MIDDLE)
-        virtual void setAlignment(int hor, int vert);
+        //!\param hor Horizontal alignment (ALIGN_H::LEFT, ALIGN_H::RIGHT, ALIGN_H::CENTRE)
+        //!\param vert Vertical alignment (ALIGN_V::TOP, ALIGN_V::BOTTOM, ALIGN_V::MIDDLE)
+        virtual void setAlignment(ALIGN_H hor, ALIGN_V vert);
         //!Called when the language has changed, to obtain new text values for all text elements
         virtual void resetText();
         //!Called constantly to allow the element to respond to the current input data
@@ -243,9 +246,9 @@ class GuiElement
         int effectsOver; //!< Effects to enable when wiimote cursor is over this element. Copied to effects variable on over event
         int effectAmountOver; //!< EffectAmount to set when wiimote cursor is over this element
         int effectTargetOver; //!< EffectTarget to set when wiimote cursor is over this element
-        int alignmentHor; //!< Horizontal element alignment, respective to parent element (LEFT, RIGHT, CENTRE)
-        int alignmentVert; //!< Horizontal element alignment, respective to parent element (TOP, BOTTOM, MIDDLE)
-        int state; //!< Element state (DEFAULT, SELECTED, CLICKED, DISABLED)
+        ALIGN_H alignmentHor; //!< Horizontal element alignment, respective to parent element (LEFT, RIGHT, CENTRE)
+        ALIGN_V alignmentVert; //!< Horizontal element alignment, respective to parent element (TOP, BOTTOM, MIDDLE)
+        STATE state; //!< Element state (DEFAULT, SELECTED, CLICKED, DISABLED)
         int stateChan; //!< Which controller channel is responsible for the last change in state
         bool selectable; //!< Whether or not this element selectable (can change to SELECTED state)
         bool clickable; //!< Whether or not this element is clickable (can change to CLICKED state)

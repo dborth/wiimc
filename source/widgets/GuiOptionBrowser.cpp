@@ -41,16 +41,16 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
     scrollbarBottom->setTurn(2, true); // upside down
     scrollbarTopImg = new GuiImage(scrollbarTop);
     scrollbarTopImg->setParent(this);
-    scrollbarTopImg->setAlignment(ALIGN_RIGHT, ALIGN_TOP);
+    scrollbarTopImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
     scrollbarTopImg->setPosition(-45, 35);
     scrollbarMidImg = new GuiImage(scrollbarMid);
     scrollbarMidImg->setParent(this);
-    scrollbarMidImg->setAlignment(ALIGN_RIGHT, ALIGN_TOP);
+    scrollbarMidImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
     scrollbarMidImg->setPosition(-45, 55);
     scrollbarMidImg->setTileVertical((s*32-112)/16);
     scrollbarBottomImg = new GuiImage(scrollbarBottom);
     scrollbarBottomImg->setParent(this);
-    scrollbarBottomImg->setAlignment(ALIGN_RIGHT, ALIGN_TOP);
+    scrollbarBottomImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
     scrollbarBottomImg->setPosition(-45, height-57);
 
     // The down arrow is the up arrow, mirrored and turned. A plain arrow is
@@ -69,7 +69,7 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
     arrowUpBtn->setParent(this);
     arrowUpBtn->setImage(arrowUpImg);
     arrowUpBtn->setImageOver(arrowUpOverImg);
-    arrowUpBtn->setAlignment(ALIGN_RIGHT, ALIGN_TOP);
+    arrowUpBtn->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
     arrowUpBtn->setPosition(-45, 4);
     arrowUpBtn->setSelectable(false);
     arrowUpBtn->setTrigger(trigA);
@@ -78,7 +78,7 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
     arrowDownBtn->setParent(this);
     arrowDownBtn->setImage(arrowDownImg);
     arrowDownBtn->setImageOver(arrowDownOverImg);
-    arrowDownBtn->setAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
+    arrowDownBtn->setAlignment(ALIGN_H::RIGHT, ALIGN_V::BOTTOM);
     arrowDownBtn->setPosition(-45, -8);
     arrowDownBtn->setSelectable(false);
     arrowDownBtn->setTrigger(trigA);
@@ -89,19 +89,19 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
         scrollbarMidImg->setVisible(false);
         scrollbarBottomImg->setVisible(false);
         arrowUpBtn->setVisible(false);
-        arrowUpBtn->setState(STATE_DISABLED);
+        arrowUpBtn->setState(STATE::DISABLED);
         arrowDownBtn->setVisible(false);
-        arrowDownBtn->setState(STATE_DISABLED);
+        arrowDownBtn->setState(STATE::DISABLED);
     }
 
     for(int i=0; i<size; i++)
     {
-        optionTxt[i] = new GuiText(NULL, 18, (GXColor){255, 255, 255, 0xff});
-        optionTxt[i]->setAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+        optionTxt[i] = new GuiText(NULL, 18, (PixelColor){255, 255, 255, 0xff});
+        optionTxt[i]->setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
         optionTxt[i]->setPosition(4,-2);
 
-        optionVal[i] = new GuiText(NULL, 18, (GXColor){255, 255, 255, 0xff});
-        optionVal[i]->setAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+        optionVal[i] = new GuiText(NULL, 18, (PixelColor){255, 255, 255, 0xff});
+        optionVal[i]->setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
         optionVal[i]->setPosition(340,-2);
         optionVal[i]->setMaxWidth(screenwidth-340-90);
 
@@ -127,7 +127,7 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
         optionBtn[i]->setTrigger(trigA);
 
         optionBtn[i]->setVisible(false);
-        optionBtn[i]->setState(STATE_DISABLED);
+        optionBtn[i]->setState(STATE::DISABLED);
     }
 }
 
@@ -226,9 +226,9 @@ void GuiOptionBrowser::setCol2Position(int x)
 
 void GuiOptionBrowser::resetState()
 {
-    if(state != STATE_DISABLED)
+    if(state != STATE::DISABLED)
     {
-        state = STATE_DEFAULT;
+        state = STATE::DEFAULT;
         stateChan = -1;
     }
 
@@ -243,9 +243,9 @@ int GuiOptionBrowser::getClickedOption()
     int found = -1;
     for(int i=0; i<size; i++)
     {
-        if(optionBtn[i]->getState() == STATE_CLICKED)
+        if(optionBtn[i]->getState() == STATE::CLICKED)
         {
-            optionBtn[i]->setState(STATE_SELECTED);
+            optionBtn[i]->setState(STATE::SELECTED);
             found = optionIndex[i];
             break;
         }
@@ -258,7 +258,7 @@ int GuiOptionBrowser::getSelectedOption()
     int found = -1;
     for(int i=0; i<size; i++)
     {
-        if(optionBtn[i]->getState() == STATE_SELECTED)
+        if(optionBtn[i]->getState() == STATE::SELECTED)
         {
             found = optionIndex[i];
             break;
@@ -339,7 +339,7 @@ void GuiOptionBrowser::resetText()
 
 void GuiOptionBrowser::update(GuiTrigger * t)
 {
-    if(state == STATE_DISABLED || !t)
+    if(state == STATE::DISABLED || !t)
         return;
 
     int next, prev;
@@ -356,10 +356,10 @@ void GuiOptionBrowser::update(GuiTrigger * t)
         {
             if(next >= 0)
             {
-                if(optionBtn[i]->getState() == STATE_DISABLED || !optionBtn[i]->isVisible())
+                if(optionBtn[i]->getState() == STATE::DISABLED || !optionBtn[i]->isVisible())
                 {
                     optionBtn[i]->setVisible(true);
-                    optionBtn[i]->setState(STATE_DEFAULT);
+                    optionBtn[i]->setState(STATE::DEFAULT);
                 }
 
                 optionTxt[i]->setText(options->name[next]);
@@ -385,7 +385,7 @@ void GuiOptionBrowser::update(GuiTrigger * t)
             else
             {
                 optionBtn[i]->setVisible(false);
-                optionBtn[i]->setState(STATE_DISABLED);
+                optionBtn[i]->setState(STATE::DISABLED);
             }
         }
     }
@@ -405,10 +405,10 @@ void GuiOptionBrowser::update(GuiTrigger * t)
             offList = false;
         bool hide = offList || guiHideSelection;
 
-        if((hide || i != selectedItem) && optionBtn[i]->getState() == STATE_SELECTED)
+        if((hide || i != selectedItem) && optionBtn[i]->getState() == STATE::SELECTED)
             optionBtn[i]->resetState();
-        else if(!hide && focus && i == selectedItem && optionBtn[i]->getState() == STATE_DEFAULT)
-            optionBtn[selectedItem]->setState(STATE_SELECTED, -1);
+        else if(!hide && focus && i == selectedItem && optionBtn[i]->getState() == STATE::DEFAULT)
+            optionBtn[selectedItem]->setState(STATE::SELECTED, -1);
 
         if(!(t->wpad->btns_h & WPAD_BUTTON_DOWN) && !(t->wpad->btns_h & WPAD_BUTTON_UP))
         {
@@ -425,11 +425,11 @@ void GuiOptionBrowser::update(GuiTrigger * t)
                 optionBtn[i]->setStateChan(-1);
         }
 
-        if(optionBtn[i]->getState() == STATE_SELECTED)
+        if(optionBtn[i]->getState() == STATE::SELECTED)
             selectedItem = i;
     }
 
-    if(t->down() || arrowDownBtn->getState() == STATE_CLICKED)
+    if(t->down() || arrowDownBtn->getState() == STATE::CLICKED)
     {
         next = this->findMenuItem(optionIndex[selectedItem], 1);
 
@@ -444,13 +444,13 @@ void GuiOptionBrowser::update(GuiTrigger * t)
             else if(optionBtn[selectedItem+1]->isVisible())
             {
                 optionBtn[selectedItem]->resetState();
-                optionBtn[selectedItem+1]->setState(STATE_SELECTED, -1);
+                optionBtn[selectedItem+1]->setState(STATE::SELECTED, -1);
                 selectedItem++;
             }
         }
         arrowDownBtn->resetState();
     }
-    else if(t->up() || arrowUpBtn->getState() == STATE_CLICKED)
+    else if(t->up() || arrowUpBtn->getState() == STATE::CLICKED)
     {
         prev = this->findMenuItem(optionIndex[selectedItem], -1);
 
@@ -469,7 +469,7 @@ void GuiOptionBrowser::update(GuiTrigger * t)
             else
             {
                 optionBtn[selectedItem]->resetState();
-                optionBtn[selectedItem-1]->setState(STATE_SELECTED, -1);
+                optionBtn[selectedItem-1]->setState(STATE::SELECTED, -1);
                 selectedItem--;
             }
         }

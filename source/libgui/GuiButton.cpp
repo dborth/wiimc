@@ -88,42 +88,42 @@ void GuiButton::operator delete[](void *p)
     gui_free(p);
 }
 
-void GuiButton::setImage(GuiImage* img)
+void GuiButton::setImage(GuiElement* img)
 {
     image = img;
     if(img) img->setParent(this);
 }
-void GuiButton::setImageOver(GuiImage* img)
+void GuiButton::setImageOver(GuiElement* img)
 {
     imageOver = img;
     if(img) img->setParent(this);
 }
-void GuiButton::setImageHold(GuiImage* img)
+void GuiButton::setImageHold(GuiElement* img)
 {
     imageHold = img;
     if(img) img->setParent(this);
 }
-void GuiButton::setImageClick(GuiImage* img)
+void GuiButton::setImageClick(GuiElement* img)
 {
     imageClick = img;
     if(img) img->setParent(this);
 }
-void GuiButton::setIcon(GuiImage* img)
+void GuiButton::setIcon(GuiElement* img)
 {
     icon = img;
     if(img) img->setParent(this);
 }
-void GuiButton::setIconOver(GuiImage* img)
+void GuiButton::setIconOver(GuiElement* img)
 {
     iconOver = img;
     if(img) img->setParent(this);
 }
-void GuiButton::setIconHold(GuiImage* img)
+void GuiButton::setIconHold(GuiElement* img)
 {
     iconHold = img;
     if(img) img->setParent(this);
 }
-void GuiButton::setIconClick(GuiImage* img)
+void GuiButton::setIconClick(GuiElement* img)
 {
     iconClick = img;
     if(img) img->setParent(this);
@@ -175,7 +175,7 @@ void GuiButton::draw()
     if(!this->isVisible())
         return;
 
-    if(state == STATE_SELECTED || state == STATE_HELD)
+    if(state == STATE::SELECTED || state == STATE::HELD)
     {
         if(imageOver)
             imageOver->draw();
@@ -234,9 +234,9 @@ void GuiButton::resetText()
 
 void GuiButton::update(GuiTrigger * t)
 {
-    if(state == STATE_CLICKED || state == STATE_DISABLED || !t)
+    if(state == STATE::CLICKED || state == STATE::DISABLED || !t)
         return;
-    else if(parentElement && parentElement->getState() == STATE_DISABLED)
+    else if(parentElement && parentElement->getState() == STATE::DISABLED)
         return;
 
     // cursor
@@ -244,9 +244,9 @@ void GuiButton::update(GuiTrigger * t)
     {
         if(t->wpad->ir.valid && this->isInside(t->wpad->ir.x, t->wpad->ir.y))
         {
-            if(state == STATE_DEFAULT) // we weren't on the button before!
+            if(state == STATE::DEFAULT) // we weren't on the button before!
             {
-                this->setState(STATE_SELECTED, t->chan);
+                this->setState(STATE::SELECTED, t->chan);
 
                 if(this->isRumble())
                     RequestRumble(t->chan);
@@ -263,7 +263,7 @@ void GuiButton::update(GuiTrigger * t)
                 }
             }
         }
-        else if(state == STATE_SELECTED &&
+        else if(state == STATE::SELECTED &&
             ((stateChan == t->chan && stateChan != -1) ||
             (stateChan == -1 && t->wpad->ir.valid)))
         {
@@ -273,14 +273,14 @@ void GuiButton::update(GuiTrigger * t)
         }
     }
 
-    if(state == STATE_DEFAULT && effectsOver > 0 && effectTarget == effectTargetOver && effectAmount == effectAmountOver)
+    if(state == STATE::DEFAULT && effectsOver > 0 && effectTarget == effectTargetOver && effectAmount == effectAmountOver)
     {
         // initiate effects (in reverse)
         effects = effectsOver;
         effectAmount = -effectAmountOver;
         effectTarget = 100;
     }
-    else if((state == STATE_SELECTED || state == STATE_HELD) && effectsOver > 0 &&
+    else if((state == STATE::SELECTED || state == STATE::HELD) && effectsOver > 0 &&
         (effects == 0 || effects == effectsOver) &&
         !(effectTarget == effectTargetOver && effectAmount == effectAmountOver))
     {
@@ -315,24 +315,24 @@ void GuiButton::update(GuiTrigger * t)
                 {
                     if(t->chan == stateChan || stateChan == -1)
                     {
-                        if(state == STATE_SELECTED)
+                        if(state == STATE::SELECTED)
                         {
                             if(!t->wpad->ir.valid ||    this->isInside(t->wpad->ir.x, t->wpad->ir.y))
                             {
-                                this->setState(STATE_CLICKED, t->chan);
+                                this->setState(STATE::CLICKED, t->chan);
 
                                 //if(soundClick)
                                 //  soundClick->play();
                             }
                         }
-                        else if(trigger[i]->type == TRIGGER_BUTTON_ONLY)
+                        else if(trigger[i]->type == TRIGGER_TYPE::BUTTON_ONLY)
                         {
-                            this->setState(STATE_CLICKED, t->chan);
+                            this->setState(STATE::CLICKED, t->chan);
                         }
-                        else if(trigger[i]->type == TRIGGER_BUTTON_ONLY_IN_FOCUS &&
+                        else if(trigger[i]->type == TRIGGER_TYPE::BUTTON_ONLY_IN_FOCUS &&
                                 parentElement->isFocused())
                         {
-                            this->setState(STATE_CLICKED, t->chan);
+                            this->setState(STATE::CLICKED, t->chan);
                         }
                     }
                 }
@@ -366,9 +366,9 @@ void GuiButton::update(GuiTrigger * t)
                     (t->pad.btns_d == trigger[i]->pad.btns_h && t->pad.btns_d > 0) ||
                     (t->cpad.data.down == trigger[i]->cpad.data.held && t->cpad.data.held > 0))
                 {
-                    if(trigger[i]->type == TRIGGER_HELD && state == STATE_SELECTED &&
+                    if(trigger[i]->type == TRIGGER_TYPE::HELD && state == STATE::SELECTED &&
                         (t->chan == stateChan || stateChan == -1))
-                        this->setState(STATE_CLICKED, t->chan);
+                        this->setState(STATE::CLICKED, t->chan);
                 }
 
                 if(
@@ -378,17 +378,17 @@ void GuiButton::update(GuiTrigger * t)
                     (t->pad.btns_h == trigger[i]->pad.btns_h && t->pad.btns_h > 0) ||
                     (t->cpad.data.held == trigger[i]->cpad.data.held && t->cpad.data.held > 0))
                 {
-                    if(trigger[i]->type == TRIGGER_HELD)
+                    if(trigger[i]->type == TRIGGER_TYPE::HELD)
                         held = true;
                 }
 
-                if(!held && state == STATE_HELD && stateChan == t->chan)
+                if(!held && state == STATE::HELD && stateChan == t->chan)
                 {
                     this->resetState();
                 }
-                else if(held && state == STATE_CLICKED && stateChan == t->chan)
+                else if(held && state == STATE::CLICKED && stateChan == t->chan)
                 {
-                    this->setState(STATE_HELD, t->chan);
+                    this->setState(STATE::HELD, t->chan);
                 }
             }
         }

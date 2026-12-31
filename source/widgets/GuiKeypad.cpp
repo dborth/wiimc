@@ -36,8 +36,8 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
     width = 540;
     height = 400;
     selectable = true;
-    alignmentHor = ALIGN_CENTRE;
-    alignmentVert = ALIGN_MIDDLE;
+    alignmentHor = ALIGN_H::CENTRE;
+    alignmentVert = ALIGN_V::MIDDLE;
     strncpy(kptextstr, t, max);
     kptextstr[max] = 0;
     kptextmaxlen = max;
@@ -56,12 +56,12 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
 
     keyTextboxImg = new GuiImage(key);
     keyTextboxImg->setStretch(400, key->getHeight(), KEY_EDGE);
-    keyTextboxImg->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    keyTextboxImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     keyTextboxImg->setPosition(0, 0);
     this->append(keyTextboxImg);
 
-    kpText = new GuiText(GetDisplayText(kptextstr), 20, (GXColor){255, 255, 255, 0xff});
-    kpText->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    kpText = new GuiText(GetDisplayText(kptextstr), 20, (PixelColor){255, 255, 255, 0xff});
+    kpText->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     kpText->setPosition(0, 13);
     this->append(kpText);
 
@@ -72,7 +72,7 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
     keyBackImg->setStretch(80, key->getHeight(), KEY_EDGE);
     keyBackOverImg = new GuiImage(keyOver);
     keyBackOverImg->setStretch(80, key->getHeight(), KEY_EDGE);
-    keyBackText = new GuiText("Back", 20, (GXColor){255, 255, 255, 0xff});
+    keyBackText = new GuiText("Back", 20, (PixelColor){255, 255, 255, 0xff});
     keyBack = new GuiButton(80, key->getHeight());
     keyBack->setImage(keyBackImg);
     keyBack->setImageOver(keyBackOverImg);
@@ -93,8 +93,8 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
                 txt[0] = keys[i][j];
                 keyImg[i][j] = new GuiImage(key);
                 keyImgOver[i][j] = new GuiImage(keyOver);
-                keyTxt[i][j] = new GuiText(txt, 20, (GXColor){255, 255, 255, 0xff});
-                keyTxt[i][j]->setAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
+                keyTxt[i][j] = new GuiText(txt, 20, (PixelColor){255, 255, 255, 0xff});
+                keyTxt[i][j]->setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
                 keyTxt[i][j]->setPosition(0, -10);
                 keyBtn[i][j] = new GuiButton(key->getWidth(), key->getHeight());
                 keyBtn[i][j]->setImage(keyImg[i][j]);
@@ -109,7 +109,7 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
     }
 
     // disable '-' by default
-    keyBtn[3][0]->setState(STATE_DISABLED);
+    keyBtn[3][0]->setState(STATE::DISABLED);
     keyBtn[3][0]->setVisible(false);
 }
 
@@ -183,13 +183,13 @@ void GuiKeypad::operator delete[](void *p)
 
 void GuiKeypad::enableNegative()
 {
-    keyBtn[3][0]->setState(STATE_DEFAULT);
+    keyBtn[3][0]->setState(STATE::DEFAULT);
     keyBtn[3][0]->setVisible(true);
 }
 
 void GuiKeypad::update(GuiTrigger * t)
 {
-    if(_elements.size() == 0 || (state == STATE_DISABLED && parentElement))
+    if(_elements.size() == 0 || (state == STATE::DISABLED && parentElement))
         return;
 
     for (u8 i = 0; i < _elements.size(); i++)
@@ -198,20 +198,20 @@ void GuiKeypad::update(GuiTrigger * t)
         catch (const std::exception& e) { }
     }
 
-    if(keyBack->getState() == STATE_CLICKED)
+    if(keyBack->getState() == STATE::CLICKED)
     {
         if(strlen(kptextstr) > 0)
         {
             kptextstr[strlen(kptextstr)-1] = 0;
             kpText->setText(GetDisplayText(kptextstr));
         }
-        keyBack->setState(STATE_SELECTED, t->chan);
+        keyBack->setState(STATE::SELECTED, t->chan);
 
         //don't reset pos
         //if(focus)
         //{
             int selected = this->getSelected();
-            _elements.at(selected)->setState(STATE_SELECTED);
+            _elements.at(selected)->setState(STATE::SELECTED);
         //}
     }
 
@@ -221,19 +221,19 @@ void GuiKeypad::update(GuiTrigger * t)
         {
             if(keys[i][j] != '\0')
             {
-                if(keyBtn[i][j]->getState() == STATE_CLICKED)
+                if(keyBtn[i][j]->getState() == STATE::CLICKED)
                 {
                     if(strlen(kptextstr) < kptextmaxlen)
                         kptextstr[strlen(kptextstr)] = keys[i][j];
 
                     kpText->setText(GetDisplayText(kptextstr));
-                    keyBtn[i][j]->setState(STATE_SELECTED, t->chan);
+                    keyBtn[i][j]->setState(STATE::SELECTED, t->chan);
 
                     //don't reset pos
                     //if(focus)
                     //{
                         int selected = this->getSelected();
-                        _elements.at(selected)->setState(STATE_SELECTED);
+                        _elements.at(selected)->setState(STATE::SELECTED);
                     //}
                 }
             }

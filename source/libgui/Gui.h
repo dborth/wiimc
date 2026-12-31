@@ -59,29 +59,36 @@ extern bool guiHideSelection;
 class GuiTrigger;
 bool GuiPointerOn(GuiTrigger *t);
 
-enum
+//!RGBA colour, under the name libgui's drivers give it
+typedef GXColor PixelColor;
+
+enum class ALIGN_H
 {
-    ALIGN_LEFT,
-    ALIGN_RIGHT,
-    ALIGN_CENTRE,
-    ALIGN_TOP,
-    ALIGN_BOTTOM,
-    ALIGN_MIDDLE
+    LEFT,
+    RIGHT,
+    CENTRE
 };
 
-enum
+enum class ALIGN_V
 {
-    STATE_DEFAULT,
-    STATE_SELECTED,
-    STATE_CLICKED,
-    STATE_HELD,
-    STATE_DISABLED
+    TOP,
+    BOTTOM,
+    MIDDLE
 };
 
-enum
+enum class STATE
 {
-    SCROLL_NONE,
-    SCROLL_HORIZONTAL
+    DEFAULT,
+    SELECTED,
+    CLICKED,
+    HELD,
+    DISABLED
+};
+
+enum class SCROLL
+{
+    NONE,
+    HORIZONTAL
 };
 
 #include "GuiSound.h"

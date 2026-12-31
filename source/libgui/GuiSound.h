@@ -8,10 +8,11 @@
 
 #pragma once
 
-enum
+enum class SOUND
 {
-    SOUND_PCM,
-    SOUND_OGG
+    NONE,
+    PCM,
+    OGG
 };
 
 //!Sound conversion and playback. A wrapper for other sound libraries - ASND, libmad, ltremor, etc
@@ -21,8 +22,8 @@ class GuiSound
         //!Constructor
         //!\param s Pointer to the sound data
         //!\param l Length of sound data
-        //!\param t Sound format type (SOUND_PCM or SOUND_OGG)
-        GuiSound(const u8 * s, s32 l, int t);
+        //!\param t Sound format type (SOUND::PCM or SOUND::OGG)
+        GuiSound(const u8 * s, s32 l, SOUND t);
         //!Destructor
         ~GuiSound();
 
@@ -51,7 +52,7 @@ class GuiSound
         void setLoop(bool l);
     protected:
         const u8 * sound; //!< Pointer to the sound data
-        int type; //!< Sound format type (SOUND_PCM or SOUND_OGG)
+        SOUND type; //!< Sound format type (SOUND::PCM or SOUND::OGG)
         s32 length; //!< Length of sound data
         s32 voice; //!< Currently assigned ASND voice channel
         s32 volume; //!< Sound volume (0-100)

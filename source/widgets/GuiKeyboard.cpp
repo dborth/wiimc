@@ -56,7 +56,7 @@ GuiButton * GuiKeyboard::newKey(int w, const char * label, int x, int row, int k
         keyImg[k]->setStretch(w, key->getHeight(), KEY_EDGE);
         keyImgOver[k]->setStretch(w, key->getHeight(), KEY_EDGE);
     }
-    keyTxt[k] = label ? new GuiText(label, 20, (GXColor){255, 255, 255, 0xff}) : NULL;
+    keyTxt[k] = label ? new GuiText(label, 20, (PixelColor){255, 255, 255, 0xff}) : NULL;
     keyBtn[k] = new GuiButton(w, key->getHeight());
     keyBtn[k]->setImage(keyImg[k]);
     keyBtn[k]->setImageOver(keyImgOver[k]);
@@ -83,8 +83,8 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     placeholder = NULL;
     selectable = true;
     focus = 1; // allow focus
-    alignmentHor = ALIGN_CENTRE;
-    alignmentVert = ALIGN_MIDDLE;
+    alignmentHor = ALIGN_H::CENTRE;
+    alignmentVert = ALIGN_V::MIDDLE;
 
     KeyboardTyping(true); // a USB keyboard types here while this is open
 
@@ -105,23 +105,23 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
 
     keyTextboxImg = new GuiImage(key);
     keyTextboxImg->setStretch(400, key->getHeight(), KEY_EDGE);
-    keyTextboxImg->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    keyTextboxImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     keyTextboxImg->setPosition(0, 0);
     this->append(keyTextboxImg);
 
-    kbText = new GuiText(NULL, 20, (GXColor){255, 255, 255, 0xff});
-    kbText->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    kbText = new GuiText(NULL, 20, (PixelColor){255, 255, 255, 0xff});
+    kbText->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     // centre the font's ascent and descent on the box, not hang the text from
     // its top: Noto Sans has a tall ascent, which pushed g and j out the bottom
     kbText->setStyle(FTGX_JUSTIFY_CENTER | FTGX_ALIGN_MIDDLE);
     kbText->setPosition(0, 17);
     this->append(kbText);
-    measureText = new GuiText(NULL, 20, (GXColor){255, 255, 255, 0xff});
+    measureText = new GuiText(NULL, 20, (PixelColor){255, 255, 255, 0xff});
 
     // a 2 pixel line, from a 4 pixel wide image (textures come in 4s)
-    cursorImg = new GuiImage(4, 24, (GXColor){110, 180, 255, 0xff});
+    cursorImg = new GuiImage(4, 24, (PixelColor){110, 180, 255, 0xff});
     cursorImg->setScaleX(0.5);
-    cursorImg->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    cursorImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     this->append(cursorImg);
 
     trigA = new GuiTrigger;
@@ -152,7 +152,7 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     for(int i=0; i < 2; i++)
     {
         arrowImg[i] = new GuiImage(keyArrow);
-        arrowImg[i]->setAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+        arrowImg[i]->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
         arrowImg[i]->setAngle(i == 0 ? 180 : 0);
         keyBtn[KB_KEYS + KB_LEFT + i]->setIcon(arrowImg[i]);
     }
@@ -167,7 +167,7 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
             keys[k].chShift = keyRows[r].chShift[j];
             txt[0] = keys[k].ch;
             add(40, txt, keyRows[r].x + j*42, i, k);
-            keyTxt[k]->setAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
+            keyTxt[k]->setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
             keyTxt[k]->setPosition(0, -10);
         }
     }
@@ -277,7 +277,7 @@ void GuiKeyboard::showText()
 
     if(len == 0 && placeholder)
     {
-        kbText->setColor((GXColor){150, 150, 155, 0xff});
+        kbText->setColor((PixelColor){150, 150, 155, 0xff});
         kbText->setText(placeholder);
         shown = 0;
         shownEnd = 0;
@@ -302,7 +302,7 @@ void GuiKeyboard::showText()
 
         char c = kbtextstr[end];
         kbtextstr[end] = 0;
-        kbText->setColor((GXColor){255, 255, 255, 0xff});
+        kbText->setColor((PixelColor){255, 255, 255, 0xff});
         kbText->setText(&kbtextstr[shown]);
         kbtextstr[end] = c;
         shownEnd = end;
@@ -428,7 +428,7 @@ void GuiKeyboard::readUsbKeyboard()
 
 void GuiKeyboard::update(GuiTrigger * t)
 {
-    if(_elements.size() == 0 || (state == STATE_DISABLED && parentElement))
+    if(_elements.size() == 0 || (state == STATE::DISABLED && parentElement))
         return;
 
     for (u8 i = 0; i < _elements.size(); i++)
@@ -452,7 +452,7 @@ void GuiKeyboard::update(GuiTrigger * t)
 
     for(int k=0; k < KB_KEYS + KB_SPECIALS; k++)
     {
-        if(keyBtn[k]->getState() != STATE_CLICKED)
+        if(keyBtn[k]->getState() != STATE::CLICKED)
             continue;
 
         if(k < KB_KEYS)
@@ -504,13 +504,13 @@ void GuiKeyboard::update(GuiTrigger * t)
             update = true;
         }
 
-        keyBtn[k]->setState(STATE_SELECTED, t->chan);
+        keyBtn[k]->setState(STATE::SELECTED, t->chan);
 
         //don't reset pos (D-pad only: a pointer press keeps its own selection)
         if(focus && !t->wpad->ir.valid)
         {
             int selected = this->getSelected();
-            _elements.at(selected)->setState(STATE_SELECTED);
+            _elements.at(selected)->setState(STATE::SELECTED);
         }
     }
 

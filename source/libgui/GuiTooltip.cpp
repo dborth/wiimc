@@ -112,7 +112,7 @@ void GuiTooltip::setText(const char * t)
     if(!t)
         return;
 
-    text = new GuiText(t, 16, (GXColor){0, 0, 0, 255});
+    text = new GuiText(t, 16, (PixelColor){0, 0, 0, 255});
     text->setParent(this);
 
     int tile = ((float)text->getTextWidth() / (float)tileImage.getWidth()) + 1;
@@ -149,7 +149,7 @@ void GuiTooltip::drawTooltip()
     if(!text || !this->isVisible() || !parentElement)
         return;
 
-    if(parentElement->getState() == STATE_SELECTED)
+    if(parentElement->getState() == STATE::SELECTED)
     {
         if (time2 == 0)
         {
@@ -162,7 +162,7 @@ void GuiTooltip::drawTooltip()
         if(time1 == 0 || difftime(time1, time2) >= 1.0)
         {
             if(time1 != 0)
-                setEffect(EFFECT_FADE, 20);
+                setEffect(EFFECT::FADE, 20);
             time1 = 0;
             goto draw;
         }
@@ -170,7 +170,7 @@ void GuiTooltip::drawTooltip()
     else
     {
         if(time2 != 0 && time1 == 0)
-            setEffect(EFFECT_FADE, -20);
+            setEffect(EFFECT::FADE, -20);
         time2 = 0;
     }
 

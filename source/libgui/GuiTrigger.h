@@ -15,12 +15,12 @@
 #define SCROLL_DELAY_DECREASE   6000    // less after each step
 #define SCROLL_DELAY_FASTEST    40000   // down to this
 
-enum
+enum class TRIGGER_TYPE
 {
-    TRIGGER_SIMPLE,
-    TRIGGER_HELD,
-    TRIGGER_BUTTON_ONLY,
-    TRIGGER_BUTTON_ONLY_IN_FOCUS
+    SIMPLE,
+    HELD,
+    BUTTON_ONLY,
+    BUTTON_ONLY_IN_FOCUS
 };
 
 typedef struct _paddata {
@@ -101,7 +101,7 @@ class GuiTrigger
         PADData pad; //!< GameCube controller trigger data
         WPADData * wpad; //!< Wii controller trigger
         s32 chan; //!< Trigger controller channel (0-3, -1 for all)
-        u8 type; //!< trigger type (TRIGGER_SIMPLE, TRIGGER_HELD, TRIGGER_BUTTON_ONLY, TRIGGER_BUTTON_ONLY_IN_FOCUS)
+        TRIGGER_TYPE type; //!< trigger type (TRIGGER_TYPE::SIMPLE, TRIGGER_TYPE::HELD, TRIGGER_TYPE::BUTTON_ONLY, TRIGGER_TYPE::BUTTON_ONLY_IN_FOCUS)
 };
 
 extern GuiTrigger userInput[4];

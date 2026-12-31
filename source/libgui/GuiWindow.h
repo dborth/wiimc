@@ -53,11 +53,11 @@ class GuiWindow : public GuiElement
         //!Sets the visibility of the window
         //!\param v visibility (true = visible)
         void setVisible(bool v);
-        //!Resets the window's state to STATE_DEFAULT
+        //!Resets the window's state to STATE::DEFAULT
         void resetState();
         //!Sets the window's state
         //!\param s State
-        void setState(int s);
+        void setState(STATE s, int c = -1);
         //!Gets the index of the GuiElement inside the window that is currently selected
         //!\return index of selected GuiElement
         int getSelected();

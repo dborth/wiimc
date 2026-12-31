@@ -240,7 +240,7 @@ static void networkInitCallback(void *ptr)
 {
     GuiButton *b = (GuiButton *)ptr;
 
-    if(b->getState() == STATE_CLICKED)
+    if(b->getState() == STATE::CLICKED)
     {
         b->resetState();
         cancelNetworkInit = true;

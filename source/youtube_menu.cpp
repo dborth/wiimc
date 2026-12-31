@@ -287,11 +287,11 @@ static bool SearchKeyboard(char *query)
     GuiTrigger trigA;
     trigA.setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
 
-    GuiText okBtnTxt("Search", 20, (GXColor){255, 255, 255, 255});
+    GuiText okBtnTxt("Search", 20, (PixelColor){255, 255, 255, 255});
     GuiImage okBtnImg(btnOutline);
     GuiImage okBtnImgOver(btnOutlineOver);
     GuiButton okBtn(btnOutline->getWidth(), btnOutline->getHeight());
-    okBtn.setAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
+    okBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     okBtn.setPosition(25, -25);
     okBtn.setLabel(&okBtnTxt);
     okBtn.setImage(&okBtnImg);
@@ -299,11 +299,11 @@ static bool SearchKeyboard(char *query)
     okBtn.setTrigger(&trigA);
     okBtn.setEffectGrow();
 
-    GuiText cancelBtnTxt("Cancel", 20, (GXColor){255, 255, 255, 255});
+    GuiText cancelBtnTxt("Cancel", 20, (PixelColor){255, 255, 255, 255});
     GuiImage cancelBtnImg(btnOutline);
     GuiImage cancelBtnImgOver(btnOutlineOver);
     GuiButton cancelBtn(btnOutline->getWidth(), btnOutline->getHeight());
-    cancelBtn.setAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
+    cancelBtn.setAlignment(ALIGN_H::RIGHT, ALIGN_V::BOTTOM);
     cancelBtn.setPosition(-25, -25);
     cancelBtn.setLabel(&cancelBtnTxt);
     cancelBtn.setImage(&cancelBtnImg);
@@ -326,17 +326,17 @@ static bool SearchKeyboard(char *query)
         chipLabel[i][0] = 0;
         chipImg[i] = new GuiImage(&chip);
         chipImgOver[i] = new GuiImage(&chipOver);
-        chipTxt[i] = new GuiText(NULL, 16, (GXColor){255, 255, 255, 255});
+        chipTxt[i] = new GuiText(NULL, 16, (PixelColor){255, 255, 255, 255});
         chipTxt[i]->setMaxWidth(chip.getWidth() - 14);
         chipBtn[i] = new GuiButton(chip.getWidth(), chip.getHeight());
-        chipBtn[i]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        chipBtn[i]->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
         chipBtn[i]->setPosition((keyboard.getWidth() - SUGGESTIONS * (chip.getWidth() + 3) + 3) / 2 + i * (chip.getWidth() + 3), 45);
         chipBtn[i]->setImage(chipImg[i]);
         chipBtn[i]->setImageOver(chipImgOver[i]);
         chipBtn[i]->setLabel(chipTxt[i]);
         chipBtn[i]->setTrigger(&trigA);
         chipBtn[i]->setVisible(false);
-        chipBtn[i]->setState(STATE_DISABLED);
+        chipBtn[i]->setState(STATE::DISABLED);
         keyboard.append(chipBtn[i]);
     }
 
@@ -344,12 +344,12 @@ static bool SearchKeyboard(char *query)
     keyboard.append(&cancelBtn);
 
     // a small image scaled over the screen; a full-size one costs over 1 MB
-    GuiImage dim(8, 8, (GXColor){0, 0, 0, 160});
+    GuiImage dim(8, 8, (PixelColor){0, 0, 0, 160});
     dim.setScaleX(screenwidth / 8.0f);
     dim.setScaleY(screenheight / 8.0f);
 
     SuspendGui();
-    mainWindow->setState(STATE_DISABLED);
+    mainWindow->setState(STATE::DISABLED);
     mainWindow->append(&dim);
     mainWindow->append(&keyboard);
     mainWindow->changeFocus(&keyboard);
@@ -366,14 +366,14 @@ static bool SearchKeyboard(char *query)
 
         if (ExitRequested)
             result = 0;
-        else if (okBtn.getState() == STATE_CLICKED || keyboard.enterPressed)
+        else if (okBtn.getState() == STATE::CLICKED || keyboard.enterPressed)
             result = 1;
-        else if (cancelBtn.getState() == STATE_CLICKED || keyboard.backPressed)
+        else if (cancelBtn.getState() == STATE::CLICKED || keyboard.backPressed)
             result = 0;
 
         for (int i = 0; i < SUGGESTIONS; i++)
         {
-            if (chipBtn[i]->getState() == STATE_CLICKED)
+            if (chipBtn[i]->getState() == STATE::CLICKED)
             {
                 strcpy(keyboard.kbtextstr, chipLabel[i]);
                 result = 1;
@@ -409,12 +409,12 @@ static bool SearchKeyboard(char *query)
                     chipTxt[i]->setText(chipLabel[i]);
                     chipBtn[i]->setVisible(true);
                     // resetState() leaves a disabled button disabled
-                    chipBtn[i]->setState(STATE_DEFAULT);
+                    chipBtn[i]->setState(STATE::DEFAULT);
                 }
                 else
                 {
                     chipBtn[i]->setVisible(false);
-                    chipBtn[i]->setState(STATE_DISABLED);
+                    chipBtn[i]->setState(STATE::DISABLED);
                 }
             }
             ResumeGui();
@@ -432,7 +432,7 @@ static bool SearchKeyboard(char *query)
     SuspendGui();
     mainWindow->remove(&keyboard);
     mainWindow->remove(&dim);
-    mainWindow->setState(STATE_DEFAULT);
+    mainWindow->setState(STATE::DEFAULT);
     ResumeGui();
 
     for (int i = 0; i < SUGGESTIONS; i++)
@@ -482,11 +482,11 @@ static void Enable(GuiButton *b, bool on)
     b->setVisible(on);
     if (on)
     {
-        if (b->getState() == STATE_DISABLED)
-            b->setState(STATE_DEFAULT);
+        if (b->getState() == STATE::DISABLED)
+            b->setState(STATE::DEFAULT);
     }
     else
-        b->setState(STATE_DISABLED);
+        b->setState(STATE::DISABLED);
 }
 
 // After a button redraws the screen the d-pad's highlight stays on it. A
@@ -497,10 +497,10 @@ static void KeepPageHighlight(GuiButton *b, GuiButton *other)
     if (GuiPointerOn(&userInput[0]))
         return; // the pointer has the highlight
 
-    if (b->getState() != STATE_DISABLED)
-        b->setState(STATE_SELECTED);
-    else if (other->getState() != STATE_DISABLED)
-        other->setState(STATE_SELECTED);
+    if (b->getState() != STATE::DISABLED)
+        b->setState(STATE::SELECTED);
+    else if (other->getState() != STATE::DISABLED)
+        other->setState(STATE::SELECTED);
 }
 
 static int Pages(YtList *l)
@@ -518,17 +518,17 @@ static void Show(Screen *sc)
     // keep the browser underneath out of reach, but not the tabs at the
     // top, which leave the screen. Dialogs and the keyboard turn the whole
     // main window back on when they close.
-    mainWindow->setState(STATE_DEFAULT);
+    mainWindow->setState(STATE::DEFAULT);
     for (u32 i = 0; i < mainWindow->getSize(); i++)
     {
         GuiElement *e = mainWindow->getGuiElementAt(i);
         if (e != sc->w && !IsMenuTab(e))
-            e->setState(STATE_DISABLED);
+            e->setState(STATE::DISABLED);
     }
 
     Enable(sc->search, !l);
     sc->searchTxt->setText(lastQuery[0] ? lastQuery : "Search YouTube...");
-    sc->searchTxt->setColor(lastQuery[0] ? (GXColor){255, 255, 255, 255} : (GXColor){150, 150, 155, 255});
+    sc->searchTxt->setColor(lastQuery[0] ? (PixelColor){255, 255, 255, 255} : (PixelColor){150, 150, 155, 255});
     bool rii = YouTubeUseRiiTube();
     for (int i = 0; i < TILES; i++)
         Enable(sc->tile[i], !l);
@@ -539,7 +539,7 @@ static void Show(Screen *sc)
     {
         Enable(sc->filter[f], !l && !rii);
         sc->filterTxt[f]->setText(filterOpts[f][filterPick[f]].name);
-        sc->filterTxt[f]->setColor(filterPick[f] ? (GXColor){110, 180, 255, 255} : (GXColor){200, 200, 205, 255});
+        sc->filterTxt[f]->setColor(filterPick[f] ? (PixelColor){110, 180, 255, 255} : (PixelColor){200, 200, 205, 255});
     }
     sc->sourceTxt->setText(rii ? "Source: RiiTube" : "Source: YouTube");
 
@@ -785,14 +785,14 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
     // home: the search bar and the tiles
     GuiImage searchImg(&bar), searchImgOver(&barOver), searchIconImg(&searchIcon);
-    searchIconImg.setAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+    searchIconImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
     searchIconImg.setPosition(12, 0);
-    sc.searchTxt = new GuiText(NULL, 20, (GXColor){150, 150, 155, 255});
-    sc.searchTxt->setAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+    sc.searchTxt = new GuiText(NULL, 20, (PixelColor){150, 150, 155, 255});
+    sc.searchTxt->setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
     sc.searchTxt->setPosition(56, 0);
     sc.searchTxt->setMaxWidth(bar.getWidth() - 70);
     sc.search = new GuiButton(bar.getWidth(), bar.getHeight());
-    sc.search->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+    sc.search->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     sc.search->setPosition(x0, 100);
     sc.search->setImage(&searchImg);
     sc.search->setImageOver(&searchImgOver);
@@ -809,14 +809,14 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
         tileImg[i] = new GuiImage(&tile);
         tileImgOver[i] = new GuiImage(&tileOver);
         tileIconImg[i] = new GuiImage(tileIcon[i]);
-        tileIconImg[i]->setAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+        tileIconImg[i]->setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
         tileIconImg[i]->setPosition(18, 0);
-        tileTxt[i] = new GuiText(tiles[i].name, 20, (GXColor){255, 255, 255, 255});
-        tileTxt[i]->setAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+        tileTxt[i] = new GuiText(tiles[i].name, 20, (PixelColor){255, 255, 255, 255});
+        tileTxt[i]->setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
         tileTxt[i]->setPosition(66, 0);
         tileTxt[i]->setMaxWidth(tile.getWidth() - 76);
         sc.tile[i] = new GuiButton(tile.getWidth(), tile.getHeight());
-        sc.tile[i]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.tile[i]->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
         sc.tile[i]->setPosition(x0 + (i % 2) * (CARD_W - tile.getWidth()), 162 + (i / 2) * (tile.getHeight() + 12));
         sc.tile[i]->setImage(tileImg[i]);
         sc.tile[i]->setImageOver(tileImgOver[i]);
@@ -832,10 +832,10 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     GuiImageData *sourceDataOver = new GuiImageData(yt_box_over_png);
     sourceData->setStretch(144, 28, BOX_EDGE_X, BOX_EDGE_Y);
     sourceDataOver->setStretch(144, 28, BOX_EDGE_X, BOX_EDGE_Y);
-    sc.sourceTxt = new GuiText(NULL, 15, (GXColor){200, 200, 205, 255});
+    sc.sourceTxt = new GuiText(NULL, 15, (PixelColor){200, 200, 205, 255});
     sc.sourceTxt->setMaxWidth(sourceData->getWidth() - 8);
     sc.source = new GuiButton(sourceData->getWidth(), sourceData->getHeight());
-    sc.source->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+    sc.source->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     sc.source->setPosition(x0, rowY);
     GuiImage *sourceImg = new GuiImage(sourceData), *sourceImgOver = new GuiImage(sourceDataOver);
     sc.source->setImage(sourceImg);
@@ -854,10 +854,10 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     {
         filterImg[f] = new GuiImage(filterData);
         filterImgOver[f] = new GuiImage(filterDataOver);
-        sc.filterTxt[f] = new GuiText(NULL, 15, (GXColor){200, 200, 205, 255});
+        sc.filterTxt[f] = new GuiText(NULL, 15, (PixelColor){200, 200, 205, 255});
         sc.filterTxt[f]->setMaxWidth(filterData->getWidth() - 8);
         sc.filter[f] = new GuiButton(filterData->getWidth(), filterData->getHeight());
-        sc.filter[f]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.filter[f]->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
         sc.filter[f]->setPosition(x0 + sourceData->getWidth() + 5 + f * (filterData->getWidth() + 5), rowY);
         sc.filter[f]->setImage(filterImg[f]);
         sc.filter[f]->setImageOver(filterImgOver[f]);
@@ -867,8 +867,8 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     }
 
     // results: a header, the cards, and the pages
-    sc.header = new GuiText(NULL, 18, (GXColor){255, 255, 255, 255});
-    sc.header->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+    sc.header = new GuiText(NULL, 18, (PixelColor){255, 255, 255, 255});
+    sc.header->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     sc.header->setPosition(x0 + 4, 94);
     sc.header->setMaxWidth(CARD_W - 8);
     w.append(sc.header);
@@ -880,21 +880,21 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
         cardImg[s] = new GuiImage(&card);
         cardImgOver[s] = new GuiImage(&cardOver);
-        sc.title[s] = new GuiText(NULL, 18, (GXColor){255, 255, 255, 255});
-        sc.title[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.title[s] = new GuiText(NULL, 18, (PixelColor){255, 255, 255, 255});
+        sc.title[s]->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
         sc.title[s]->setPosition(184, 10);
         sc.title[s]->setMaxWidth(CARD_W - 196);
-        sc.channel[s] = new GuiText(NULL, 16, (GXColor){200, 200, 205, 255});
-        sc.channel[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.channel[s] = new GuiText(NULL, 16, (PixelColor){200, 200, 205, 255});
+        sc.channel[s]->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
         sc.channel[s]->setPosition(184, 40);
         sc.channel[s]->setMaxWidth(CARD_W - 196);
-        sc.info[s] = new GuiText(NULL, 16, (GXColor){160, 160, 166, 255});
-        sc.info[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.info[s] = new GuiText(NULL, 16, (PixelColor){160, 160, 166, 255});
+        sc.info[s]->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
         sc.info[s]->setPosition(184, 66);
         sc.info[s]->setMaxWidth(CARD_W - 196);
 
         sc.card[s] = new GuiButton(CARD_W, CARD_H);
-        sc.card[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.card[s]->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
         sc.card[s]->setPosition(x0, y);
         sc.card[s]->setImage(cardImg[s]);
         sc.card[s]->setImageOver(cardImgOver[s]);
@@ -906,23 +906,23 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
         // a dark box behind the thumbnail, all that playlists show; colour
         // images are built from 4x4 tiles, so its height is a multiple of 4
-        sc.thumbBox[s] = new GuiImage(160, 92, (GXColor){0, 0, 0, 255});
-        sc.thumbBox[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.thumbBox[s] = new GuiImage(160, 92, (PixelColor){0, 0, 0, 255});
+        sc.thumbBox[s]->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
         sc.thumbBox[s]->setPosition(x0 + 10, y + 2);
         w.append(sc.thumbBox[s]);
 
         // scaled down to 160x90 when it arrives
         sc.thumb[s] = new GuiImage();
-        sc.thumb[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.thumb[s]->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
         sc.thumb[s]->setVisible(false);
         w.append(sc.thumb[s]);
     }
 
     GuiImage prevImg(&button), prevImgOver(&buttonOver), nextImg(&button), nextImgOver(&buttonOver);
-    GuiText prevTxt("Previous", 18, (GXColor){255, 255, 255, 255});
-    GuiText nextTxt("Next", 18, (GXColor){255, 255, 255, 255});
+    GuiText prevTxt("Previous", 18, (PixelColor){255, 255, 255, 255});
+    GuiText nextTxt("Next", 18, (PixelColor){255, 255, 255, 255});
     sc.prev = new GuiButton(button.getWidth(), button.getHeight());
-    sc.prev->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+    sc.prev->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     sc.prev->setPosition(x0, 424);
     sc.prev->setImage(&prevImg);
     sc.prev->setImageOver(&prevImgOver);
@@ -930,22 +930,22 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     sc.prev->setTrigger(&trigA);
     w.append(sc.prev);
     sc.next = new GuiButton(button.getWidth(), button.getHeight());
-    sc.next->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+    sc.next->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     sc.next->setPosition(x0 + CARD_W - button.getWidth(), 424);
     sc.next->setImage(&nextImg);
     sc.next->setImageOver(&nextImgOver);
     sc.next->setLabel(&nextTxt);
     sc.next->setTrigger(&trigA);
     w.append(sc.next);
-    sc.pageTxt = new GuiText(NULL, 18, (GXColor){200, 200, 205, 255});
-    sc.pageTxt->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    sc.pageTxt = new GuiText(NULL, 18, (PixelColor){200, 200, 205, 255});
+    sc.pageTxt->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     sc.pageTxt->setPosition(0, 432);
     w.append(sc.pageTxt);
 
     StartWorker();
 
     SuspendGui();
-    mainWindow->setState(STATE_DISABLED);
+    mainWindow->setState(STATE::DISABLED);
     mainWindow->append(&w);
     mainWindow->changeFocus(&w);
     ResumeGui();
@@ -953,8 +953,8 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
     // back from a video: on its card again, for the d-pad
     if (playedCard >= 0 && depth > 0 && !GuiPointerOn(&userInput[0]) && sc.card[playedCard]->isVisible() &&
-        sc.card[playedCard]->getState() != STATE_DISABLED)
-        sc.card[playedCard]->setState(STATE_SELECTED);
+        sc.card[playedCard]->getState() != STATE::DISABLED)
+        sc.card[playedCard]->setState(STATE::SELECTED);
     playedCard = -1;
 
     bool done = false;
@@ -988,14 +988,14 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
         // A button just pressed says where the highlight goes itself.
         GuiElement *first = l ? sc.card[0] : sc.search;
         GuiElement *before = tabsTook >= 0 ? w.getGuiElementAt(tabsTook) : NULL;
-        if (before && before->isVisible() && before->getState() == STATE_DEFAULT)
+        if (before && before->isVisible() && before->getState() == STATE::DEFAULT)
             first = before;
         bool pressed = false;
         for (u32 i = 0; i < w.getSize() && !pressed; i++)
-            pressed = w.getGuiElementAt(i)->getState() == STATE_CLICKED;
+            pressed = w.getGuiElementAt(i)->getState() == STATE::CLICKED;
         if (!pressed && !GuiPointerOn(&userInput[0]) && !tabs && sel < 0 &&
-            first->isVisible() && first->getState() == STATE_DEFAULT)
-            first->setState(STATE_SELECTED);
+            first->isVisible() && first->getState() == STATE::DEFAULT)
+            first->setState(STATE::SELECTED);
 
         // thumbnails the worker has ready
         LWP_MutexLock(lock);
@@ -1029,16 +1029,16 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
         // stops for the change: a title drawn as it changes crashes.
         for (int s = 0; s < PAGE; s++)
         {
-            bool scroll = sc.card[s]->getState() == STATE_SELECTED;
+            bool scroll = sc.card[s]->getState() == STATE::SELECTED;
             if (scroll == scrolling[s])
                 continue;
             scrolling[s] = scroll;
             SuspendGui();
-            sc.title[s]->setScroll(scroll ? SCROLL_HORIZONTAL : SCROLL_NONE);
+            sc.title[s]->setScroll(scroll ? SCROLL::HORIZONTAL : SCROLL::NONE);
             ResumeGui();
         }
 
-        if (backBtn.getState() == STATE_CLICKED)
+        if (backBtn.getState() == STATE::CLICKED)
         {
             backBtn.resetState();
             if (depth == 0)
@@ -1050,13 +1050,13 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
                 Close();
                 Show(&sc);
                 GuiButton *from = by == OPENER_SEARCH ? sc.search : by >= OPENER_CARD ? sc.card[by - OPENER_CARD] : sc.tile[by];
-                if (!GuiPointerOn(&userInput[0]) && from->isVisible() && from->getState() != STATE_DISABLED)
-                    from->setState(STATE_SELECTED);
+                if (!GuiPointerOn(&userInput[0]) && from->isVisible() && from->getState() != STATE::DISABLED)
+                    from->setState(STATE::SELECTED);
             }
             continue;
         }
 
-        if (sc.search->getState() == STATE_CLICKED)
+        if (sc.search->getState() == STATE::CLICKED)
         {
             sc.search->resetState();
             char query[QUERY_MAX + 1];
@@ -1084,7 +1084,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
         for (int i = 0; i < TILES; i++)
         {
-            if (sc.tile[i]->getState() == STATE_CLICKED)
+            if (sc.tile[i]->getState() == STATE::CLICKED)
             {
                 sc.tile[i]->resetState();
                 opener = i;
@@ -1101,7 +1101,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
         for (int f = 0; f < FILTERS; f++)
         {
-            if (sc.filter[f]->getState() == STATE_CLICKED)
+            if (sc.filter[f]->getState() == STATE::CLICKED)
             {
                 sc.filter[f]->resetState();
                 filterPick[f] = (filterPick[f] + 1) % FilterChoices(f);
@@ -1110,7 +1110,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
             }
         }
 
-        if (sc.source->getState() == STATE_CLICKED)
+        if (sc.source->getState() == STATE::CLICKED)
         {
             sc.source->resetState();
             YouTubeSetRiiTube(!YouTubeUseRiiTube());
@@ -1118,7 +1118,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
             KeepPageHighlight(sc.source, sc.source);
         }
 
-        if (l && sc.prev->getState() == STATE_CLICKED)
+        if (l && sc.prev->getState() == STATE::CLICKED)
         {
             sc.prev->resetState();
             l->first = l->first >= PAGE ? l->first - PAGE : 0;
@@ -1126,7 +1126,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
             KeepPageHighlight(sc.prev, sc.next);
         }
 
-        if (l && sc.next->getState() == STATE_CLICKED)
+        if (l && sc.next->getState() == STATE::CLICKED)
         {
             sc.next->resetState();
             if (l->first + PAGE >= l->count)
@@ -1139,7 +1139,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
         for (int s = 0; l && s < PAGE; s++)
         {
-            if (sc.card[s]->getState() != STATE_CLICKED)
+            if (sc.card[s]->getState() != STATE::CLICKED)
                 continue;
             sc.card[s]->resetState();
 
@@ -1164,7 +1164,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
     SuspendGui();
     mainWindow->remove(&w);
-    mainWindow->setState(STATE_DEFAULT);
+    mainWindow->setState(STATE::DEFAULT);
     ResumeGui();
 
     // Settings lies over the screen, which comes back as it was left

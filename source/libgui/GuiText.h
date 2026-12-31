@@ -16,7 +16,7 @@ class GuiText : public GuiElement
         //!\param t Text
         //!\param s Font size
         //!\param c Font color
-        GuiText(const char * t, int s, GXColor c);
+        GuiText(const char * t, int s, PixelColor c);
         //!\overload
         //!Assumes setPresets() has been called to setup preferred text attributes
         //!\param t Text
@@ -46,7 +46,7 @@ class GuiText : public GuiElement
         //!\param s Font size
         //!\param h Text alignment (horizontal)
         //!\param v Text alignment (vertical)
-        void setPresets(int sz, GXColor c, int w, u16 s, int h, int v);
+        void setPresets(int sz, PixelColor c, int w, u16 s, ALIGN_H h, ALIGN_V v);
         //!Sets the font size
         //!\param s Font size
         void setFontSize(int s);
@@ -57,14 +57,14 @@ class GuiText : public GuiElement
         int getTextWidth();
         //!Enables/disables text scrolling
         //!\param s Scrolling on/off
-        void setScroll(int s);
+        void setScroll(SCROLL s);
         //!Enables/disables text wrapping
         //!\param w Wrapping on/off
         //!\param width Maximum width (0 to disable)
         void setWrap(bool w, int width = 0);
         //!Sets the font color
         //!\param c Font color
-        void setColor(GXColor c);
+        void setColor(PixelColor c);
         //!Sets the FreeTypeGX style attributes
         //!\param s Style attributes
         void setStyle(u16 s);
@@ -72,9 +72,9 @@ class GuiText : public GuiElement
         //!\param b Bold on/off
         void setBold(bool b);
         //!Sets the text alignment
-        //!\param hor Horizontal alignment (ALIGN_LEFT, ALIGN_RIGHT, ALIGN_CENTRE)
-        //!\param vert Vertical alignment (ALIGN_TOP, ALIGN_BOTTOM, ALIGN_MIDDLE)
-        void setAlignment(int hor, int vert);
+        //!\param hor Horizontal alignment (ALIGN_H::LEFT, ALIGN_H::RIGHT, ALIGN_H::CENTRE)
+        //!\param vert Vertical alignment (ALIGN_V::TOP, ALIGN_V::BOTTOM, ALIGN_V::MIDDLE)
+        void setAlignment(ALIGN_H hor, ALIGN_V vert);
         //!Updates the text to the selected language
         void resetText();
         //!Constantly called to draw the text
@@ -82,14 +82,14 @@ class GuiText : public GuiElement
     protected:
         wchar_t* toWchar(const char * t);
         FreeTypeGX *font(int s);
-        GXColor color; //!< Font color
+        PixelColor color; //!< Font color
         wchar_t* text; //!< Translated Unicode text value
         wchar_t *textDyn[20]; //!< Text value, if max width, scrolling, or wrapping enabled
         int textDynNum; //!< Number of text lines
         char * origText; //!< Original text data (English)
         int size; //!< Font size
         int maxWidth; //!< Maximum width of the generated text object (for text wrapping)
-        int textScroll; //!< Scrolling toggle
+        SCROLL textScroll; //!< Scrolling toggle
         int textScrollPos; //!< Current starting index of text string for scrolling
         int textScrollInitialDelay; //!< Delay to wait before starting to scroll
         int textScrollDelay; //!< Scrolling speed

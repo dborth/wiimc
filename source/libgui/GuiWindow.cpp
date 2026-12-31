@@ -161,8 +161,8 @@ void GuiWindow::drawTooltip()
 
 void GuiWindow::resetState()
 {
-    if(state != STATE_DISABLED)
-        state = STATE_DEFAULT;
+    if(state != STATE::DISABLED)
+        state = STATE::DEFAULT;
 
     u32 elemSize = _elements.size();
     for (u32 i = 0; i < elemSize; ++i)
@@ -172,14 +172,14 @@ void GuiWindow::resetState()
     }
 }
 
-void GuiWindow::setState(int s)
+void GuiWindow::setState(STATE s, int c)
 {
     state = s;
 
     u32 elemSize = _elements.size();
     for (u32 i = 0; i < elemSize; ++i)
     {
-        try { _elements.at(i)->setState(s); }
+        try { _elements.at(i)->setState(s, c); }
         catch (const std::exception& e) { }
     }
 }
@@ -252,7 +252,7 @@ void GuiWindow::toggleFocus(GuiTrigger * t)
         {
             try
             {
-                if(_elements.at(i)->isFocused() == 0 && _elements.at(i)->getState() != STATE_DISABLED) // focus is possible (but not set)
+                if(_elements.at(i)->isFocused() == 0 && _elements.at(i)->getState() != STATE::DISABLED) // focus is possible (but not set)
                 {
                     _elements.at(i)->setFocus(1); // give this element focus
                     break;
@@ -272,7 +272,7 @@ int GuiWindow::getSelected()
     {
         try
         {
-            if(_elements.at(i)->getState() == STATE_SELECTED)
+            if(_elements.at(i)->getState() == STATE::SELECTED)
             {
                 found = int(i);
                 break;
@@ -291,8 +291,8 @@ void GuiWindow::selectOnly(int n)
         try
         {
             if(int(i) == n)
-                _elements.at(i)->setState(STATE_SELECTED);
-            else if(_elements.at(i)->getState() == STATE_SELECTED)
+                _elements.at(i)->setState(STATE::SELECTED);
+            else if(_elements.at(i)->getState() == STATE::SELECTED)
                 _elements.at(i)->resetState();
         }
         catch (const std::exception& e) { }
@@ -440,7 +440,7 @@ void GuiWindow::resetText()
 
 void GuiWindow::update(GuiTrigger * t)
 {
-    if(_elements.size() == 0 || (state == STATE_DISABLED && parentElement))
+    if(_elements.size() == 0 || (state == STATE::DISABLED && parentElement))
         return;
 
     u32 elemSize = _elements.size();

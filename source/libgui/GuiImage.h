@@ -8,11 +8,11 @@
 
 #pragma once
 
-enum
+enum class IMAGE
 {
-    IMAGE_TEXTURE,
-    IMAGE_COLOR,
-    IMAGE_DATA
+    TEXTURE,
+    COLOR,
+    DATA
 };
 
 //!Display, manage, and manipulate images in the GUI
@@ -35,7 +35,7 @@ class GuiImage : public GuiElement
         //!\param w Image width
         //!\param h Image height
         //!\param c Image color
-        GuiImage(int w, int h, GXColor c);
+        GuiImage(int w, int h, PixelColor c);
         //!Destructor
         ~GuiImage();
 
@@ -77,12 +77,12 @@ class GuiImage : public GuiElement
         //!Gets the pixel color at the specified coordinates of the image
         //!\param x X coordinate
         //!\param y Y coordinate
-        GXColor getPixel(int x, int y);
+        PixelColor getPixel(int x, int y);
         //!Sets the pixel color at the specified coordinates of the image
         //!\param x X coordinate
         //!\param y Y coordinate
         //!\param color Pixel color
-        void setPixel(int x, int y, GXColor color);
+        void setPixel(int x, int y, PixelColor color);
         //!Directly modifies the image data to create a color-striped effect
         //!Alters the RGB values by the specified amount
         //!\param s Amount to increment/decrement the RGB values in the image
@@ -92,7 +92,7 @@ class GuiImage : public GuiElement
         //!\param s Alpha amount to draw over the image
         void setStripe(int s);
     protected:
-        int imgType; //!< Type of image data (IMAGE_TEXTURE, IMAGE_COLOR, IMAGE_DATA)
+        IMAGE imgType; //!< Type of image data (IMAGE::TEXTURE, IMAGE::COLOR, IMAGE::DATA)
         u8 * image; //!< Poiner to image data. May be shared with GuiImageData data
         u8 format; //!< Texture format
         f32 imageangle; //!< Angle to draw the image

@@ -82,7 +82,7 @@ void GuiTrigger::operator delete[](void *p)
  */
 void GuiTrigger::setSimpleTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
 {
-    type = TRIGGER_SIMPLE;
+    type = TRIGGER_TYPE::SIMPLE;
     chan = ch;
     wpaddata.btns_d = wiibtns;
     pad.btns_d = gcbtns;
@@ -96,7 +96,7 @@ void GuiTrigger::setSimpleTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrb
  */
 void GuiTrigger::setHeldTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
 {
-    type = TRIGGER_HELD;
+    type = TRIGGER_TYPE::HELD;
     chan = ch;
     wpaddata.btns_h = wiibtns;
     pad.btns_h = gcbtns;
@@ -109,7 +109,7 @@ void GuiTrigger::setHeldTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtn
  */
 void GuiTrigger::setButtonOnlyTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
 {
-    type = TRIGGER_BUTTON_ONLY;
+    type = TRIGGER_TYPE::BUTTON_ONLY;
     chan = ch;
     wpaddata.btns_d = wiibtns;
     pad.btns_d = gcbtns;
@@ -123,7 +123,7 @@ void GuiTrigger::setButtonOnlyTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t 
  */
 void GuiTrigger::setButtonOnlyInFocusTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
 {
-    type = TRIGGER_BUTTON_ONLY_IN_FOCUS;
+    type = TRIGGER_TYPE::BUTTON_ONLY_IN_FOCUS;
     chan = ch;
     wpaddata.btns_d = wiibtns;
     pad.btns_d = gcbtns;

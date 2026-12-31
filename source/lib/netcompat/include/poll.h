@@ -20,6 +20,7 @@ struct pollfd {
     short revents;
 };
 
-int poll(struct pollfd *fds, nfds_t nfds, int timeout);
+/* linked as netcompat_poll: libsmb2 has a poll() of its own */
+int poll(struct pollfd *fds, nfds_t nfds, int timeout) __asm__("netcompat_poll");
 
 #endif

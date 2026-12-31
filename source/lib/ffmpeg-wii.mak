@@ -56,7 +56,7 @@ FFMPEG_BSFS := \
 	aac_adtstoasc dump_extradata extract_extradata h264_mp4toannexb imx_dump_header mjpeg2jpeg \
 	mjpega_dump_header mov2textsub noise remove_extradata text2movsub
 
-# WiiMC's changes to FFmpeg, listed in src/lib/README.md
+# WiiMC's changes to FFmpeg, listed in source/lib/README.md
 FFMPEG_WII := \
 	-DFF_TX_SMALL_SR_TABLES=1 \
 	-DFF_H264_8BIT_ONLY=1 \
@@ -69,7 +69,7 @@ FFMPEG_WII := \
 	-DFF_HEAP_TABLES=1 \
 	-DFF_NO_MSG_NOSIGNAL=1
 
-# sys/socket.h and the like come from src/lib/netcompat
+# sys/socket.h and the like come from source/lib/netcompat
 FFMPEG_CFLAGS := $(MACHDEP) $(FFMPEG_WII) -I$(EXTPREFIX)/include/netcompat -I$(EXTPREFIX)/include -I$(LIBOGC_INC) -I$(DEVKITPRO)/portlibs/ppc/include \
 	-fno-asynchronous-unwind-tables
 
@@ -81,7 +81,7 @@ ffmpeg_list = $(subst $(ffmpeg_space),$(ffmpeg_comma),$(strip $(1)))
 # --target-os=none: bare metal, newlib and libsysbase provide the libc.
 # --disable-dcbzl: dcbzl is a 970 instruction the Wii's 750CL doesn't have.
 # Networking is only for https://, which MPlayer hands to lavf: the https
-# protocol (with tls and tcp) over mbedTLS and src/lib/netcompat's BSD sockets.
+# protocol (with tls and tcp) over mbedTLS and source/lib/netcompat's BSD sockets.
 # MPlayer's own stream layer still does http, ftp and the rest.
 # --enable-version3: FFmpeg counts mbedTLS as Apache 2.0, which needs GPL 3;
 # WiiMC is GPL 3 already.

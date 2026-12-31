@@ -3,7 +3,7 @@
 #
 # WiiMC's build does not run configure; it uses the two files this script
 # writes, which are committed. Run it only to regenerate them, from
-# src/mplayer, after FFmpeg and libiconv have been built once by the
+# source/mplayer, after FFmpeg and libiconv have been built once by the
 # top-level Makefile (configure checks against them):
 #
 #   DEVKITPRO=/opt/devkitpro ./configure-wii.sh

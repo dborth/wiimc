@@ -4,11 +4,11 @@
 # The table keeps only entries whose driver is compiled into WiiMC; the
 # others (Windows, QuickTime and RealPlayer binary loaders, external codec
 # libraries) can never load on the Wii. Every "ffmpeg" entry stays, also
-# for decoders that src/lib/ffmpeg-wii.mak leaves switched off, so turning
+# for decoders that source/lib/ffmpeg-wii.mak leaves switched off, so turning
 # one on needs no table change, except the float MPEG audio decoders: they
 # come before the integer ones and aren't built, so every MP1, MP2 or MP3
 # file would log a failed open first. Run from
-# src/mplayer on the build host after the top-level Makefile has built
+# source/mplayer on the build host after the top-level Makefile has built
 # FFmpeg (codec-cfg needs its headers):
 #
 #   EXTPREFIX=<repo>/build/external ./codecs-wii.sh

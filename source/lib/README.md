@@ -131,6 +131,6 @@ Local changes:
   ChaCha20-Poly1305; P-256, P-384, P-521 and X25519; SHA-1 to SHA-512),
   X.509 certificate parsing, PEM, and CA files from SD or USB. Server
   records up to 16 KiB are accepted; the client's own are at most 4 KiB.
-- `src/lib/mbedtls-wii/platform_wii.c`, outside the vendored tree and built
+- `source/lib/mbedtls-wii/platform_wii.c`, outside the vendored tree and built
   into `libmbedcrypto.a`, supplies the millisecond clock and the entropy
   source for the Wii.

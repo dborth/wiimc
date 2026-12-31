@@ -17,13 +17,13 @@ export	FREETYPE_LIBS	:=	`$(DEVKITPRO)/portlibs/ppc/bin/powerpc-eabi-pkg-config -
 # SOURCES is a list of directories containing source code
 # INCLUDES is a list of directories containing extra header files
 #---------------------------------------------------------------------------------
-MPLAYER		:=	$(CURDIR)/src/mplayer
+MPLAYER		:=	$(CURDIR)/source/mplayer
 TARGET		:=	wiimc
 TARGETDIR	:=	executables
 BUILD		:=	build
-SOURCES		:=	src src/libwiigui src/utils src/utils/unzip
-DATA		:=	src/images src/lang src/fonts
-INCLUDES	:=	src src/mplayer
+SOURCES		:=	source source/libwiigui source/utils source/utils/unzip
+DATA		:=	source/images source/lang source/fonts
+INCLUDES	:=	source source/mplayer
 
 #---------------------------------------------------------------------------------
 # options for code generation
@@ -42,11 +42,11 @@ CFLAGS		=	-g -O3 -Wall $(MACHDEP) $(INCLUDE) $(FREETYPE_CFLAGS) \
 CXXFLAGS	=	$(CFLAGS)
 LDFLAGS		=	-g $(MACHDEP) -Wl,-Map,$(notdir $@).map
 LDFLAGS		+=	-L../buildtools
-# src/utils/tls.c shares one parsed CA bundle with FFmpeg's connections
+# source/utils/tls.c shares one parsed CA bundle with FFmpeg's connections
 LDFLAGS		+=	-Wl,--wrap=mbedtls_x509_crt_parse_file,--wrap=mbedtls_ssl_conf_ca_chain
-# src/networkop.cpp runs host name lookups one at a time
+# source/networkop.cpp runs host name lookups one at a time
 LDFLAGS		+=	-Wl,--wrap=net_gethostbyname
-# src/utils/clock.cpp corrects the time of day
+# source/utils/clock.cpp corrects the time of day
 LDFLAGS		+=	-Wl,--wrap=__syscall_gettod_r,--wrap=__syscall_clock_gettime
 
 #---------------------------------------------------------------------------------
@@ -85,9 +85,9 @@ ifneq ($(BUILD),$(notdir $(CURDIR)))
 export OUTPUT	:=	$(CURDIR)/$(TARGETDIR)/$(TARGET)
 
 #---------------------------------------------------------------------------------
-# vendored libraries (src/lib/) are built into a prefix inside the build directory
+# vendored libraries (source/lib/) are built into a prefix inside the build directory
 #---------------------------------------------------------------------------------
-LIBSRC		:=	$(CURDIR)/src/lib
+LIBSRC		:=	$(CURDIR)/source/lib
 EXTBUILD	:=	$(CURDIR)/$(BUILD)/external-build
 export EXTPREFIX :=	$(CURDIR)/$(BUILD)/external
 EXTLIBS		:=	$(EXTPREFIX)/lib/libiconv.a
@@ -109,8 +109,8 @@ EXTLIBS		+=	$(MBEDTLSLIBS)
 export LINKDEPS	=	$(MPLAYER)/libmplayerwii.a $(FFMPEGLIBS) $(EXTLIBS)
 EXTCONFIGURE	:=	--quiet --host=powerpc-eabi --prefix=$(EXTPREFIX) --disable-shared \
 				--enable-static --disable-nls CFLAGS="-O2 $(MACHDEP) -fno-asynchronous-unwind-tables"
-# FFmpeg 9.0.2 (src/lib/ffmpeg) is configured and built out of tree, with
-# the options in src/lib/ffmpeg-wii.mak, and installed with the others
+# FFmpeg 9.0.2 (source/lib/ffmpeg) is configured and built out of tree, with
+# the options in source/lib/ffmpeg-wii.mak, and installed with the others
 include $(LIBSRC)/ffmpeg-wii.mak
 FFSRC		:=	$(LIBSRC)/ffmpeg
 FFBUILD		:=	$(EXTBUILD)/ffmpeg
@@ -171,7 +171,7 @@ export OUTPUT	:=	$(CURDIR)/$(TARGETDIR)/$(TARGET)
 #---------------------------------------------------------------------------------
 $(BUILD): $(EXTLIBS) $(FFMPEGLIBS)
 	@[ -d $(TARGETDIR) ] || mkdir -p $(TARGETDIR)
-	$(MAKE) -C src/mplayer -f Makefile
+	$(MAKE) -C source/mplayer -f Makefile
 	@[ -d $@ ] || mkdir -p $@
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 
@@ -255,7 +255,7 @@ clean:
 	$(BUILD)/*.o $(BUILD)/*.s
 	@rm -fr $(OUTPUT).elf $(OUTPUT).dol
 	rm -rf $(EXTPREFIX) $(EXTBUILD)
-	$(MAKE) -C src/mplayer -f Makefile wiiclean
+	$(MAKE) -C source/mplayer -f Makefile wiiclean
 	$(MAKE) -C extras/forwarder clean
 
 #---------------------------------------------------------------------------------

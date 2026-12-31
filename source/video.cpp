@@ -22,6 +22,7 @@
 #include "settings.h"
 
 #include "utils/vi_encoder.h"
+#include "drivers/ogc/OgcMediaVideo.h"
 
 extern bool AutobootExit; //if autobooting a video, ignore delay.
 
@@ -44,7 +45,7 @@ u32 FrameTimer = 0;
 bool drawGui = false;
 bool pal = false;
 bool pal60 = false;
-static bool want576i = false;
+bool want576i = false;
 u8 night = 22;
 bool fade_boot = false;
 bool fade_not = false;
@@ -612,60 +613,6 @@ int DrawMPlayerGui()
     return 1;
 }
 
-/****************************************************************************
- * InitVideo
- *
- * This function MUST be called at startup.
- * - also sets up menu video mode
- ***************************************************************************/
-void Draw_VIDEO()
-{
-    need_wait=false;
-    //VIDEO_Flush();
-    flip_pending = true;
-}
-
-static void vblank_cb(u32 retraceCnt)
-{
-    static int waited = 0;
-    static bool parity_set = false; // a field-ordered frame has been shown
-    static u32 last_flip = 0;       // retrace count of that flip
-
-    if (!flip_pending)
-        return;
-
-    // Interlaced video shows best when each frame starts on its first field.
-    // This only means something while the TV runs an interlaced mode. The
-    // field read here can stay the same on every vertical blank (seen on
-    // 480i), so it only picks the field for the first frame, waiting at most
-    // one extra blank. After that every frame keeps the same field parity as
-    // the one before, counted in vertical blanks, which always alternate.
-    if ((sync_interlace == 1 || sync_interlace == 2) &&
-        (vmode->viTVMode & 3) == VI_INTERLACE) {
-        if (parity_set) {
-            if ((retraceCnt - last_flip) & 1)
-                return;
-        } else if (waited < 1) {
-            bool bottom_next = VIDEO_GetNextField();
-
-            if ((sync_interlace == 1) == bottom_next) {
-                waited++;
-                return;
-            }
-        }
-        parity_set = true;
-    } else {
-        parity_set = false;
-    }
-
-    waited = 0;
-    last_flip = retraceCnt;
-    VIDEO_SetNextFramebuffer(xfb[whichfb]);
-    VIDEO_Flush();
-    whichfb ^= 1;
-    flip_pending = false;
-}
-
 void HOffset()
 {
     if (pal)
@@ -683,140 +630,6 @@ void HOffset()
 
     if (CONF_GetDisplayOffsetH(&hoffset) == 0)
         vmode->viXOrigin += hoffset;
-}
-
-void SetDoubleStrikeOff()
-{
-    CONF_GetVideo();
-    vmode = VIDEO_GetPreferredMode(NULL);
-
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE, GX_DISABLE);
-    GX_Flush();
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
-}
-
-void SetDoubleStrike()
-{
-    CONF_GetVideo();
-    if(pal60 || pal)
-        vmode = &TVEurgb60Hz240Ds;
-    else
-        vmode = &TVNtsc240Ds;
-
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    u8 sharp[7] = {0,0,21,night,21,0,0};
-    u8* vfilter = sharp;
-    GX_SetCopyFilter(vmode->aa,vmode->sample_pattern,GX_TRUE,vfilter);
-    GX_SetFieldMode(GX_DISABLE, GX_ENABLE);
-    GX_Flush();
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
-}
-
-void Set576pOff()
-{
-    //Need to check for NTSC
-    pal = false;
-    CONF_GetVideo();
-    vmode = VIDEO_GetPreferredMode(NULL);
-
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE, GX_DISABLE);
-    GX_Flush();
-
-    // Allocate framebuffers
-/*  xfb[0] = (u32 *) SYS_AllocateFramebuffer (vmode);
-    xfb[1] = (u32 *) SYS_AllocateFramebuffer (vmode);
-    DCInvalidateRange(xfb[0], VIDEO_GetFrameBufferSize(vmode));
-    DCInvalidateRange(xfb[1], VIDEO_GetFrameBufferSize(vmode));
-    xfb[0] = (u32 *) MEM_K0_TO_K1 (xfb[0]);
-    xfb[1] = (u32 *) MEM_K0_TO_K1 (xfb[1]);*/
-
-    // Clear framebuffers
-    VIDEO_ClearFrameBuffer (vmode, xfb[0], COLOR_BLACK);
-    VIDEO_ClearFrameBuffer (vmode, xfb[1], COLOR_BLACK);
-    VIDEO_SetNextFramebuffer (xfb[0]);
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
-}
-
-void Set576p()
-{
-    CONF_GetVideo();
-    vmode = &TVPal576ProgScale;
-
-    pal = true;
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,576);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE,GX_DISABLE);
-    GX_Flush();
-
-    // Allocate framebuffers
-/*  xfb[0] = (u32 *) SYS_AllocateFramebuffer (vmode);
-    xfb[1] = (u32 *) SYS_AllocateFramebuffer (vmode);
-    DCInvalidateRange(xfb[0], VIDEO_GetFrameBufferSize(vmode));
-    DCInvalidateRange(xfb[1], VIDEO_GetFrameBufferSize(vmode));
-    xfb[0] = (u32 *) MEM_K0_TO_K1 (xfb[0]);
-    xfb[1] = (u32 *) MEM_K0_TO_K1 (xfb[1]);*/
-
-    // Clear framebuffers
-    VIDEO_ClearFrameBuffer (vmode, xfb[0], COLOR_BLACK);
-    VIDEO_ClearFrameBuffer (vmode, xfb[1], COLOR_BLACK);
-    VIDEO_SetNextFramebuffer (xfb[0]);
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
-}
-
-void SetVIscale()
-{
-    vmode->viWidth = VI_MAX_WIDTH_NTSC;
-    HOffset();
-    VIDEO_Configure (vmode);
-    VIDEO_Flush();
-}
-
-void SetVIscaleback()
-{
-    if (CONF_GetAspectRatio() == CONF_ASPECT_16_9)
-        vmode->viWidth = 711;
-    else
-        vmode->viWidth = 704;
-    HOffset();
-    VIDEO_Configure (vmode);
-    VIDEO_Flush();
 }
 
 void SetDf()
@@ -841,143 +654,12 @@ void SetDfOff()
     GX_Flush();
 }
 
-void SetInterlaceOff()
-{
-    if(!WiiSettings.interlaceHandle)
-        return;
-    else if(WiiSettings.interlaceHandle == 1)
-        SetDoubleStrikeOff();
-
-    //handle deflicker
-    UpdateCopyFilter();
-    //handle 240p and 576p
-    if(WiiSettings.doubleStrike == 1)
-        SetDoubleStrike();
-    if(WiiSettings.force576p == 1)
-        Set576p();
-}
-
-void SetInterlace()
-{
-    if(!WiiSettings.interlaceHandle)
-        return;
-
-    if(WiiSettings.interlaceHandle == 2 && vmode->vfilter[0] == 0) //deflicker in video only to hide combing
-        SetDf();
-    else if(WiiSettings.interlaceHandle == 2 && vmode->vfilter[0] != 0)
-        return;
-    if(WiiSettings.interlaceHandle != 1 || vmode->viTVMode != VI_PROGRESSIVE)
-        return;
-
-    CONF_GetVideo();
-    if (want576i)
-        vmode = &TVPal576IntDfScale;
-    else if(pal60)
-        vmode = &TVEurgb60Hz480IntDf;
-    else
-        vmode = &TVNtsc480IntDf;
-
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE, GX_DISABLE);
-    GX_Flush();
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
-
-    //otherwise we waste our time
-    SetDfOff();
-}
-
-#if 1
-void SetMplTiled()
-{
-    if(vmode->fbWidth == 720 || !wiiTiledRender)
-        return;
-
-    vmode->viWidth = VI_MAX_WIDTH_NTSC;
-    vmode->fbWidth = VI_MAX_WIDTH_NTSC;
-    HOffset();
-
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    //GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0, 0, ((640) + 15) & ~15, vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
-    GX_Flush();
-
-    // Clear framebuffers
-    VIDEO_SetNextFramebuffer (xfb[0]);
-
-    // TEST: If 480i is set this line can make line 21 cc work
-    //vmode->viYOrigin = -2;
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-}
-
-void SetMplTiledOff()
-{
-    if(!WiiSettings.tiledRender || !wiiTiledRender || ssIsActive)
-        return;
-
-    // This fixes tearing when calling the menu.
-    int i = 0;
-    do {
-        VIDEO_WaitVSync();
-        VIDEO_ClearFrameBuffer (vmode, xfb[i], COLOR_BLACK);
-        i++;
-    } while(i < 2);
-
-    timerBlack = 12; //12 is good, lower might be too annoying.
-    tiledBlack = true;
-    // VIDEO_SetBlack causes refresh message when in 576p
-    // it also causes 0 fps when changing music in ss
-    VIDEO_SetBlack(TRUE);
-
-    GX_SetScissorBoxOffset(0, 0);
-
-    if(WiiSettings.viWidth)
-        //SetVIscale();
-        vmode->viWidth = VI_MAX_WIDTH_NTSC;
-    else if (CONF_GetAspectRatio() == CONF_ASPECT_16_9)
-        vmode->viWidth = 711;
-    else
-        vmode->viWidth = 704;
-        //SetVIscaleback();
-    vmode->fbWidth = 640;
-    HOffset();
-
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    //GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0, 0, ((640) + 15) & ~15, vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
-
-    GX_Flush();
-
-    // Clear framebuffers
-    VIDEO_ClearFrameBuffer (vmode, xfb[0], COLOR_BLACK);
-    VIDEO_ClearFrameBuffer (vmode, xfb[1], COLOR_BLACK);
-    VIDEO_SetNextFramebuffer (xfb[0]);
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-}
-#endif
-
+/****************************************************************************
+ * InitVideo
+ *
+ * This function MUST be called at startup.
+ * - also sets up menu video mode
+ ***************************************************************************/
 void
 InitVideo ()
 {
@@ -1063,9 +745,8 @@ InitVideo2 ()
     GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
     GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
 
-    VIDEO_SetPreRetraceCallback(vblank_cb);
+    OgcMediaVideo::installCallbacks();
 
-    GX_SetDrawDoneCallback(Draw_VIDEO);
     GX_Flush();
 }
 

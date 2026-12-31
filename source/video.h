@@ -24,6 +24,9 @@ extern "C" {
 void InitVideo();
 void InitVideo2();
 void StopGX();
+void HOffset();
+void SetDf();
+void SetDfOff();
 void ResetVideo_Menu();
 void UpdateCopyFilter();
 bool MenuFlickerFilter(); // whether the menus are copied to the TV picture with the flicker filter
@@ -51,6 +54,10 @@ extern int screenheight;
 extern int screenwidth;
 extern u32 FrameTimer;
 extern bool drawGui;
+extern bool pal;
+extern bool pal60;
+extern bool want576i;
+extern u8 night;
 
 #ifdef __cplusplus
 }

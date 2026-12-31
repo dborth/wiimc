@@ -754,7 +754,6 @@ SRCS_MPLAYER += libao2/ao_gekko.c              \
                 libvo/vo_gekko.c               \
                 osdep/ave-rvl.c                \
                 osdep/glob_gekko.c             \
-                osdep/gx_supp.c                \
                 osdep/mem_index.c              \
 
 DIRS         += libdvdcss libdvdnav libdvdnav/vm libdvdread4

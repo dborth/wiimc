@@ -4,14 +4,24 @@
  * WiiPlatform.cpp
  ***************************************************************************/
 #include <gccore.h>
+#include <ogc/machine/processor.h>
 #include <malloc.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "WiiPlatform.h"
 
 extern "C" {
 extern void __exception_setreload(int t);
+s32 __STM_Close();
+s32 __STM_Init();
 }
+
+// Drivers are switched on as the WiiMC code they replace is removed
+static constexpr bool kUseInput = false;      // input, keyboard and mouse
+static constexpr bool kUseAudio = false;
+static constexpr bool kUseVideo = false;
+static constexpr bool kUseFileSystem = false;
 
 /****************************************************************************
  * Shutdown/reset
@@ -21,6 +31,14 @@ extern void __exception_setreload(int t);
 static bool hardwarePowerOffRequested = false;
 
 void NotifyWiiShutdownRequested() { hardwarePowerOffRequested = true; platform->triggerExit(); }
+
+void WiiPlatform::triggerExit()
+{
+	status = Status::Exiting;
+
+	if(exitHandler)
+		exitHandler();
+}
 
 SystemEvent WiiPlatform::getSystemEvent()
 {
@@ -64,7 +82,7 @@ bool SupportedIOS(uint32_t ios)
 		return true;
 	}
 
-	if(ios == 58 || ios == 61)
+	if(ios == 58 || ios == 61 || ios == 202 || ios == 249)
 		return true;
 
 	return false;
@@ -134,6 +152,40 @@ bool SaneIOS(uint32_t ios)
 }
 
 /****************************************************************************
+ * cIOS access
+ ***************************************************************************/
+// Gives the IOS loaded next full access rights, which the screen dimmer needs
+static void CiosAccess()
+{
+	if(read32(0x0D800064) != 0xFFFFFFFF) // AHBPROT
+		return;
+
+	static const u16 ticket_check[] = {
+		0x685B,         // ldr  r3, [r3, #4] ; Get TMD pointer
+		0x22EC, 0x0052, // movs r2, 0x1D8    ; Set offset of access rights field in TMD
+		0x189B,         // adds r3, r3, r2   ; Add offset to TMD pointer
+		0x681B,         // ldr  r3, [r3]     ; Load access rights
+		0x4698,         // mov  r8, r3       ; Store it for the DVD video bitcheck later
+		0x07DB          // lsls r3, r3, 0x1F ; check AHBPROT bit
+	};
+
+	u16 * const start = (u16 *)0x939F0000; // ES module
+	u16 * const end = start + 0x4000;
+
+	write16(0x0D8B420A, 2); // disable MEM2 protection
+
+	for(u16 *patchme = start; patchme < end; patchme++)
+	{
+		if(!memcmp(patchme, ticket_check, sizeof(ticket_check)))
+		{
+			patchme[4] = 0x23FF; // li r3, 0xFF ; full access rights
+			DCFlushRange(patchme + 4, 2);
+			break;
+		}
+	}
+}
+
+/****************************************************************************
  * init/shutdown
  ***************************************************************************/
 void WiiPlatform::init(const PlatformConfig& config)
@@ -142,7 +194,12 @@ void WiiPlatform::init(const PlatformConfig& config)
 
 	u32 ios = IOS_GetVersion();
 
-	if(!SupportedIOS(ios))
+	if(requestedIOS)
+	{
+		CiosAccess();
+		IOS_ReloadIOS(requestedIOS);
+	}
+	else if(!SupportedIOS(ios))
 	{
 		s32 preferred = IOS_GetPreferredVersion();
 
@@ -157,24 +214,44 @@ void WiiPlatform::init(const PlatformConfig& config)
 	this->threadDriver = new OgcThreadDriver();
 	this->threadDriver->init();
 
-	this->videoDriver = new OgcVideoDriver();
-	this->videoDriver->init(config.canvasHeight, config.displayAspect);
+	// Power button. After any IOS reload, which drops the STM connection
+	__STM_Close();
+	__STM_Init();
+	SYS_SetPowerCallback(NotifyWiiShutdownRequested);
 
-	this->audioDriver = new WiiAudioDriver();
-	this->audioDriver->init();
+	if(kUseVideo)
+	{
+		this->videoDriver = new OgcVideoDriver();
+		this->videoDriver->init(config.canvasHeight, config.displayAspect);
+	}
 
-	this->inputDriver = new WiiInputDriver();
-	this->inputDriver->init();
+	if(kUseAudio)
+	{
+		this->audioDriver = new WiiAudioDriver();
+		this->audioDriver->init();
+	}
 
-	this->fileSystemDriver = new WiiFileSystemDriver();
-	this->fileSystemDriver->init();
+	if(kUseInput)
+	{
+		this->inputDriver = new WiiInputDriver();
+		this->inputDriver->init();
+	}
 
-	// After the filesystem driver, which brings up the USB stack
-	this->keyboardDriver = new WiiKeyboardDriver();
-	this->keyboardDriver->init();
+	if(kUseFileSystem)
+	{
+		this->fileSystemDriver = new WiiFileSystemDriver();
+		this->fileSystemDriver->init();
+	}
 
-	this->mouseDriver = new WiiMouseDriver();
-	this->mouseDriver->init();
+	if(kUseInput)
+	{
+		// After the filesystem driver, which brings up the USB stack
+		this->keyboardDriver = new WiiKeyboardDriver();
+		this->keyboardDriver->init();
+
+		this->mouseDriver = new WiiMouseDriver();
+		this->mouseDriver->init();
+	}
 
 #if LOGGING_ENABLED
 	this->logger = new Logger();
@@ -186,7 +263,7 @@ void WiiPlatform::init(const PlatformConfig& config)
 	LogConfig logConfig;
 	static const int deviceCandidates[] = { DEVICE_SD, DEVICE_USB };
 
-	const char * mountPath = FindFirstMountedPath(this->fileSystemDriver, deviceCandidates, 2);
+	const char * mountPath = this->fileSystemDriver ? FindFirstMountedPath(this->fileSystemDriver, deviceCandidates, 2) : "";
 
 	if(mountPath[0] != '\0') {
 		// mountPath already ends in "/" (eg. "sd:/") - no separator needed.
@@ -337,9 +414,15 @@ const char* WiiPlatform::getMemoryFreeInfo() {
 void WiiPlatform::requestExit()
 {
 	this->shutdown();
+	this->exitNow();
+}
 
-	if(hardwarePowerOffRequested)
-		SYS_ResetSystem(SYS_POWEROFF_STANDBY, 0, FALSE);
-	else
-		exit(0);
+void WiiPlatform::exitNow()
+{
+	if(hardwarePowerOffRequested || exitAction == EXITACTION_WII_POWER_OFF)
+		SYS_ResetSystem(SYS_POWEROFF, 0, FALSE);
+	else if(exitAction == EXITACTION_WII_RETURN_TO_MENU)
+		SYS_ResetSystem(SYS_RETURNTOMENU, 0, FALSE);
+
+	exit(0);
 }

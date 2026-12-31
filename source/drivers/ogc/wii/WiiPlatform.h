@@ -54,7 +54,16 @@ class WiiPlatform : public Platform
 
 		SystemEvent getSystemEvent() override;
 		Status getStatus() const override { return status; }
-		void triggerExit() override { status = Status::Exiting; }
+		void triggerExit() override;
+
+		//!Called by triggerExit(), possibly from a power button interrupt.
+		void setExitHandler(void (*handler)()) { exitHandler = handler; }
+		//!IOS to reload to during init(), with cIOS access. 0 keeps the current one.
+		void setRequestedIOS(uint32_t ios) { requestedIOS = ios; }
+		//!One of EXITACTION_WII_*. A pressed power button overrides it.
+		void setExitAction(int action) { exitAction = action; }
+		//!Performs the exit action without tearing down the drivers.
+		void exitNow();
 
 		const char* getConsoleDetails() override;
 		const char* getMemoryFreeInfo() override;
@@ -69,8 +78,8 @@ class WiiPlatform : public Platform
 		VideoDriver* getVideo() override { return videoDriver; }
 		InputDriver* getInput() override { return inputDriver; }
 		FileSystemDriver* getFileSystem() override { return fileSystemDriver; }
-		KeyboardDriver* getKeyboard() override { return keyboardDriver; }
-		MouseDriver* getMouse() override { return mouseDriver; }
+		KeyboardDriver* getKeyboard() override { return keyboardDriver ? keyboardDriver : Platform::getKeyboard(); }
+		MouseDriver* getMouse() override { return mouseDriver ? mouseDriver : Platform::getMouse(); }
 		ThreadDriver* getThread() override { return threadDriver; }
 		Logger* getLogger() override { return logger; }
 
@@ -79,6 +88,9 @@ class WiiPlatform : public Platform
 
 	private:
 		Status status = Status::Running;
+		void (*exitHandler)() = nullptr;
+		uint32_t requestedIOS = 0;
+		int exitAction = EXITACTION_WII_AUTO;
 		WiiAudioDriver* audioDriver = nullptr;
 		OgcVideoDriver* videoDriver = nullptr;
 		WiiInputDriver* inputDriver = nullptr;

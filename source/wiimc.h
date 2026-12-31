@@ -27,8 +27,6 @@ enum {
 #define NOTSILENT 0
 #define SILENT 1
 
-bool WiiMCSupportedIOS(u32 ios);
-bool WiiMCSaneIOS(u32 ios);
 void SetSleepTimer();
 void ResetSleepTimer();
 void CheckSleepTimer();

@@ -19,7 +19,7 @@
 #include <sdcard/wiisd_io.h>
 #include <time.h>
 
-#include "drivers/Platform.h"
+#include "drivers/ogc/wii/WiiPlatform.h"
 #include "utils/FreeTypeGX.h"
 #include "utils/gettext.h"
 #include "utils/mem2_manager.h"
@@ -44,11 +44,11 @@ char MPLAYER_CSSDIR[512];
 #include "input/input.h"
 #include "osdep/gx_supp.h"
 
-Platform* platform = nullptr; // stub
+Platform* platform = nullptr;
+static WiiPlatform* wiiPlatform = nullptr;
 
 bool want3DS = false;
-bool isReload = false;
-u8 iosVal = 58;
+static u32 requestedIOS = 0; // "ios" argument
 
 extern "C" {
 extern char *network_useragent;
@@ -117,6 +117,12 @@ void CheckSleepTimer()
     }
 }
 
+// EXIT_* settings and EXITACTION_WII_* share their order
+static void SetExitAction()
+{
+    wiiPlatform->setExitAction(ShutdownRequested ? EXITACTION_WII_POWER_OFF : WiiSettings.exitAction);
+}
+
 void *exitthread(void *arg)
 {
     sleep(6);
@@ -126,12 +132,9 @@ void *exitthread(void *arg)
 
     SaveLogToSD();
 
-    if(ShutdownRequested || WiiSettings.exitAction == EXIT_POWEROFF)
-        SYS_ResetSystem(SYS_POWEROFF, 0, 0);
-    else if(WiiSettings.exitAction == EXIT_WIIMENU)
-        SYS_ResetSystem(SYS_RETURNTOMENU, 0, 0);
-
-    exit(0);
+    // the main thread is stuck: leave without tearing anything down
+    SetExitAction();
+    wiiPlatform->exitNow();
     return NULL;
 }
 
@@ -141,17 +144,21 @@ void ActivateExitThread()
         LWP_CreateThread (&ethread, exitthread, NULL, exitstack, EXIT_STACKSIZE, 40);
 }
 
-static void ShutdownCB()
+// Runs from the power and reset button interrupts
+static void ExitHandler()
 {
     ExitRequested = true;
-    //ShutdownRequested = true; // Power button is more responsive when a crash occurs
     ActivateExitThread();
 }
 
 static void ResetCB()
 {
-    ExitRequested = true;
-    ActivateExitThread();
+    platform->triggerExit();
+}
+
+static void WiimotePowerCB(s32 chan)
+{
+    NotifyWiiShutdownRequested();
 }
 
 /****************************************************************************
@@ -284,73 +291,6 @@ static void USBGeckoOutput()
 /****************************************************************************
  * IOS Check
  ***************************************************************************/
-bool WiiMCSupportedIOS(u32 ios)
-{
-    if(ios == 58 || ios == 61 || ios == 202 || ios == 249)
-        return true;
-
-    return false;
-}
-
-bool WiiMCSaneIOS(u32 ios)
-{
-    bool res = false;
-    u32 num_titles=0;
-    u32 tmd_size;
-
-    if(ios > 200)
-        return false;
-
-    if (ES_GetNumTitles(&num_titles) < 0)
-        return false;
-
-    if(num_titles < 1)
-        return false;
-
-    u64 *titles = (u64 *)memalign(32, num_titles * sizeof(u64) + 32);
-
-    if(!titles)
-        return false;
-
-    if (ES_GetTitles(titles, num_titles) < 0)
-    {
-        free(titles);
-        return false;
-    }
-
-    u32 *tmdbuffer = (u32 *)memalign(32, MAX_SIGNED_TMD_SIZE);
-
-    if(!tmdbuffer)
-    {
-        free(titles);
-        return false;
-    }
-
-    for(u32 n=0; n < num_titles; n++)
-    {
-        if((titles[n] & 0xFFFFFFFF) != ios)
-            continue;
-
-        if (ES_GetStoredTMDSize(titles[n], &tmd_size) < 0)
-            break;
-
-        if (tmd_size > 4096)
-            break;
-
-        if(ES_GetStoredTMD(titles[n], (signed_blob *)tmdbuffer, tmd_size) < 0)
-            break;
-
-        if (tmdbuffer[1] || tmdbuffer[2])
-        {
-            res = true;
-            break;
-        }
-    }
-    free(tmdbuffer);
-    free(titles);
-    return res;
-}
-
 /* Pick a random video on the current list */
 static int *shuffleList_vid = NULL;
 static int shuffleIndex_vid = -1;
@@ -1018,46 +958,6 @@ void SetMPlayerSettings()
 }
 }
 
-#include <ogc/machine/processor.h>
-#define CheckAHBPROT()  (read32(0x0D800064) == 0xFFFFFFFF)
-#define MEM2_PROT       0x0D8B420A
-#define ES_MODULE_START ((u16 *)0x939F0000)
-#define ES_MODULE_END   (ES_MODULE_START + 0x4000)
-#define ES_HACK_OFFSET  4
-
-void cIOS_access(void)
-{
-    /* I just need this for the screen dimmer. */
-    if (CheckAHBPROT())
-    {
-
-        static const u16 ticket_check[] = {
-            0x685B,         // ldr  r3, [r3, #4] ; Get TMD pointer
-            0x22EC, 0x0052, // movs r2, 0x1D8   ; Set offset of access rights field in TMD
-            0x189B,         // adds r3, r3, r2   ; Add offset to TMD pointer
-            0x681B,         // ldr  r3, [r3]     ; Load access rights. We'll hack it with full access rights!!!
-            0x4698,         // mov  r8, r3     ; Store it for the DVD video bitcheck later
-            0x07DB          // lsls r3, r3, 0x1F ; check AHBPROT bit
-        };
-
-        /* Disable MEM 2 protection. */
-        write16(MEM2_PROT, 2);
-
-        for (u16 *patchme = ES_MODULE_START; patchme < ES_MODULE_END; patchme++)
-        {
-            if (!memcmp(patchme, ticket_check, sizeof(ticket_check)))
-            {
-                /* Apply patch */
-                patchme[ES_HACK_OFFSET] = 0x23FF; // li r3, 0xFF ; Set full access rights
-
-                /* Flush cache */
-                DCFlushRange(patchme+ES_HACK_OFFSET, 2);
-                break;
-            }
-        }
-    }
-}
-
 bool use32kHz = false;
 bool useDumbRP = true;
 bool hide240p = false;
@@ -1084,8 +984,7 @@ void setOption(char* key, char* valuePointer){
         if(strcmp(curTheme, "dynamic") == 0)
             isDynamic = true;
     } else if(!strcmp("ios", key)) {
-        isReload = true;
-        iosVal = atoi(valuePointer);
+        requestedIOS = atoi(valuePointer);
     } else if(!strcmp("32khz", key)) {
         if(atoi(valuePointer) == 1)
             use32kHz = true;
@@ -1127,43 +1026,12 @@ void handleConfigPair(char* kv){
     setOption(kv, vs);
 }
 
-void handleIOSreload(void)
-{
-    if(!isReload)
-        return;
-
-    // module loading needed to be outside the arg loop to detect hdd.
-    bool ehci = false;
-
-    // Regain access, this allows burn-in reduction dimmer to work.
-    cIOS_access();
-    IOS_ReloadIOS(iosVal);
-}
-
 /****************************************************************************
  * Main
  ***************************************************************************/
-extern "C" {
-    s32 __STM_Close();
-    s32 __STM_Init();
-    //u32 __di_check_ahbprot(void);
-}
 int main(int argc, char *argv[])
 {
-    L2Enhance();
     USBGeckoOutput(); // don't disable - we need the stdout/stderr devoptab!
-    AUDIO_Init(NULL);
-    DSP_Init();
-    AUDIO_StopDMA();
-    InitVideo();
-
-    // Wii Power/Reset buttons
-    __STM_Close();
-    __STM_Init();
-    __STM_Close();
-    __STM_Init();
-    SYS_SetPowerCallback(ShutdownCB);
-    SYS_SetResetCallback(ResetCB);
 
     // path sent by the plugin's argument
     if(argc > 1 && (argv[1][0] == 'u' || argv[1][0] == 's' || argv[1][0] == 'h'))
@@ -1178,8 +1046,18 @@ int main(int argc, char *argv[])
         }
     }
 
+    wiiPlatform = new WiiPlatform();
+    platform = wiiPlatform;
+    wiiPlatform->setExitHandler(ExitHandler);
     // My usb drive fails to mount if I use 202, only on Wii boot
-    handleIOSreload();
+    wiiPlatform->setRequestedIOS(requestedIOS);
+    platform->init(PlatformConfig());
+    SYS_SetResetCallback(ResetCB);
+
+    AUDIO_Init(NULL);
+    DSP_Init();
+    AUDIO_StopDMA();
+    InitVideo();
 
     DI_Init();
     WPAD_Init();
@@ -1212,7 +1090,7 @@ int main(int argc, char *argv[])
 
     InitVideo2();
     SetupPads();
-    WPAD_SetPowerButtonCallback((WPADShutdownCallback)ShutdownCB);
+    WPAD_SetPowerButtonCallback(WiimotePowerCB);
 
     DefaultSettings(); // set defaults
     srand (time (0)); // random seed
@@ -1250,8 +1128,6 @@ int main(int argc, char *argv[])
 
     SaveLogToSD();
 
-    if(ShutdownRequested || WiiSettings.exitAction == EXIT_POWEROFF)
-        SYS_ResetSystem(SYS_POWEROFF, 0, 0);
-    else if(WiiSettings.exitAction == EXIT_WIIMENU)
-        SYS_ResetSystem(SYS_RETURNTOMENU, 0, 0);
+    SetExitAction();
+    platform->requestExit();
 }

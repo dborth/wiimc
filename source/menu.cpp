@@ -25,6 +25,7 @@
 
 #include "widgets/GuiWidgets.h"
 #include "menu.h"
+#include "drivers/ogc/wii/WiiPlatform.h"
 #include "wiimc.h"
 #include "settings.h"
 #include "fileop.h"
@@ -9161,9 +9162,9 @@ void WiiMenu()
     {
         u32 ios = IOS_GetVersion();
 
-        if(!WiiMCSupportedIOS(ios))
+        if(!SupportedIOS(ios))
             ErrorPrompt("The current IOS is unsupported. Functionality and/or stability may be adversely affected.");
-        //else if(!WiiMCSaneIOS(ios))
+        //else if(!SaneIOS(ios))
             //ErrorPrompt("The current IOS has been altered (fake-signed). Functionality and/or stability may be adversely affected.");
     }
 

@@ -6,9 +6,6 @@
     <release_date>20261230</release_date>
     <short_description>Media player for the Wii</short_description>
     <long_description>Plays videos, music, and online media on the Wii
-- Based on WiiMC 3.0.0 by SuperrSonic
-- Originally made by Tantric &amp; rodries
-- Includes improvements &amp; fixes by DeltaResero
 - Reads SD cards &amp; USB drives in FAT32, exFAT, or NTFS
 - Streams from SMB &amp; FTP shares, online radio, &amp; YouTube
 - Supports Wii Remote, C/GC Controller, &amp; USB keyboard

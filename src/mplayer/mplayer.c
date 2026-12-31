@@ -5145,7 +5145,6 @@ sync_interlace = 0;
 
 //if (controlledbygui == 0) // If using 576p it causes the TV to display info each time a video has ended.
   //   VIDEO_SetBlack(TRUE);
-DisableVideoImg();
 save_restore_point(fileplaying, partitionlabelplaying);
 end_film_error=stream_error(mpctx->stream);
 printf("mplayer: end film. UNINIT. err: %i\n",stream_error(mpctx->stream));

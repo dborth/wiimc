@@ -171,7 +171,7 @@ export OUTPUT	:=	$(CURDIR)/$(TARGETDIR)/$(TARGET)
 #---------------------------------------------------------------------------------
 $(BUILD): $(EXTLIBS) $(FFMPEGLIBS)
 	@[ -d $(TARGETDIR) ] || mkdir -p $(TARGETDIR)
-	cd src/mplayer; $(MAKE) -f Makefile; cd ../..
+	$(MAKE) -C src/mplayer -f Makefile
 	@[ -d $@ ] || mkdir -p $@
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 
@@ -255,7 +255,7 @@ clean:
 	$(BUILD)/*.o $(BUILD)/*.s
 	@rm -fr $(OUTPUT).elf $(OUTPUT).dol
 	rm -rf $(EXTPREFIX) $(EXTBUILD)
-	cd src/mplayer; $(MAKE) -f Makefile wiiclean
+	$(MAKE) -C src/mplayer -f Makefile wiiclean
 	$(MAKE) -C extras/forwarder clean
 
 #---------------------------------------------------------------------------------

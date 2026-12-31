@@ -1,14 +1,14 @@
 /****************************************************************************
- * libwiigui
+ * libgui
  *
  * Tantric 2009-2012
  *
- * gui_image.cpp
+ * GuiImage.cpp
  *
  * GUI class definitions
  ***************************************************************************/
 
-#include "gui.h"
+#include "Gui.h"
 
 static u64 timeprev;
 static u64 now;

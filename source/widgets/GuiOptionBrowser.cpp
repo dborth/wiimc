@@ -1,14 +1,14 @@
 /****************************************************************************
- * libwiigui
+ * libgui
  *
  * Tantric 2009-2012
  *
- * gui_optionbrowser.cpp
+ * GuiOptionBrowser.cpp
  *
  * GUI class definitions
  ***************************************************************************/
 
-#include "gui.h"
+#include "../libgui/Gui.h"
 #include "filebrowser.h"
 
 /**

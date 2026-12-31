@@ -1,16 +1,16 @@
 /****************************************************************************
- * libwiigui
+ * libgui
  *
  * Tantric 2009-2012
  *
- * gui_imagedata.cpp
+ * GuiImageData.cpp
  *
  * GUI class definitions
  ***************************************************************************/
 
 #include "../utils/pngu.h"
 #include "../utils/jmemsrc.h"
-#include "gui.h"
+#include "Gui.h"
 
 /**
  * Constructor for the GuiImageData class.

@@ -22,7 +22,7 @@
 #include "video.h"
 #include "input.h"
 #include "settings.h"
-#include "libwiigui/gui.h"
+#include "libgui/Gui.h"
 #include "input/input.h"
 #include "osdep/gx_supp.h"
 #include "utils/3ds.h"

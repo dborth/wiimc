@@ -21,7 +21,7 @@ MPLAYER		:=	$(CURDIR)/source/mplayer
 TARGET		:=	wiimc
 TARGETDIR	:=	executables
 BUILD		:=	build
-SOURCES		:=	source source/libwiigui source/utils source/utils/unzip
+SOURCES		:=	source source/libgui source/widgets source/utils source/utils/unzip
 DATA		:=	source/images source/lang source/fonts
 INCLUDES	:=	source source/mplayer
 

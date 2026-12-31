@@ -1,14 +1,14 @@
 /****************************************************************************
- * libwiigui
+ * libgui
  *
  * Tantric 2009-2012
  *
- * gui_trigger.cpp
+ * GuiTrigger.cpp
  *
  * GUI class definitions
  ***************************************************************************/
 
-#include "gui.h"
+#include "Gui.h"
 #include <ogc/lwp_watchdog.h>
 #include <gctypes.h>
 

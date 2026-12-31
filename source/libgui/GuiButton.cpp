@@ -1,14 +1,14 @@
 /****************************************************************************
- * libwiigui
+ * libgui
  *
  * Tantric 2009-2012
  *
- * gui_button.cpp
+ * GuiButton.cpp
  *
  * GUI class definitions
  ***************************************************************************/
 
-#include "gui.h"
+#include "Gui.h"
 /**
  * Constructor for the GuiButton class.
  */

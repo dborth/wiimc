@@ -22,7 +22,7 @@
 #include "utils/ftp_devoptab.h"
 #include "utils/http.h"
 #include "utils/gettext.h"
-#include "libwiigui/gui.h"
+#include "libgui/Gui.h"
 #include "utils/3ds.h"
 
 extern bool want3DS;

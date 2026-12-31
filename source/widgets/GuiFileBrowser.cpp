@@ -1,14 +1,14 @@
 /****************************************************************************
- * libwiigui
+ * libgui
  *
  * Tantric 2009-2012
  *
- * gui_filebrowser.cpp
+ * GuiFileBrowser.cpp
  *
  * GUI class definitions
  ***************************************************************************/
 
-#include "gui.h"
+#include "../libgui/Gui.h"
 #include "filebrowser.h"
 
 GuiFileBrowser::GuiFileBrowser(int w, int s)

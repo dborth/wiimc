@@ -1,14 +1,14 @@
 /****************************************************************************
- * libwiigui
+ * libgui
  *
  * Tantric 2009-2012
  *
- * gui_tooltip.cpp
+ * GuiTooltip.cpp
  *
  * GUI class definitions
  ***************************************************************************/
 
-#include "gui.h"
+#include "Gui.h"
 
 static GuiImageData *tooltipLeft = NULL;
 static GuiImageData *tooltipTile = NULL;

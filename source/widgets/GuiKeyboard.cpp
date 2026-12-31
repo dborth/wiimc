@@ -1,14 +1,14 @@
 /****************************************************************************
- * libwiigui
+ * libgui
  *
  * Tantric 2009-2012
  *
- * gui_keyboard.cpp
+ * GuiKeyboard.cpp
  *
  * GUI class definitions
  ***************************************************************************/
 
-#include "gui.h"
+#include "../libgui/Gui.h"
 #include "../input.h"
 
 // how wide the text in the box can be

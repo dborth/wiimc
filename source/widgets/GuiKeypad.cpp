@@ -1,14 +1,14 @@
 /****************************************************************************
- * libwiigui
+ * libgui
  *
  * Tantric 2009-2012
  *
- * gui_keypad.cpp
+ * GuiKeypad.cpp
  *
  * GUI class definitions
  ***************************************************************************/
 
-#include "gui.h"
+#include "../libgui/Gui.h"
 
 static char tmptxt[MAX_KEYBOARD_DISPLAY];
 

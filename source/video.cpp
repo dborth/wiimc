@@ -15,7 +15,7 @@
 #include <wiiuse/wpad.h>
 
 #include "input.h"
-#include "libwiigui/gui.h"
+#include "libgui/Gui.h"
 #include "menu.h"
 #include "wiimc.h"
 #include "utils/mem2_manager.h"

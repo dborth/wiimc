@@ -1,14 +1,14 @@
 /****************************************************************************
- * libwiigui
+ * libgui
  *
  * Tantric 2009-2012
  *
- * gui_text.cpp
+ * GuiText.cpp
  *
  * GUI class definitions
  ***************************************************************************/
 
-#include "gui.h"
+#include "Gui.h"
 #include "../utils/gettext.h"
 
 static GXColor presetColor = (GXColor){255, 255, 255, 255};

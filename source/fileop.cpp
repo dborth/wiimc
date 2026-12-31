@@ -44,7 +44,7 @@ extern "C" {
 #include "filebrowser.h"
 #include "settings.h"
 #include "musicplaylist.h"
-#include "libwiigui/gui.h"
+#include "libgui/Gui.h"
 #include "utils/http.h"
 #include "utils/gettext.h"
 

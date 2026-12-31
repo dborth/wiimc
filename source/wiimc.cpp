@@ -25,7 +25,7 @@
 #include "video.h"
 #include "networkop.h"
 #include "menu.h"
-#include "libwiigui/gui.h"
+#include "libgui/Gui.h"
 #include "input.h"
 #include "filelist.h"
 #include "fileop.h"

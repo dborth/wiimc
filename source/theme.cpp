@@ -9,7 +9,7 @@
 #include <gccore.h>
 #include <string.h>
 
-#include "libwiigui/gui.h"
+#include "libgui/Gui.h"
 #include "theme.h"
 #include "theme_background.h"
 #include "theme_art.h"

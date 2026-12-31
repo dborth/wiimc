@@ -109,7 +109,7 @@ static int usb_open  ( dvdcss_t, char const * );
 static int usb_seek  ( dvdcss_t, int );
 static int usb_read  ( dvdcss_t, void *, int );
 static int usb_readv ( dvdcss_t, struct iovec *, int );
-static const DISC_INTERFACE *usb = &__io_usbstorage;
+static DISC_INTERFACE *usb = &__io_usbstorage;
 #endif
 
 #ifdef WIN32
@@ -1295,7 +1295,7 @@ static int usb_open(dvdcss_t dvdcss, char const * psz_device)
         return -1;
     }
 
-    if (usb->isInserted() == 0 || USBStorage_IsDVD() == 0)
+    if (usb->isInserted(usb) == 0 || USBStorage_IsDVD() == 0)
         return -1;
 
     if(!read_buffer)
@@ -1321,7 +1321,7 @@ static int __read(dvdcss_t dvdcss, void *ptr, int start, int sectors)
         return sectors;
     }
 
-    if (!usb->readSectors(start, BUFFER_SECTOR_SIZE, read_buffer))
+    if (!usb->readSectors(usb, start, BUFFER_SECTOR_SIZE, read_buffer))
     {
         cache_sectors = 0;
         return -1;

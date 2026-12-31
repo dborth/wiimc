@@ -7,7 +7,7 @@ ifeq ($(strip $(DEVKITPPC)),)
 $(error "Please set DEVKITPPC in your environment. export DEVKITPPC=<path to>devkitPPC")
 endif
 
-include $(DEVKITPPC)/wii_rules
+include $(DEVKITPRO)/libogc2/wii_rules
 export	FREETYPE_CFLAGS 	:=	`$(DEVKITPRO)/portlibs/ppc/bin/powerpc-eabi-pkg-config --cflags freetype2`
 export	FREETYPE_LIBS	:=	`$(DEVKITPRO)/portlibs/ppc/bin/powerpc-eabi-pkg-config --libs freetype2`
 
@@ -53,13 +53,14 @@ LDFLAGS		+=	-Wl,--wrap=__syscall_gettod_r,--wrap=__syscall_clock_gettime
 # any extra libraries we wish to link with the project
 #---------------------------------------------------------------------------------
 LIBS    := -lmplayerwii -lavformat -lavcodec -lswscale -lswresample -lavutil \
-                        -lmbedtls -lmbedx509 -lmbedcrypto \
+                        -lmbedtls -lmbedx509 -lmbedcrypto -lnetcompat \
                         -ljpeg -ldi -liso9660 -liconv -lpng -lz -lmxml $(FREETYPE_LIBS) \
                         -lfat -lwiikeyboard -lwiiuse -lbte -logc -ltinysmb
 
 ifeq ($(ENABLE_NTFS), 1)
 CFLAGS += -DWANT_NTFS
-LIBS += -lntfs
+# ahead of libfat and libogc, which it uses
+LIBS := $(subst -lfat,-lntfs -lfat,$(LIBS))
 endif
 
 ifeq ($(ENABLE_EXT2), 1)
@@ -89,10 +90,12 @@ export OUTPUT	:=	$(CURDIR)/$(TARGETDIR)/$(TARGET)
 LIBSRC		:=	$(CURDIR)/src/lib
 EXTBUILD	:=	$(CURDIR)/$(BUILD)/external-build
 export EXTPREFIX :=	$(CURDIR)/$(BUILD)/external
-EXTLIBS		:=	$(EXTPREFIX)/lib/libntfs.a $(EXTPREFIX)/lib/libiconv.a
-# libdvm and FatFs, built as libfat.a in place of devkitPro's package
-LIBDVM		:=	$(LIBSRC)/libdvm
-EXTLIBS		+=	$(EXTPREFIX)/lib/libfat.a
+EXTLIBS		:=	$(EXTPREFIX)/lib/libiconv.a
+# BSD sockets over libogc2's, for FFmpeg's https
+NETCOMPAT	:=	$(LIBSRC)/netcompat
+NETCOMPATLIB	:=	$(EXTPREFIX)/lib/libnetcompat.a
+NETCOMPATHDRS	:=	$(wildcard $(NETCOMPAT)/include/*.h $(NETCOMPAT)/include/*/*.h)
+EXTLIBS		+=	$(NETCOMPATLIB)
 # mbedTLS: library sources split into the three archives upstream builds
 MBEDTLS		:=	$(LIBSRC)/mbedtls
 MBEDTLSLIBS	:=	$(EXTPREFIX)/lib/libmbedtls.a $(EXTPREFIX)/lib/libmbedx509.a $(EXTPREFIX)/lib/libmbedcrypto.a
@@ -113,11 +116,6 @@ FFSRC		:=	$(LIBSRC)/ffmpeg
 FFBUILD		:=	$(EXTBUILD)/ffmpeg
 FFMPEGLIBS	:=	$(foreach lib,avformat avcodec swscale swresample avutil,$(EXTPREFIX)/lib/lib$(lib).a)
 FFMPEGFILES	:=	$(wildcard $(addprefix $(FFSRC)/,lib*/*.[chS] lib*/*/*.[chS] lib*/*/*/*.[chS]))
-DVMOBJS		:=	$(addprefix $(EXTBUILD)/libdvm/,\
-					$(addprefix source/,dvm_disc.o dvm_cache.o dvm_volume.o dvm_prober.o \
-						fat_wrappers.o fat_driver.o dvm_libogc.o) \
-					$(addprefix fatfs/source/,ff.o ffunicode.o))
-NTFSOBJS	:=	$(patsubst %.c,$(EXTBUILD)/libntfs/%.o,$(notdir $(wildcard src/lib/libntfs/source/*.c)))
 
 export VPATH	:=	$(foreach dir,$(SOURCES),$(CURDIR)/$(dir)) \
 					$(foreach dir,$(DATA),$(CURDIR)/$(dir))
@@ -153,9 +151,7 @@ export HFILES := $(addsuffix .h,$(subst .,_,$(BINFILES)))
 #---------------------------------------------------------------------------------
 # build a list of include paths
 #---------------------------------------------------------------------------------
-# libdvm's fat.h and dvm.h come before the installed ones
-export INCLUDE	:=	-I$(LIBDVM)/include \
-					$(foreach dir,$(INCLUDES), -iquote $(CURDIR)/$(dir)) \
+export INCLUDE	:=	$(foreach dir,$(INCLUDES), -iquote $(CURDIR)/$(dir)) \
 					$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
 					-I$(CURDIR)/$(BUILD) \
 					-I$(EXTPREFIX)/include \
@@ -165,9 +161,8 @@ export INCLUDE	:=	-I$(LIBDVM)/include \
 # build a list of library paths
 #---------------------------------------------------------------------------------
 
-# $(EXTPREFIX) is first, so -lfat finds the one built here, not devkitPro's
-export LIBPATHS	:= -L$(EXTPREFIX)/lib -L$(LIBOGC_LIB) \
-				$(foreach dir,$(LIBDIRS),-L$(dir)/lib) \
+export LIBPATHS	:= -L$(LIBOGC_LIB) $(foreach dir,$(LIBDIRS),-L$(dir)/lib) \
+				-L$(EXTPREFIX)/lib \
 				-L$(MPLAYER)/
 
 export OUTPUT	:=	$(CURDIR)/$(TARGETDIR)/$(TARGET)
@@ -181,28 +176,6 @@ $(BUILD): $(EXTLIBS) $(FFMPEGLIBS)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 
 #---------------------------------------------------------------------------------
-$(EXTBUILD)/libntfs/%.o: $(LIBSRC)/libntfs/source/%.c
-	@mkdir -p $(@D)
-	$(CC) -O2 -Wall -Wno-address-of-packed-member -fno-asynchronous-unwind-tables \
-		$(MACHDEP) $(PREFIXMAP) -D__wii__ -DHAVE_CONFIG_H -I$(LIBSRC)/libntfs/include -I$(LIBOGC_INC) -c $< -o $@
-
-$(EXTPREFIX)/lib/libntfs.a: $(NTFSOBJS)
-	@mkdir -p $(@D) $(EXTPREFIX)/include
-	rm -f $@
-	$(AR) -rc $@ $^
-	cp $(LIBSRC)/libntfs/include/ntfs.h $(EXTPREFIX)/include/
-
-$(EXTBUILD)/libdvm/%.o: $(LIBDVM)/%.c
-	@mkdir -p $(@D)
-	$(CC) -O2 -Wall $(MACHDEP) $(PREFIXMAP) -D__wii__ -DFF_MAX_SS=4096 \
-		-DLIBDVM_BUFFER_ALIGN=32 -DLIBDVM_WITH_DETECT_SECTOR_SHIFT \
-		-I$(LIBDVM)/include -I$(LIBDVM)/fatfs/source -I$(LIBOGC_INC) -c $< -o $@
-
-$(EXTPREFIX)/lib/libfat.a: $(DVMOBJS)
-	@mkdir -p $(@D)
-	rm -f $@
-	$(AR) -rc $@ $^
-
 # libiconv: only libcharset and lib/ are built
 $(EXTPREFIX)/lib/libiconv.a:
 	@rm -rf $(EXTBUILD)/libiconv; mkdir -p $(EXTBUILD)/libiconv
@@ -211,6 +184,15 @@ $(EXTPREFIX)/lib/libiconv.a:
 	$(MAKE) -C $(EXTBUILD)/libiconv/lib
 	$(MAKE) -C $(EXTBUILD)/libiconv/lib install-lib libdir=$(EXTPREFIX)/lib includedir=$(EXTPREFIX)/include
 	cp $(EXTBUILD)/libiconv/include/iconv.h.inst $(EXTPREFIX)/include/iconv.h
+
+# the headers go in their own folder, which only FFmpeg searches
+$(NETCOMPATLIB): $(NETCOMPAT)/netcompat.c $(NETCOMPATHDRS)
+	@mkdir -p $(@D) $(EXTBUILD)/netcompat $(EXTPREFIX)/include/netcompat
+	cp -r $(NETCOMPAT)/include/. $(EXTPREFIX)/include/netcompat/
+	$(CC) -O2 -Wall $(MACHDEP) $(PREFIXMAP) -I$(NETCOMPAT)/include -I$(LIBOGC_INC) \
+		-c $< -o $(EXTBUILD)/netcompat/netcompat.o
+	rm -f $@
+	$(AR) -rc $@ $(EXTBUILD)/netcompat/netcompat.o
 
 # mbedTLS, configured by its committed include/mbedtls/mbedtls_config.h;
 # libmbedcrypto also gets the Wii's clock and entropy source
@@ -243,7 +225,7 @@ $(MBEDTLSLIBS): $(MBEDTLSHDR)
 
 # FFmpeg 9: reconfigured from scratch when its options change, rebuilt and
 # reinstalled when any of its sources change. VPATH is WiiMC's, not FFmpeg's.
-$(FFBUILD)/ffbuild/config.mak: $(LIBSRC)/ffmpeg-wii.mak $(FFSRC)/configure $(MBEDTLSLIBS)
+$(FFBUILD)/ffbuild/config.mak: $(LIBSRC)/ffmpeg-wii.mak $(FFSRC)/configure $(MBEDTLSLIBS) $(NETCOMPATLIB)
 	@rm -rf $(FFBUILD); mkdir -p $(FFBUILD)
 	cd $(FFBUILD) && $(FFSRC)/configure $(FFMPEG_CONFIGURE) > configure.log || { tail -30 configure.log; false; }
 	# keep the configure line, with its local paths, out of the binary
@@ -257,9 +239,9 @@ $(wordlist 2,$(words $(FFMPEGLIBS)),$(FFMPEGLIBS)): $(firstword $(FFMPEGLIBS))
 	@:
 
 #---------------------------------------------------------------------------------
-# the channel forwarder in extras/, which links the libntfs and libfat built here
-forwarder: $(EXTPREFIX)/lib/libntfs.a $(EXTPREFIX)/lib/libfat.a
-	$(MAKE) -C extras/forwarder LIBDVM=$(LIBDVM)
+# the channel forwarder in extras/
+forwarder:
+	$(MAKE) -C extras/forwarder
 
 #---------------------------------------------------------------------------------
 test:

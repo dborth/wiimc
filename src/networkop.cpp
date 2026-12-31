@@ -27,11 +27,6 @@
 
 extern bool want3DS;
 
-// libogc's BSD socket layer (socket(), connect(), ...), which FFmpeg's https
-// uses, needs its "soc:" device; only if_configex() registers it, not
-// net_init_async(), and no libogc header declares it
-extern "C" int socInit(void);
-
 /****************************************************************************
  * Host name lookups
  *
@@ -40,7 +35,7 @@ extern "C" int socInit(void);
  * thumbnail and a video stream, say) leave each other's pointers half
  * converted, and reading them faults. The DOL is linked with
  * --wrap=net_gethostbyname, so every lookup comes here: WiiMC's, MPlayer's,
- * and FFmpeg's through libogc's gethostbyname(). They run one at a time, and
+ * and FFmpeg's through netcompat's gethostbyname(). They run one at a time, and
  * each answer is copied to a slot of its own, which its caller has read long
  * before the lookups come round to that slot again.
  ***************************************************************************/
@@ -161,7 +156,6 @@ static void * netcb (void *arg)
                 if (hostip.s_addr)
                 {
                     strcpy(wiiIP, inet_ntoa(hostip));
-                    socInit();
 
                     // once, before anything uses the network, so the first
                     // https connection already has the right time

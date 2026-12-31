@@ -175,13 +175,7 @@ static int open_f(stream_t *stream, int mode, void *opts, int *file_format)
      * without that file no https connection can succeed. */
     if (!strncmp(filename, "https:", 6)) {
         extern char appPath[];
-        extern int socInit(void);
         char ca_file[1024];
-        /* FFmpeg's tcp uses libogc's BSD sockets, whose "soc:" device
-         * only socInit() registers. WiiMC's network thread calls it once
-         * the network is up, but a URL given on the command line can be
-         * opened before that; socInit() does nothing if it already ran. */
-        socInit();
         snprintf(ca_file, sizeof(ca_file), "%s/cacert.pem", appPath);
         if (access(ca_file, R_OK) != 0)
             mp_msg(MSGT_OPEN, MSGL_ERR, "[ffmpeg] https needs a CA bundle at %s to verify servers\n", ca_file);

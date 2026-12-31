@@ -21,8 +21,8 @@
 
 #include "fileop.h"
 
-static const DISC_INTERFACE* sd = &__io_wiisd;
-static const DISC_INTERFACE* usb = &__io_usbstorage;
+static DISC_INTERFACE* sd = &__io_wiisd;
+static DISC_INTERFACE* usb = &__io_usbstorage;
 
 enum {
     DEVICE_SD,
@@ -158,10 +158,10 @@ static void AddPartition(sec_t sector, int device, int type, int *devnum)
     for(i=0; i < *devnum; i++)
         if(part[device][i].sector == sector) return; // to avoid mount same partition again
 
-    DISC_INTERFACE *disc = (DISC_INTERFACE *)sd;
+    DISC_INTERFACE *disc = sd;
 
     if(device == DEVICE_USB)
-        disc = (DISC_INTERFACE *)usb;
+        disc = usb;
 
     char mount[10];
     sprintf(mount, "%s%i", prefix[device], *devnum+1);
@@ -210,9 +210,9 @@ static int FindPartitions(int device)
     DISC_INTERFACE *interface;
 
     if(device == DEVICE_SD)
-        interface = (DISC_INTERFACE *)sd;
+        interface = sd;
     else
-        interface = (DISC_INTERFACE *)usb;
+        interface = usb;
 
     MASTER_BOOT_RECORD mbr;
     PARTITION_RECORD *partition = NULL;
@@ -228,7 +228,7 @@ static int FindPartitions(int device)
     } sector;
 
     // Read the first sector on the device
-    if (!interface->readSectors(0, 1, &sector.buffer))
+    if (!interface->readSectors(interface, 0, 1, &sector.buffer))
     {
         errno = EIO;
         return -1;
@@ -262,7 +262,7 @@ static int FindPartitions(int device)
                     debug_printf("Partition %i: Claims to be NTFS\n", i + 1);
 
                     // Read and validate the NTFS partition
-                    if (interface->readSectors(part_lba, 1, &sector))
+                    if (interface->readSectors(interface, part_lba, 1, &sector))
                     {
                         debug_printf("sector.boot.oem_id: 0x%x\n", sector.boot.oem_id);
                         debug_printf("NTFS_OEM_ID: 0x%x\n", NTFS_OEM_ID);
@@ -290,7 +290,7 @@ static int FindPartitions(int device)
                     do
                     {
                         // Read and validate the extended boot record
-                        if (interface->readSectors(ebr_lba + next_erb_lba, 1, &sector))
+                        if (interface->readSectors(interface, ebr_lba + next_erb_lba, 1, &sector))
                         {
                             if (sector.ebr.signature == EBR_SIGNATURE)
                             {
@@ -316,7 +316,7 @@ static int FindPartitions(int device)
                                     AddPartition(part_lba, device, T_EXT2, &devnum);
                                 }
                                 // Check if this partition has a valid NTFS boot record
-                                else if (interface->readSectors(part_lba, 1, &sector))
+                                else if (interface->readSectors(interface, part_lba, 1, &sector))
                                 {
                                     if (sector.boot.oem_id == NTFS_OEM_ID)
                                     {
@@ -370,7 +370,7 @@ static int FindPartitions(int device)
                 {
                     // Check if this partition has a valid NTFS boot record anyway,
                     // it might be misrepresented due to a lazy partition editor
-                    if (interface->readSectors(part_lba, 1, &sector))
+                    if (interface->readSectors(interface, part_lba, 1, &sector))
                     {
                         if (sector.boot.oem_id == NTFS_OEM_ID)
                         {
@@ -410,7 +410,7 @@ static int FindPartitions(int device)
         // As a last-ditched effort, search the first 64 sectors of the device for stray NTFS/FAT partitions
         for (i = 0; i < 64; i++)
         {
-            if (interface->readSectors(i, 1, &sector))
+            if (interface->readSectors(interface, i, 1, &sector))
             {
                 if (sector.boot.oem_id == NTFS_OEM_ID)
                 {
@@ -468,9 +468,9 @@ static void UnmountPartitions(int device)
     }
 
     if(device == DEVICE_SD)
-        sd->shutdown();
+        sd->shutdown(sd);
     else
-        usb->shutdown();
+        usb->shutdown(usb);
 }
 
 /****************************************************************************
@@ -482,7 +482,7 @@ static void UnmountPartitions(int device)
 
 static bool MountPartitions(int device)
 {
-    const DISC_INTERFACE* disc = NULL;
+    DISC_INTERFACE* disc = NULL;
 
     switch(device)
     {
@@ -506,7 +506,7 @@ bool MountDevice(int device)
 {
     if(device == DEVICE_SD)
     {
-        if(sd->startup() && sd->isInserted())
+        if(sd->startup(sd) && sd->isInserted(sd))
         {
             MountPartitions(DEVICE_SD);
             return true;
@@ -516,7 +516,7 @@ bool MountDevice(int device)
     {
         usleep(250000); // 1/4 sec
 
-        if(usb->startup() && usb->isInserted())
+        if(usb->startup(usb) && usb->isInserted(usb))
         {
             MountPartitions(DEVICE_USB);
             return true;

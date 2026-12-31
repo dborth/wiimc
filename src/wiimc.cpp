@@ -145,7 +145,7 @@ static void ShutdownCB()
     ActivateExitThread();
 }
 
-static void ResetCB(u32 irq, void *ctx)
+static void ResetCB()
 {
     ExitRequested = true;
     ActivateExitThread();
@@ -168,11 +168,11 @@ static void SaveLogToSD()
 {
     char _file[128];
     FILE *fp;
-    const DISC_INTERFACE* sd = &__io_wiisd;
+    DISC_INTERFACE* sd = &__io_wiisd;
 
     if(WiiSettings.debug != 1) return;
 
-    sd->startup();
+    sd->startup(sd);
 
     if(!fatMount("sdlog",sd,0,2,64)) return;
 

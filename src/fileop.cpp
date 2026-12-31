@@ -65,9 +65,9 @@ dvdcss_t dvdcss = NULL;
 
 static char prefix[2][4] = { "sd", "usb" };
 
-static const DISC_INTERFACE* sd = &__io_wiisd;
-static const DISC_INTERFACE* usb = &__io_usbstorage;
-static const DISC_INTERFACE* dvd = &__io_wiidvd;
+static DISC_INTERFACE* sd = &__io_wiisd;
+static DISC_INTERFACE* usb = &__io_usbstorage;
+static DISC_INTERFACE* dvd = &__io_wiidvd;
 
 // folder parsing thread
 static lwp_t parsethread = LWP_THREAD_NULL;
@@ -111,7 +111,7 @@ static void * usbwakecallback (void *arg)
     // the drive can take a moment to show up again after the reset
     while(diff_sec(start, gettime()) < 5)
     {
-        if(usb->startup() && usb->isInserted())
+        if(usb->startup(usb) && usb->isInserted(usb))
             break;
         usleep(250000); // 1/4 sec
     }
@@ -151,10 +151,10 @@ static void * devicecallback (void *arg)
     {
         if(isInserted[DEVICE_SD])
         {
-            if(!sd->isInserted()) // device was removed
+            if(!sd->isInserted(sd)) // device was removed
             {
                 UnmountPartitions(DEVICE_SD);
-                sd->shutdown();
+                sd->shutdown(sd);
 
                 if(strlen(loadedFile) > 2 && strncmp(loadedFile, "sd", 2) == 0)
                 {
@@ -165,7 +165,7 @@ static void * devicecallback (void *arg)
                 devicesChanged = true;
             }
         }
-        else if(sd->startup() && sd->isInserted()) // device was inserted
+        else if(sd->startup(sd) && sd->isInserted(sd)) // device was inserted
         {
             MountPartitions(DEVICE_SD, SILENT);
             isInserted[DEVICE_SD] = true;
@@ -174,10 +174,10 @@ static void * devicecallback (void *arg)
 
         if(isInserted[DEVICE_USB])
         {
-            if(!usb->isInserted()) // device was removed
+            if(!usb->isInserted(usb)) // device was removed
             {
                 UnmountPartitions(DEVICE_USB);
-                usb->shutdown();
+                usb->shutdown(usb);
 
                 if(strlen(loadedFile) > 3 && (strncmp(loadedFile, "usb", 3) == 0 ||
                     (strncmp(loadedFile, "dvd", 3) == 0 && strcmp(loadedDevice, "/dev/usb") == 0)))
@@ -191,7 +191,7 @@ static void * devicecallback (void *arg)
                 devicesChanged = true;
             }
         }
-        else if(!usbWaking && usb->startup() && usb->isInserted()) // device was inserted
+        else if(!usbWaking && usb->startup(usb) && usb->isInserted(usb)) // device was inserted
         {
             MountPartitions(DEVICE_USB, SILENT);
             isInserted[DEVICE_USB] = true;
@@ -200,7 +200,7 @@ static void * devicecallback (void *arg)
 
         if(isInserted[DEVICE_DVD])
         {
-            if(!dvd->isInserted())
+            if(!dvd->isInserted(dvd))
             {
                 dvdLastUsed = 0;
                 isInserted[DEVICE_DVD] = false;
@@ -225,7 +225,7 @@ static void * devicecallback (void *arg)
                 }
             }
         }
-        else if(!WiiSettings.dvdDisabled && dvd->isInserted())
+        else if(!WiiSettings.dvdDisabled && dvd->isInserted(dvd))
         {
             isInserted[DEVICE_DVD] = true;
             devicesChanged = true;
@@ -452,7 +452,7 @@ static u32 le32(const u8 *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((u32)
 
 // The label of a FAT or exFAT partition mounted as mount. FAT keeps it in
 // the root folder or, failing that, in the boot sector, and is read here.
-static void GetFATVolumeLabel(const char *mount, const DISC_INTERFACE *disc, sec_t start, char *label)
+static void GetFATVolumeLabel(const char *mount, DISC_INTERFACE *disc, sec_t start, char *label)
 {
     u8 buf[BYTES_PER_SECTOR] ATTRIBUTE_ALIGN (32);
     char bpblabel[12];
@@ -462,7 +462,7 @@ static void GetFATVolumeLabel(const char *mount, const DISC_INTERFACE *disc, sec
 
     label[0] = 0;
 
-    if(!disc->readSectors(start, 1, buf))
+    if(!disc->readSectors(disc, start, 1, buf))
         return;
 
     // exFAT keeps it in an entry of its own, which libdvm finds
@@ -498,7 +498,7 @@ static void GetFATVolumeLabel(const char *mount, const DISC_INTERFACE *disc, sec
 
     for(u32 s = 0; s < rootsecs && !found; s++)
     {
-        if(!disc->readSectors(root + s, 1, buf))
+        if(!disc->readSectors(disc, root + s, 1, buf))
             break;
 
         for(u32 e = 0; e < bps; e += 32)
@@ -535,7 +535,7 @@ static void AddPartition(sec_t sector, int device, int type, int *devnum)
     for(i=0; i < *devnum; i++)
         if(part[device][i].sector == sector) return; // to avoid mount same partition again
 
-    const DISC_INTERFACE *disc = sd;
+    DISC_INTERFACE *disc = sd;
 
     if(device == DEVICE_USB)
         disc = usb;
@@ -627,7 +627,7 @@ static int BootSectorType(const u8 *buf)
     return 0;
 }
 
-static bool ReadGPT(const DISC_INTERFACE *disc, int device, int *devnum, u8 *buf, u8 *boot)
+static bool ReadGPT(DISC_INTERFACE *disc, int device, int *devnum, u8 *buf, u8 *boot)
 {
     static const u8 unused[16] = { 0 };
     // an EFI system partition holds what a PC starts from, not media
@@ -638,7 +638,7 @@ static bool ReadGPT(const DISC_INTERFACE *disc, int device, int *devnum, u8 *buf
     // large those are. One sector read over a known pattern shows it.
     memset(buf, 0xA5, BYTES_PER_SECTOR);
 
-    if(!disc->readSectors(1, 1, buf) || memcmp(buf, "EFI PART", 8) != 0)
+    if(!disc->readSectors(disc, 1, 1, buf) || memcmp(buf, "EFI PART", 8) != 0)
         return false;
 
     u32 secsize = BYTES_PER_SECTOR;
@@ -671,7 +671,7 @@ static bool ReadGPT(const DISC_INTERFACE *disc, int device, int *devnum, u8 *buf
 
     for(u32 i = 0; i < count; i++)
     {
-        if(i % perSector == 0 && !disc->readSectors((sec_t)entries + i / perSector, 1, buf))
+        if(i % perSector == 0 && !disc->readSectors(disc, (sec_t)entries + i / perSector, 1, buf))
             break;
 
         const u8 *entry = buf + (i % perSector) * entrySize;
@@ -687,7 +687,7 @@ static bool ReadGPT(const DISC_INTERFACE *disc, int device, int *devnum, u8 *buf
         if(first < 2 || last < first || last > 0xFFFFFFFFULL)
             continue;
 
-        if(!disc->readSectors((sec_t)first, 1, boot))
+        if(!disc->readSectors(disc, (sec_t)first, 1, boot))
             continue;
 
         int type = BootSectorType(boot);
@@ -706,7 +706,7 @@ static bool ReadGPT(const DISC_INTERFACE *disc, int device, int *devnum, u8 *buf
  * first sector then hold only a stand-in. Returns false when the drive has
  * no such table.
  ***************************************************************************/
-static bool FindGPTPartitions(const DISC_INTERFACE *disc, int device, int *devnum)
+static bool FindGPTPartitions(DISC_INTERFACE *disc, int device, int *devnum)
 {
     // off the stack, which is the device thread's and already holds a sector
     u8 *buf = (u8 *)memalign(32, BYTES_PER_SECTOR * 2);
@@ -734,7 +734,7 @@ static int FindPartitions(int device)
         part[device][i].type = 0;
     }
 
-    const DISC_INTERFACE *interface;
+    DISC_INTERFACE *interface;
 
     if(device == DEVICE_SD)
         interface = sd;
@@ -761,7 +761,7 @@ static int FindPartitions(int device)
     }
 
     // Read the first sector on the device
-    if (!interface->readSectors(0, 1, &sector.buffer))
+    if (!interface->readSectors(interface, 0, 1, &sector.buffer))
     {
         errno = EIO;
         return -1;
@@ -795,7 +795,7 @@ static int FindPartitions(int device)
                     debug_printf("Partition %i: Claims to be NTFS or exFAT\n", i + 1);
 
                     // Read the boot sector, which tells them apart
-                    if (interface->readSectors(part_lba, 1, &sector))
+                    if (interface->readSectors(interface, part_lba, 1, &sector))
                     {
                         int type = BootSectorType(sector.buffer);
 
@@ -824,7 +824,7 @@ static int FindPartitions(int device)
                     do
                     {
                         // Read and validate the extended boot record
-                        if (interface->readSectors(ebr_lba + next_erb_lba, 1, &sector))
+                        if (interface->readSectors(interface, ebr_lba + next_erb_lba, 1, &sector))
                         {
                             if (sector.ebr.signature == EBR_SIGNATURE)
                             {
@@ -850,9 +850,9 @@ static int FindPartitions(int device)
                                     AddPartition(part_lba, device, T_EXT2, &devnum);
                                 }
                                 // Check if this partition has a valid NTFS boot record
-                                else if (interface->readSectors(part_lba, 1, &sector))
+                                else if (interface->readSectors(interface, part_lba, 1, &sector))
 #else
-                                if (interface->readSectors(part_lba, 1, &sector))
+                                if (interface->readSectors(interface, part_lba, 1, &sector))
 #endif
                                 {
                                     int type = BootSectorType(sector.buffer);
@@ -888,7 +888,7 @@ static int FindPartitions(int device)
                 {
                     // Check the boot sector anyway, as a lazy partition editor
                     // might have given the wrong type
-                    if (interface->readSectors(part_lba, 1, &sector))
+                    if (interface->readSectors(interface, part_lba, 1, &sector))
                     {
                         int type = BootSectorType(sector.buffer);
 
@@ -915,7 +915,7 @@ static int FindPartitions(int device)
         // As a last-ditched effort, search the first 64 sectors of the device for stray NTFS/FAT partitions
         for (i = 0; i < 64; i++)
         {
-            if (interface->readSectors(i, 1, &sector))
+            if (interface->readSectors(interface, i, 1, &sector))
             {
                 int type = BootSectorType(sector.buffer);
 
@@ -1019,7 +1019,7 @@ static bool MountPartitions(int device, int silent)
 
 static bool Remount(int device, int silent)
 {
-    const DISC_INTERFACE *disc = NULL;
+    DISC_INTERFACE *disc = NULL;
 
     if(device == DEVICE_SD)
         disc = sd;
@@ -1037,7 +1037,7 @@ static bool Remount(int device, int silent)
     if(isInserted[device])
     {
         UnmountPartitions(device);
-        disc->shutdown();
+        disc->shutdown(disc);
 
         if(strlen(loadedFile) > 3 && strncmp(loadedFile, prefix[device], strlen(prefix[device])) == 0)
         {
@@ -1054,7 +1054,7 @@ static bool Remount(int device, int silent)
 
     usleep(250000); // 1/4 sec
 
-    if(disc->startup() && disc->isInserted())
+    if(disc->startup(disc) && disc->isInserted(disc))
     {
         mounted = true;
         MountPartitions(device, SILENT);
@@ -1076,7 +1076,7 @@ void FindAppPath()
 
     StartUSBWake();
 
-    if(sd->startup() && sd->isInserted())
+    if(sd->startup(sd) && sd->isInserted(sd))
     {
         isInserted[DEVICE_SD] = true;
         MountPartitions(DEVICE_SD, SILENT);
@@ -1095,7 +1095,7 @@ void FindAppPath()
 
     WaitUSBWake();
 
-    if(usb->startup() && usb->isInserted())
+    if(usb->startup(usb) && usb->isInserted(usb))
         isInserted[DEVICE_USB] = true;
 
     if(isInserted[DEVICE_USB])
@@ -1153,7 +1153,7 @@ static bool MountDVD(bool silent)
         if(!silent)
             ShowAction("Loading DVD...");
 
-        if(!dvd->isInserted())
+        if(!dvd->isInserted(dvd))
         {
             if(silent)
                 break;
@@ -1191,7 +1191,7 @@ void SetLastDVDMotorTime()
 
 bool StartDVDMotor()
 {
-    if(!dvd->isInserted())
+    if(!dvd->isInserted(dvd))
         return false;
 
     if(dvdLastUsed)
@@ -1213,7 +1213,7 @@ bool WakeupUSB()
         return true;
 
     char buf[BYTES_PER_SECTOR] ATTRIBUTE_ALIGN (32);
-    return usb->readSectors(0, 1, buf);
+    return usb->readSectors(usb, 0, 1, buf);
 }
 }
 

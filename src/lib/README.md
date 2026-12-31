@@ -2,72 +2,16 @@
 
 devkitPro doesn't package most of these for the Wii, so WiiMC carries
 copies of them here, with the local changes each section lists.
-The top-level Makefile builds libntfs, libdvm, mbedTLS, libiconv and FFmpeg
-into `build/external` (headers in `include/`, static libraries in `lib/`)
-before MPlayer and WiiMC, and never installs anything into `$DEVKITPRO`.
-`make clean` removes them.
+The top-level Makefile builds netcompat, mbedTLS, libiconv and FFmpeg into
+`build/external` (headers in `include/`, static libraries in `lib/`) before
+MPlayer and WiiMC, and never installs anything into `$DEVKITPRO`. `make clean`
+removes them.
 
-## libntfs
+libogc2's libdvm (libfat) and libntfs come with the toolchain.
 
-- Upstream: https://github.com/extremscorner/libntfs
-- Version: master, commit `f73a4d1ff9e2d6bd8fdc7c8caa3a74df74803103`
-  ("Updated to NTFS-3G 2026.9.28", 2026-09-29)
-- Fetched: 2026-10-09 (`git archive` of that commit, no `.git`)
-- Licence: GPL version 2 or later (`LICENSE`)
+## netcompat
 
-Local patch, so it builds against devkitPro's libogc 3 instead of libogc2:
-
-- `DISC_INTERFACE` hooks are called in devkitPro's form, without the
-  interface pointer as first argument.
-- Interface pointers are `const DISC_INTERFACE *`, because devkitPro
-  declares `__io_wiisd` and `__io_wiidvd` const. This changes the
-  prototypes of `ntfsMount`, `ntfsMountDevice` and `ntfsFindPartitions`.
-- devkitPro's `DISC_INTERFACE` has no `flush` hook, so `_NTFS_cache_flush`
-  and `ntfs_device_gekko_io_sync` stop after writing back dirty pages.
-- `source/cache2.c` carries a copy of libogc2's `SYS_IsDMAAddress`, which
-  libogc 3 lacks.
-- `source/types.h` includes `<gcbool.h>` for `BOOL`, `TRUE` and `FALSE`.
-- `source/ea.c` maps `makedev` to libogc 3's `mkdev`.
-
-## libdvm and FatFs
-
-- Upstream: https://github.com/devkitPro/libdvm and
-  https://github.com/devkitPro/fatfs-mod (ChaN's FatFs R0.15a with
-  devkitPro's changes)
-- Version: libdvm 2.1.0 (tag `v2.1.0`, commit
-  `3006b93714b2cac7e052dbc44903b3ef29d2965a`) and fatfs-mod 0.15.3 (tag
-  `v0.15.3`, commit `6d3e8f89202223bf70e957357dd31405b17d1f95`), the
-  sources of devkitPro's `libfat-ogc` 2.1.0-4 package
-- SHA-256 of the GitHub tarballs, as that package lists them:
-  `f3fc17671c8234b345a8b742252d4f26bbe481d8f73b6f990b0d820e97a0616f`
-  (libdvm) and
-  `26f55e648df6b5cc05204d9288b0c93d30572872c834c2a861b591bad1a3997f`
-  (fatfs-mod)
-- Fetched: 2026-11-15
-- Licence: libdvm is under the Zope Public License 2.1 (`COPYING`); FatFs
-  is under ChaN's own licence, which `fatfs/LICENSE.txt` copies from the
-  head of `ff.h`.
-- Laid out as the package builds it, with fatfs-mod in `fatfs/`. Trimmed
-  to the files a Wii build compiles: the GBA and DS sources
-  (`dvm_calico.c`, `dvm_libgba.c`, `nitrofs.c`, and `filesystem.h`),
-  FatFs's example `diskio.c` and `ffsystem.c`, its test program, and the
-  build files are removed.
-- Reads and writes SD cards and USB drives formatted FAT or exFAT.
-  The Makefile builds it as `libfat.a` with the package's options for
-  the Wii, in place of devkitPro's.
-
-Local changes:
-
-- `fatfs/source/ffconf.h` sets `FF_FS_EXFAT` to 1, which turns on exFAT,
-  and `FF_USE_FASTSEEK` to 1. `source/fat_driver.c` gives a file opened
-  to read and at least 1 MiB in size a map of its fragments, so seeking
-  back in it no longer follows its cluster chain from the start.
-- `source/fat_driver.c` defines `fatGetVolumeLabel`, which `fat.h`
-  declares. It gives the label in UTF-8, in up to 34 bytes.
-- Two fixes from libdvm's master after 2.1.0 (commits `4416c7af` and
-  `aa0b5aa7`): `FAT_setAttr` passes the attribute and mask to `f_chmod`
-  the right way round, and the partition prober reads its numbers with
-  `_dvmRead32`.
+WiiMC's own BSD sockets over libogc2's, for FFmpeg. See `netcompat/README`.
 
 ## libiconv
 

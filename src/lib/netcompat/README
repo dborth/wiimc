@@ -1,0 +1,5 @@
+BSD socket headers and functions over libogc2's net_* calls, for FFmpeg's
+https. libogc2 has no sys/socket.h of its own. Only what FFmpeg's tcp and
+tls protocols use is here. The headers are on FFmpeg's include path alone:
+WiiMC and MPlayer call net_* directly and include libogc2's network.h,
+which can't be mixed with these.

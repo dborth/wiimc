@@ -12,6 +12,7 @@
 #pragma once
 
 #include <gccore.h>
+#include "../drivers/Mesh.h"
 #include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,8 +60,11 @@ extern bool guiHideSelection;
 class GuiTrigger;
 bool GuiPointerOn(GuiTrigger *t);
 
-//!RGBA colour, under the name libgui's drivers give it
-typedef GXColor PixelColor;
+//!For handing a GUI colour to GX, until the video driver draws the GUI
+inline GXColor ToGXColor(const PixelColor & c)
+{
+    return (GXColor){c.r, c.g, c.b, c.a};
+}
 
 enum class ALIGN_H
 {

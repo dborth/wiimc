@@ -284,7 +284,7 @@ static void USBGeckoOutput()
 /****************************************************************************
  * IOS Check
  ***************************************************************************/
-bool SupportedIOS(u32 ios)
+bool WiiMCSupportedIOS(u32 ios)
 {
     if(ios == 58 || ios == 61 || ios == 202 || ios == 249)
         return true;
@@ -292,7 +292,7 @@ bool SupportedIOS(u32 ios)
     return false;
 }
 
-bool SaneIOS(u32 ios)
+bool WiiMCSaneIOS(u32 ios)
 {
     bool res = false;
     u32 num_titles=0;

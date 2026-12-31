@@ -526,21 +526,21 @@ int BrowserChangeFolder(bool updateDir, bool waitParse)
     int i;
     char tmp[200];
 
-    if(isInserted[DEVICE_SD])
+    if(isInserted[WIIMC_DEVICE_SD])
     {
         for(i=0; i < MAX_DEVICES; i++)
         {
-            if(part[DEVICE_SD][i].type > 0)
+            if(part[WIIMC_DEVICE_SD][i].type > 0)
             {
                 BROWSERENTRY *entry;
                 entry=AddEntryFiles();
 
-                snprintf(tmp, sizeof(tmp), "%s:", part[DEVICE_SD][i].mount);
+                snprintf(tmp, sizeof(tmp), "%s:", part[WIIMC_DEVICE_SD][i].mount);
                 entry->file = mem2_strdup(tmp, MEM2_BROWSER);
 
-                if(strlen(part[DEVICE_SD][i].name) > 0)
-                    snprintf(tmp, sizeof(tmp), "%s - %s", gettext("SD"), part[DEVICE_SD][i].name);
-                else if(i == 0 && part[DEVICE_SD][1].type == 0) // only one SD partition
+                if(strlen(part[WIIMC_DEVICE_SD][i].name) > 0)
+                    snprintf(tmp, sizeof(tmp), "%s - %s", gettext("SD"), part[WIIMC_DEVICE_SD][i].name);
+                else if(i == 0 && part[WIIMC_DEVICE_SD][1].type == 0) // only one SD partition
                     snprintf(tmp, sizeof(tmp), "SD Card");
                 else
                     snprintf(tmp, sizeof(tmp), "%s (%d)", gettext("SD Card"), i+1);
@@ -553,21 +553,21 @@ int BrowserChangeFolder(bool updateDir, bool waitParse)
         }
     }
 
-    if(isInserted[DEVICE_USB])
+    if(isInserted[WIIMC_DEVICE_USB])
     {
         for(i=0; i < MAX_DEVICES; i++)
         {
-            if(part[DEVICE_USB][i].type > 0)
+            if(part[WIIMC_DEVICE_USB][i].type > 0)
             {
                 BROWSERENTRY *entry;
                 entry=AddEntryFiles();
 
-                snprintf(tmp, sizeof(tmp), "%s:", part[DEVICE_USB][i].mount);
+                snprintf(tmp, sizeof(tmp), "%s:", part[WIIMC_DEVICE_USB][i].mount);
                 entry->file = mem2_strdup(tmp, MEM2_BROWSER);
 
-                if(strlen(part[DEVICE_USB][i].name) > 0)
-                    snprintf(tmp, sizeof(tmp), "%s - %s", gettext("USB"), part[DEVICE_USB][i].name);
-                else if(i == 0 && part[DEVICE_USB][1].type == 0) // only one USB partition
+                if(strlen(part[WIIMC_DEVICE_USB][i].name) > 0)
+                    snprintf(tmp, sizeof(tmp), "%s - %s", gettext("USB"), part[WIIMC_DEVICE_USB][i].name);
+                else if(i == 0 && part[WIIMC_DEVICE_USB][1].type == 0) // only one USB partition
                     snprintf(tmp, sizeof(tmp), "USB Mass Storage");
                 else
                     snprintf(tmp, sizeof(tmp), "%s (%d)", gettext("USB Mass Storage"), i+1);
@@ -580,7 +580,7 @@ int BrowserChangeFolder(bool updateDir, bool waitParse)
         }
     }
 
-    if(!WiiSettings.dvdDisabled && isInserted[DEVICE_DVD])
+    if(!WiiSettings.dvdDisabled && isInserted[WIIMC_DEVICE_DVD])
     {
         BROWSERENTRY *entry;
         entry=AddEntryFiles();

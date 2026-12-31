@@ -411,7 +411,7 @@ void GuiText::draw()
 
     if(maxWidth == 0)
     {
-        font(currentSize)->drawText(this->getLeft(), this->getTop(), text, c, style);
+        font(currentSize)->drawText(this->getLeft(), this->getTop(), text, ToGXColor(c), style);
         this->updateEffects();
         return;
     }
@@ -481,7 +481,7 @@ void GuiText::draw()
         int top  = this->getTop() + voffset;
 
         for(int i=0; i < textDynNum; ++i)
-            font(currentSize)->drawText(left, top+i*lineheight, textDyn[i], c, style);
+            font(currentSize)->drawText(left, top+i*lineheight, textDyn[i], ToGXColor(c), style);
     }
     else
     {
@@ -552,7 +552,7 @@ void GuiText::draw()
                 }
             }
         }
-        font(currentSize)->drawText(this->getLeft(), this->getTop(), textDyn[0], c, style);
+        font(currentSize)->drawText(this->getLeft(), this->getTop(), textDyn[0], ToGXColor(c), style);
     }
     this->updateEffects();
 }

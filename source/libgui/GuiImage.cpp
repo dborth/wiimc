@@ -101,7 +101,8 @@ GuiImage::GuiImage(int w, int h, PixelColor c)
         return;
 
     int x, y;
-    c = Menu_Premultiply(c);
+    GXColor premultiplied = Menu_Premultiply(ToGXColor(c));
+    c = (PixelColor){premultiplied.r, premultiplied.g, premultiplied.b, premultiplied.a};
 
     for(y=0; y < h; ++y)
     {
@@ -393,7 +394,7 @@ void GuiImage::draw()
         int thisHeight = this->getHeight();
         int thisWidth = this->getWidth();
         for(int y=0; y < thisHeight; y+=6)
-            Menu_DrawRectangle(currLeft,currTop+y,thisWidth,3,(PixelColor){0, 0, 0, stripe},1);
+            Menu_DrawRectangle(currLeft,currTop+y,thisWidth,3,(GXColor){0, 0, 0, stripe},1);
     }
     this->updateEffects();
 

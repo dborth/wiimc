@@ -985,7 +985,7 @@ static void ResumeScreensaverThread()
         for(int i = 0; i <= 255; i += 25)
         {
             mainWindow->draw();
-            Menu_DrawRectangle(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, i},1);
+            Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
             Menu_Render();
         }
         for(int j=0;j < 2;++j)
@@ -1523,7 +1523,7 @@ static void *GuiThread (void *arg)
                     {
                         doneSafe = false;
                         mainWindow->draw();
-                        Menu_DrawRectangle(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, i},1);
+                        Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
                         Menu_Render();
                     }
                     doneSafe = true;
@@ -1556,7 +1556,7 @@ static void *GuiThread (void *arg)
 
                     doneSafe = false;
                     mainWindow->draw();
-                    Menu_DrawRectangle(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, i},1);
+                    Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
 
                     u32 xfb_offset = (((vmode->fbWidth * VI_DISPLAY_PIX_SZ) * (vmode->xfbHeight / 2)) * y) + ((half_wh * VI_DISPLAY_PIX_SZ) * x);
                     GX_CopyDisp((void *)((u32)xfb[whichfb] + xfb_offset), GX_TRUE);
@@ -1569,7 +1569,7 @@ static void *GuiThread (void *arg)
             {
                 doneSafe = false;
                 mainWindow->draw();
-                Menu_DrawRectangle(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, i},1);
+                Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
                 Menu_Render();
             }
             doneSafe = true; */
@@ -1664,7 +1664,7 @@ static void *GuiThread (void *arg)
                 for(i = 0; i <= 255; i += 15)
                 {
                     mainWindow->draw();
-                    Menu_DrawRectangle(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, i},1);
+                    Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
                     Menu_Render();
                 }
             } else {
@@ -1693,7 +1693,7 @@ static void *GuiThread (void *arg)
                         GX_SetDispCopySrc(0, 0, corr_wh, half_ht);
 
                         mainWindow->draw();
-                        Menu_DrawRectangle(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, i},1);
+                        Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
                         u32 xfb_offset = (((vmode->fbWidth * VI_DISPLAY_PIX_SZ) * (vmode->xfbHeight / 2)) * y) + ((half_wh * VI_DISPLAY_PIX_SZ) * x);
                         GX_CopyDisp((void *)((u32)xfb[whichfb] + xfb_offset), GX_TRUE);
                     }
@@ -3560,7 +3560,7 @@ static void *ThumbThread (void *arg)
                                     for(int j = 255; j >= 0; j -= 15)
                                     {
                                         mainWindow->draw();
-                                        Menu_DrawRectangle(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, j},1);
+                                        Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, j},1);
                                         Menu_Render();
                                     }
                                     break;
@@ -3590,7 +3590,7 @@ static void *ThumbThread (void *arg)
                                     GX_SetDispCopySrc(0, 0, corr_wh, half_ht);
 
                                     mainWindow->draw();
-                                    Menu_DrawRectangle(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, j},1);
+                                    Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, j},1);
 
                                     u32 xfb_offset = (((vmode->fbWidth * VI_DISPLAY_PIX_SZ) * (vmode->xfbHeight / 2)) * y) + ((half_wh * VI_DISPLAY_PIX_SZ) * x);
                                     GX_CopyDisp((void *)((u32)xfb[whichfb] + xfb_offset), GX_TRUE);
@@ -4741,14 +4741,14 @@ static void MenuDVD()
 
     if(USBStorage_IsDVD())
     {
-        if (ChangeInterface(DEVICE_DVD, -1, SILENT))
-            device = DEVICE_DVD;
+        if (ChangeInterface(WIIMC_DEVICE_DVD, -1, SILENT))
+            device = WIIMC_DEVICE_DVD;
         else
-            device = DEVICE_USB;
+            device = WIIMC_DEVICE_USB;
     }
-    else if (ChangeInterface(DEVICE_DVD, -1, NOTSILENT))
+    else if (ChangeInterface(WIIMC_DEVICE_DVD, -1, NOTSILENT))
     {
-        device = DEVICE_DVD;
+        device = WIIMC_DEVICE_DVD;
     }
 
     if (device == -1)
@@ -4764,7 +4764,7 @@ static void MenuDVD()
     else
         sprintf(loadedFile, "dvd://"); // e.g. 2|start-end, not working.
 
-    if (device == DEVICE_DVD)
+    if (device == WIIMC_DEVICE_DVD)
         sprintf(loadedDevice, "/dev/di");
     else
         sprintf(loadedDevice, "/dev/usb");
@@ -7396,11 +7396,11 @@ class SettingsPanel : public GuiWindow
             if(!this->isVisible())
                 return;
             Menu_DrawRectangle(this->getLeft(), this->getTop(), this->getWidth(),
-                this->getHeight(), (PixelColor){ 24, 24, 28, 230 }, 1);
+                this->getHeight(), (GXColor){ 24, 24, 28, 230 }, 1);
             for(int i = 0; i < SET_ROWS; i++)
                 if(row[i]->isVisible() && (row[i]->getState() == STATE::SELECTED || i == cursor))
                     Menu_DrawRectangle(row[i]->getLeft(), row[i]->getTop(), row[i]->getWidth(),
-                        row[i]->getHeight(), (PixelColor){ 255, 255, 255, 40 }, 1);
+                        row[i]->getHeight(), (GXColor){ 255, 255, 255, 40 }, 1);
             GuiWindow::draw();
         }
         int cursor; // the row the d-pad is on, -1 when the pointer opened the panel
@@ -7581,8 +7581,8 @@ static bool AudioTracksExist()
 
 static void SettingsRow(int r, const char *label, const char *value, int action, bool current)
 {
-    GXColor white = (PixelColor){ 255, 255, 255, 255 };
-    GXColor blue = (PixelColor){ 110, 180, 255, 255 };
+    PixelColor white = (PixelColor){ 255, 255, 255, 255 };
+    PixelColor blue = (PixelColor){ 110, 180, 255, 255 };
     settingsPanel->label[r]->setText(label);
     settingsPanel->label[r]->setColor(current ? blue : white);
     settingsPanel->value[r]->setText(value);
@@ -9161,9 +9161,9 @@ void WiiMenu()
     {
         u32 ios = IOS_GetVersion();
 
-        if(!SupportedIOS(ios))
+        if(!WiiMCSupportedIOS(ios))
             ErrorPrompt("The current IOS is unsupported. Functionality and/or stability may be adversely affected.");
-        //else if(!SaneIOS(ios))
+        //else if(!WiiMCSaneIOS(ios))
             //ErrorPrompt("The current IOS has been altered (fake-signed). Functionality and/or stability may be adversely affected.");
     }
 
@@ -9392,7 +9392,7 @@ void MPlayerMenu()
             continue;
         CheckSleepTimer();
 
-        if(isInserted[DEVICE_DVD] && dvdLastUsed && wiiIsPaused() &&
+        if(isInserted[WIIMC_DEVICE_DVD] && dvdLastUsed && wiiIsPaused() &&
             diff_sec(dvdLastUsed, gettime()) > 60)
         {
             DI_StopMotor();

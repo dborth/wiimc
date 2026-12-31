@@ -1091,12 +1091,12 @@ SaveSettings (bool silent)
     else
     {
         // populate list of potential paths
-        if(CheckMount(DEVICE_SD, 1))
+        if(CheckMount(WIIMC_DEVICE_SD, 1))
             sprintf(path[d++], "sd1:/apps/%s", APPFOLDER);
 
         for(int m=1; m<6; m++)
         {
-            if(!CheckMount(DEVICE_USB, m))
+            if(!CheckMount(WIIMC_DEVICE_USB, m))
                 break;
 
             sprintf(path[d++], "usb%d:/apps/%s", m, APPFOLDER);
@@ -1126,7 +1126,7 @@ SaveSettings (bool silent)
         // existing path not found - try to create path
         if(filepath[0] == 0)
         {
-            if(CheckMount(DEVICE_SD, 1))
+            if(CheckMount(WIIMC_DEVICE_SD, 1))
                 strcpy(filepath, "sd1:");
             else
                 strcpy(filepath, "usb1:");

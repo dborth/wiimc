@@ -149,11 +149,11 @@ static void * devicecallback (void *arg)
 
     while (1)
     {
-        if(isInserted[DEVICE_SD])
+        if(isInserted[WIIMC_DEVICE_SD])
         {
             if(!sd->isInserted(sd)) // device was removed
             {
-                UnmountPartitions(DEVICE_SD);
+                UnmountPartitions(WIIMC_DEVICE_SD);
                 sd->shutdown(sd);
 
                 if(strlen(loadedFile) > 2 && strncmp(loadedFile, "sd", 2) == 0)
@@ -161,22 +161,22 @@ static void * devicecallback (void *arg)
                     loadedFile[0] = 0;
                     StopMPlayerFile();
                 }
-                isInserted[DEVICE_SD] = false;
+                isInserted[WIIMC_DEVICE_SD] = false;
                 devicesChanged = true;
             }
         }
         else if(sd->startup(sd) && sd->isInserted(sd)) // device was inserted
         {
-            MountPartitions(DEVICE_SD, SILENT);
-            isInserted[DEVICE_SD] = true;
+            MountPartitions(WIIMC_DEVICE_SD, SILENT);
+            isInserted[WIIMC_DEVICE_SD] = true;
             devicesChanged = true;
         }
 
-        if(isInserted[DEVICE_USB])
+        if(isInserted[WIIMC_DEVICE_USB])
         {
             if(!usb->isInserted(usb)) // device was removed
             {
-                UnmountPartitions(DEVICE_USB);
+                UnmountPartitions(WIIMC_DEVICE_USB);
                 usb->shutdown(usb);
 
                 if(strlen(loadedFile) > 3 && (strncmp(loadedFile, "usb", 3) == 0 ||
@@ -187,23 +187,23 @@ static void * devicecallback (void *arg)
                     if(menuCurrent == MENU_DVD)
                         UndoChangeMenu();
                 }
-                isInserted[DEVICE_USB] = false;
+                isInserted[WIIMC_DEVICE_USB] = false;
                 devicesChanged = true;
             }
         }
         else if(!usbWaking && usb->startup(usb) && usb->isInserted(usb)) // device was inserted
         {
-            MountPartitions(DEVICE_USB, SILENT);
-            isInserted[DEVICE_USB] = true;
+            MountPartitions(WIIMC_DEVICE_USB, SILENT);
+            isInserted[WIIMC_DEVICE_USB] = true;
             devicesChanged = true;
         }
 
-        if(isInserted[DEVICE_DVD])
+        if(isInserted[WIIMC_DEVICE_DVD])
         {
             if(!dvd->isInserted(dvd))
             {
                 dvdLastUsed = 0;
-                isInserted[DEVICE_DVD] = false;
+                isInserted[WIIMC_DEVICE_DVD] = false;
                 ISO9660_Unmount("dvd:");
 
                 if(strlen(loadedFile) > 3 && strncmp(loadedFile, "dvd", 3) == 0 && strcmp(loadedDevice,"/dev/di") == 0)
@@ -227,7 +227,7 @@ static void * devicecallback (void *arg)
         }
         else if(!WiiSettings.dvdDisabled && dvd->isInserted(dvd))
         {
-            isInserted[DEVICE_DVD] = true;
+            isInserted[WIIMC_DEVICE_DVD] = true;
             devicesChanged = true;
         }
 
@@ -537,7 +537,7 @@ static void AddPartition(sec_t sector, int device, int type, int *devnum)
 
     DISC_INTERFACE *disc = sd;
 
-    if(device == DEVICE_USB)
+    if(device == WIIMC_DEVICE_USB)
         disc = usb;
 
     char mount[10];
@@ -578,7 +578,7 @@ static void AddPartition(sec_t sector, int device, int type, int *devnum)
             break;
 #endif
         case T_ISO9660:
-            if (device == DEVICE_USB)
+            if (device == WIIMC_DEVICE_USB)
             {
                 char device[] = "/dev/usb";
                 dvdcss = dvdcss_open(device);
@@ -736,7 +736,7 @@ static int FindPartitions(int device)
 
     DISC_INTERFACE *interface;
 
-    if(device == DEVICE_SD)
+    if(device == WIIMC_DEVICE_SD)
         interface = sd;
     else
         interface = usb;
@@ -754,7 +754,7 @@ static int FindPartitions(int device)
         EXTENDED_BOOT_RECORD ebr;
     } sector ATTRIBUTE_ALIGN (32);
 
-    if (device == DEVICE_USB && USBStorage_IsDVD())
+    if (device == WIIMC_DEVICE_USB && USBStorage_IsDVD())
     {
         AddPartition(0, device, T_ISO9660, &devnum);
         return devnum;
@@ -984,8 +984,8 @@ static void UnmountPartitions(int device)
 void UnmountAllDevices()
 {
     WaitUSBWake();
-    UnmountPartitions(DEVICE_SD);
-    UnmountPartitions(DEVICE_USB);
+    UnmountPartitions(WIIMC_DEVICE_SD);
+    UnmountPartitions(WIIMC_DEVICE_USB);
 }
 
 /****************************************************************************
@@ -998,7 +998,7 @@ static bool MountPartitions(int device, int silent)
     bool mounted = false;
     int retry = 1;
 
-    if(device != DEVICE_SD && device != DEVICE_USB)
+    if(device != WIIMC_DEVICE_SD && device != WIIMC_DEVICE_USB)
         return false; // unknown device
 
     while(retry)
@@ -1009,7 +1009,7 @@ static bool MountPartitions(int device, int silent)
         if(mounted || silent)
             break;
 
-        if(device == DEVICE_SD)
+        if(device == WIIMC_DEVICE_SD)
             retry = ErrorPromptRetry("SD card not found!");
         else
             retry = ErrorPromptRetry("USB drive not found!");
@@ -1021,16 +1021,16 @@ static bool Remount(int device, int silent)
 {
     DISC_INTERFACE *disc = NULL;
 
-    if(device == DEVICE_SD)
+    if(device == WIIMC_DEVICE_SD)
         disc = sd;
-    else if(device == DEVICE_USB)
+    else if(device == WIIMC_DEVICE_USB)
         disc = usb;
     else
         return false;
 
     SuspendDeviceThread();
 
-    if(device == DEVICE_USB)
+    if(device == WIIMC_DEVICE_USB)
         WaitUSBWake();
 
     // unmount
@@ -1078,9 +1078,9 @@ void FindAppPath()
 
     if(sd->startup(sd) && sd->isInserted(sd))
     {
-        isInserted[DEVICE_SD] = true;
-        MountPartitions(DEVICE_SD, SILENT);
-        if(CheckMount(DEVICE_SD, 1))
+        isInserted[WIIMC_DEVICE_SD] = true;
+        MountPartitions(WIIMC_DEVICE_SD, SILENT);
+        if(CheckMount(WIIMC_DEVICE_SD, 1))
         {
             sprintf(filepath, "sd1:/apps/%s", APPFOLDER);
             dir = opendir(filepath);
@@ -1096,15 +1096,15 @@ void FindAppPath()
     WaitUSBWake();
 
     if(usb->startup(usb) && usb->isInserted(usb))
-        isInserted[DEVICE_USB] = true;
+        isInserted[WIIMC_DEVICE_USB] = true;
 
-    if(isInserted[DEVICE_USB])
+    if(isInserted[WIIMC_DEVICE_USB])
     {
-        MountPartitions(DEVICE_USB, SILENT);
+        MountPartitions(WIIMC_DEVICE_USB, SILENT);
 
         for(int m=1; m<6; m++)
         {
-            if(CheckMount(DEVICE_USB, m))
+            if(CheckMount(WIIMC_DEVICE_USB, m))
             {
                 sprintf(filepath, "usb%d:/apps/%s", m, APPFOLDER);
                 dir = opendir(filepath);
@@ -1226,13 +1226,13 @@ bool FindDevice(char * filepath, int * device, int * devnum)
 
     if(strncmp(filepath, "dvd:", 4) == 0)
     {
-        if(device) *device = DEVICE_DVD;
+        if(device) *device = WIIMC_DEVICE_DVD;
         return true;
     }
 
     if(IsAllowedProtocol(filepath))
     {
-        if(device) *device = DEVICE_INTERNET;
+        if(device) *device = WIIMC_DEVICE_INTERNET;
         return true;
     }
 
@@ -1243,7 +1243,7 @@ bool FindDevice(char * filepath, int * device, int * devnum)
         if(tmp > 0 && tmp < 10)
         {
             if(devnum) *devnum = tmp;
-            if(device) *device = DEVICE_SD;
+            if(device) *device = WIIMC_DEVICE_SD;
             return true;
         }
         else
@@ -1260,17 +1260,17 @@ bool FindDevice(char * filepath, int * device, int * devnum)
 
         if(strncmp(filepath, "usb", 3) == 0)
         {
-            if(device) *device = DEVICE_USB;
+            if(device) *device = WIIMC_DEVICE_USB;
             return true;
         }
         else if(strncmp(filepath, "smb", 3) == 0)
         {
-            if(device) *device = DEVICE_SMB;
+            if(device) *device = WIIMC_DEVICE_SMB;
             return true;
         }
         else if(strncmp(filepath, "ftp", 3) == 0)
         {
-            if(device) *device = DEVICE_FTP;
+            if(device) *device = WIIMC_DEVICE_FTP;
             return true;
         }
     }
@@ -1448,7 +1448,7 @@ char *GetPartitionLabel(char *path)
     if(!FindDevice(path, &device, &devnum))
         return NULL;
 
-    if (device != DEVICE_SD && device != DEVICE_USB)
+    if (device != WIIMC_DEVICE_SD && device != WIIMC_DEVICE_USB)
         return NULL;
 
     return part[device][devnum-1].name;
@@ -1471,7 +1471,7 @@ void GetFullPath(BROWSERENTRY *entry, char *path)
 
 bool CheckMount(int device, int devnum)
 {
-    if(devnum < 1 || devnum > 9 || (device != DEVICE_SD && device != DEVICE_USB))
+    if(devnum < 1 || devnum > 9 || (device != WIIMC_DEVICE_SD && device != WIIMC_DEVICE_USB))
         return false;
 
     if(isInserted[device] && part[device][devnum-1].type > 0)
@@ -1490,20 +1490,20 @@ bool ChangeInterface(int device, int devnum, bool silent)
 
     switch(device)
     {
-        case DEVICE_SD:
-        case DEVICE_USB:
+        case WIIMC_DEVICE_SD:
+        case WIIMC_DEVICE_USB:
             mounted = CheckMount(device, devnum);
             break;
-        case DEVICE_DVD:
+        case WIIMC_DEVICE_DVD:
             mounted = MountDVD(silent);
             break;
-        case DEVICE_SMB:
+        case WIIMC_DEVICE_SMB:
             mounted = ConnectShare(devnum, silent);
             break;
-        case DEVICE_FTP:
+        case WIIMC_DEVICE_FTP:
             mounted = ConnectFTP(devnum, silent);
             break;
-        case DEVICE_INTERNET:
+        case WIIMC_DEVICE_INTERNET:
             mounted = InitializeNetwork(silent);
             break;
     }
@@ -2093,9 +2093,9 @@ ParseDirectory(bool waitParse)
                 int devnum = -1;
                 FindDevice(browser.dir, &device, &devnum);
 
-                if(device == DEVICE_SD || device == DEVICE_USB)
+                if(device == WIIMC_DEVICE_SD || device == WIIMC_DEVICE_USB)
                     Remount(device, NOTSILENT);
-                else if(device == DEVICE_SMB)
+                else if(device == WIIMC_DEVICE_SMB)
                     ReconnectShare(devnum, NOTSILENT);
             }
         }

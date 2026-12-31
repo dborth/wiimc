@@ -16,19 +16,19 @@
 #define APPFOLDER       "wiimc"
 
 enum {
-    DEVICE_SD,
-    DEVICE_USB,
-    DEVICE_DVD,
-    DEVICE_SMB,
-    DEVICE_FTP,
-    DEVICE_INTERNET
+    WIIMC_DEVICE_SD,
+    WIIMC_DEVICE_USB,
+    WIIMC_DEVICE_DVD,
+    WIIMC_DEVICE_SMB,
+    WIIMC_DEVICE_FTP,
+    WIIMC_DEVICE_INTERNET
 };
 
 #define NOTSILENT 0
 #define SILENT 1
 
-bool SupportedIOS(u32 ios);
-bool SaneIOS(u32 ios);
+bool WiiMCSupportedIOS(u32 ios);
+bool WiiMCSaneIOS(u32 ios);
 void SetSleepTimer();
 void ResetSleepTimer();
 void CheckSleepTimer();

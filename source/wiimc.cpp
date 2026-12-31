@@ -156,11 +156,6 @@ static void ResetCB()
     platform->triggerExit();
 }
 
-static void WiimotePowerCB(s32 chan)
-{
-    NotifyWiiShutdownRequested();
-}
-
 /****************************************************************************
  * USB Gecko Debugging
  ***************************************************************************/
@@ -1060,7 +1055,6 @@ int main(int argc, char *argv[])
     InitVideo();
 
     DI_Init();
-    WPAD_Init();
     USBStorage_Initialize(); // to set aside MEM2 area
 
     FindAppPath(); // Initialize SD and USB devices and look for apps/wiimc
@@ -1090,7 +1084,6 @@ int main(int argc, char *argv[])
 
     InitVideo2();
     SetupPads();
-    WPAD_SetPowerButtonCallback(WiimotePowerCB);
 
     DefaultSettings(); // set defaults
     srand (time (0)); // random seed

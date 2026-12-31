@@ -62,6 +62,8 @@ class WiiPlatform : public Platform
 		void setRequestedIOS(uint32_t ios) { requestedIOS = ios; }
 		//!One of EXITACTION_WII_*. A pressed power button overrides it.
 		void setExitAction(int action) { exitAction = action; }
+		//!Starts the USB keyboard and mouse. Call once the USB stack is up.
+		void initUsbInput();
 		//!Performs the exit action without tearing down the drivers.
 		void exitNow();
 

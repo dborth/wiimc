@@ -13,12 +13,10 @@
 
 extern "C" {
 extern void __exception_setreload(int t);
-s32 __STM_Close();
-s32 __STM_Init();
 }
 
 // Drivers are switched on as the WiiMC code they replace is removed
-static constexpr bool kUseInput = false;      // input, keyboard and mouse
+static constexpr bool kUseInput = true;       // controllers, keyboard and mouse
 static constexpr bool kUseAudio = false;
 static constexpr bool kUseVideo = false;
 static constexpr bool kUseFileSystem = false;
@@ -214,11 +212,6 @@ void WiiPlatform::init(const PlatformConfig& config)
 	this->threadDriver = new OgcThreadDriver();
 	this->threadDriver->init();
 
-	// Power button. After any IOS reload, which drops the STM connection
-	__STM_Close();
-	__STM_Init();
-	SYS_SetPowerCallback(NotifyWiiShutdownRequested);
-
 	if(kUseVideo)
 	{
 		this->videoDriver = new OgcVideoDriver();
@@ -243,15 +236,9 @@ void WiiPlatform::init(const PlatformConfig& config)
 		this->fileSystemDriver->init();
 	}
 
-	if(kUseInput)
-	{
-		// After the filesystem driver, which brings up the USB stack
-		this->keyboardDriver = new WiiKeyboardDriver();
-		this->keyboardDriver->init();
-
-		this->mouseDriver = new WiiMouseDriver();
-		this->mouseDriver->init();
-	}
+	// Otherwise the app calls this once it has brought up USB itself
+	if(kUseFileSystem)
+		initUsbInput();
 
 #if LOGGING_ENABLED
 	this->logger = new Logger();
@@ -272,6 +259,15 @@ void WiiPlatform::init(const PlatformConfig& config)
 
 	this->logger->init(logConfig);
 #endif
+}
+
+void WiiPlatform::initUsbInput()
+{
+	this->keyboardDriver = new WiiKeyboardDriver();
+	this->keyboardDriver->init();
+
+	this->mouseDriver = new WiiMouseDriver();
+	this->mouseDriver->init();
 }
 
 void WiiPlatform::shutdown()

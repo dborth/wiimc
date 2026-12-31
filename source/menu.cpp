@@ -1018,7 +1018,6 @@ extern "C" void DoMPlayerGuiDraw()
         Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
             96, 96, pointer->getImage(), userInput[0].wpad->ir.angle, 1, 1, 255, pointer->getFormat(), 255);
 
-    DoRumble(0);
     mainWindow->update(&userInput[3]);
     mainWindow->update(&userInput[2]);
     mainWindow->update(&userInput[1]);
@@ -1485,8 +1484,7 @@ static void *GuiThread (void *arg)
             Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
                 96, 96, pointer->getImage(), userInput[0].wpad->ir.angle, 1, 1, 255, pointer->getFormat(), 255);
 
-        DoRumble(0);
-        TabBarInput();
+            TabBarInput();
         mainWindow->update(&userInput[3]);
         mainWindow->update(&userInput[2]);
         mainWindow->update(&userInput[1]);

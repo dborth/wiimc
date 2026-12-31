@@ -55,6 +55,7 @@ class OgcInputDriver : public InputDriver
 
 	private:
 		bool rumbleRequest[4];
+		bool padMotorOn[4];          // GameCube motor state last written
 		int menuRumbleFrames[4];     // frames left in the current menu "tick" (0 = idle)
 		int menuRumbleGapFrames[4];  // enforced silent gap after a menu tick
 		int gameRumbleFrames[4];

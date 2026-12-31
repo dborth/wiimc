@@ -20,7 +20,7 @@
 
 OgcInputDriver::OgcInputDriver() {
 	for (int i = 0; i < 4; i++) {
-		rumbleRequest[i] = continuousRumble[i] = false;
+		rumbleRequest[i] = continuousRumble[i] = padMotorOn[i] = false;
 		menuRumbleFrames[i] = gameRumbleFrames[i] = continuousRumbleCount[i] = silenceFrames[i] = menuRumbleGapFrames[i] = 0;
 	}
 }
@@ -43,7 +43,7 @@ void OgcInputDriver::stopAllRumble() {
 	for (int i = 0; i < 4; i++) {
 		driveRumble(i, false);
 		PAD_ControlMotor(i, PAD_MOTOR_STOP);
-		rumbleRequest[i] = continuousRumble[i] = false;
+		rumbleRequest[i] = continuousRumble[i] = padMotorOn[i] = false;
 		menuRumbleFrames[i] = gameRumbleFrames[i] = continuousRumbleCount[i] = silenceFrames[i] = menuRumbleGapFrames[i] = 0;
 	}
 }
@@ -136,7 +136,8 @@ void OgcInputDriver::update() {
 		}
 
 		// Push the finalized, merged payload to the controller abstraction
-		controller[i]->update(padData, platform->getVideo()->getDeltaTime());
+		VideoDriver * video = platform->getVideo();
+		controller[i]->update(padData, video ? video->getDeltaTime() : 1.0f / 60.0f);
 		
 		// Menu (hover) rumble: a short tick with an enforced silent gap afterward
 		static constexpr int kMenuRumbleOnFrames = 2;   // ~33ms motor-on burst
@@ -183,7 +184,9 @@ void OgcInputDriver::update() {
 
 		driveRumble(i, motorOn);
 
-		if (gamecubeActive) {
+		// Only on a change, so that rumble driven from elsewhere (subtitles) isn't stopped
+		if (gamecubeActive && motorOn != padMotorOn[i]) {
+			padMotorOn[i] = motorOn;
 			PAD_ControlMotor(i, motorOn ? PAD_MOTOR_RUMBLE : PAD_MOTOR_STOP);
 		}
 	}

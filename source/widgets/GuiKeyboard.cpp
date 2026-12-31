@@ -10,6 +10,7 @@
 
 #include "GuiWidgets.h"
 #include "../input.h"
+#include <wiikeyboard/wsksymdef.h>
 
 // how wide the text in the box can be
 #define TEXT_WIDTH 360
@@ -375,11 +376,11 @@ void GuiKeyboard::deleteChar()
 // opened the keyboard, to act on like OK and Cancel.
 void GuiKeyboard::readUsbKeyboard()
 {
-    keyboard_event ev;
+    KeyEvent ev;
 
     while(KeyboardGetKey(&ev))
     {
-        if(MOD_ONESET(ev.modifiers, MOD_ANYCONTROL | MOD_ANYMETA))
+        if(ev.modifiers & (KEYMOD_LCTRL | KEYMOD_RCTRL | KEYMOD_LALT | KEYMOD_RALT))
             continue;
 
         switch(ev.symbol)

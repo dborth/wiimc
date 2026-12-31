@@ -40,7 +40,9 @@ void WiiInputDriver::initHardware() {
 	wiiVC = WiiDRC_Inited();
 	WPAD_Init();
 	WPAD_SetDataFormat(WPAD_CHAN_ALL, WPAD_FMT_BTNS_ACC_IR);
-	WPAD_SetVRes(WPAD_CHAN_ALL, platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
+	// without a video driver, the app sets the resolution
+	if(VideoDriver * video = platform->getVideo())
+		WPAD_SetVRes(WPAD_CHAN_ALL, video->getScreenWidth(), video->getScreenHeight());
 	WPAD_SetPowerButtonCallback(WiimotePowerButtonCallback);
 }
 
@@ -233,6 +235,18 @@ void WiiInputDriver::readWiimote(int channel, InputPadData & padData) {
 	else if (exp_type == WPAD_EXP_CLASSIC) {
 		bool isWUPC = (wpad->exp.classic.type == 2);
 		int hw = isWUPC ? INPUT_HW_WUPC : INPUT_HW_CLASSIC;
+
+		// The Wiimote it's plugged into still works (a Pro Controller reports none of these)
+		padData.hw_buttons_d[INPUT_HW_WIIMOTE] = MapWiimoteToGeneric(wpad->btns_d);
+		padData.hw_buttons_h[INPUT_HW_WIIMOTE] = MapWiimoteToGeneric(wpad->btns_h);
+		padData.hw_buttons_r[INPUT_HW_WIIMOTE] = MapWiimoteToGeneric(wpad->btns_u);
+		if (!isWUPC && wpad->ir.valid) {
+			padData.validPointer = true;
+			padData.isTouch = false;
+			padData.cursor_x = wpad->ir.x;
+			padData.cursor_y = wpad->ir.y;
+			padData.cursor_angle = wpad->ir.angle;
+		}
 
 		padData.hw_connected[hw] = true;
 		padData.hw_buttons_d[hw] = MapClassicToGeneric(wpad->btns_d);

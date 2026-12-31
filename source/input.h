@@ -11,7 +11,7 @@
 
 #include <gccore.h>
 #include <wiiuse/wpad.h>
-#include <wiikeyboard/keyboard.h>
+#include "drivers/KeyboardDriver.h"
 #include "utils/3ds.h"
 
 #define PI              3.14159265f
@@ -20,12 +20,11 @@
 void SetupPads();
 void UpdatePads(bool playing = false);
 void KeyboardTyping(bool on);
-bool KeyboardGetKey(keyboard_event *ev);
+bool KeyboardGetKey(KeyEvent *ev);
 void DisableRumble();
 void EnableRumble();
 void ShutoffRumble();
 void RequestRumble(int i);
-void DoRumble(int i);
 void MPlayerInput();
 
 #endif

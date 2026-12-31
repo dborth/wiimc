@@ -58,6 +58,7 @@ struct KeyEvent
 {
 	uint16_t hidUsage;   //!< USB HID usage ID, keyboard page (0x07)
 	uint16_t modifiers;  //!< KeyModifiers bitmask in effect for this event
+	uint16_t symbol;     //!< key symbol under the console's keyboard layout (the backend's own values)
 	bool     pressed;    //!< true = key down, false = key up
 };
 

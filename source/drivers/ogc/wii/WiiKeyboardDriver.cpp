@@ -72,6 +72,7 @@ bool WiiKeyboardDriver::fetch(KeyEvent & out)
 			case KEYBOARD_PRESSED:
 			case KEYBOARD_RELEASED:
 				out.hidUsage = ke.keycode;
+				out.symbol = ke.symbol;
 				out.modifiers = MapModifiers(ke.modifiers);
 				out.pressed = (ke.type == KEYBOARD_PRESSED);
 				return true;

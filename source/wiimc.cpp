@@ -19,6 +19,7 @@
 #include <sdcard/wiisd_io.h>
 #include <time.h>
 
+#include "drivers/Platform.h"
 #include "utils/FreeTypeGX.h"
 #include "utils/gettext.h"
 #include "utils/mem2_manager.h"

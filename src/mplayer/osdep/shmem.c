@@ -36,7 +36,9 @@
 #if HAVE_SYS_MMAN_H
 #include <sys/mman.h>
 #endif
+#ifndef GEKKO
 #include <sys/socket.h>
+#endif
 #include <fcntl.h>
 #include <inttypes.h>
 

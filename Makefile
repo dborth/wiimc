@@ -183,6 +183,7 @@ $(EXTPREFIX)/lib/libiconv.a:
 	$(MAKE) -C $(EXTBUILD)/libiconv lib/localcharset.h
 	$(MAKE) -C $(EXTBUILD)/libiconv/lib
 	$(MAKE) -C $(EXTBUILD)/libiconv/lib install-lib libdir=$(EXTPREFIX)/lib includedir=$(EXTPREFIX)/include
+	@mkdir -p $(EXTPREFIX)/include
 	cp $(EXTBUILD)/libiconv/include/iconv.h.inst $(EXTPREFIX)/include/iconv.h
 
 # the headers go in their own folder, which only FFmpeg searches

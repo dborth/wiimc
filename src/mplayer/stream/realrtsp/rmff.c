@@ -26,7 +26,11 @@
  * adopted from joschkas real tools
  */
 
+#ifdef GEKKO
+#include "stream/network.h"
+#else
 #include <sys/socket.h>
+#endif
 
 #include "rmff.h"
 #include "xbuffer.h"

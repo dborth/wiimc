@@ -17,7 +17,7 @@ class ThemeBackground : public GuiImage
         ~ThemeBackground();
         //!Builds the picture for a theme
         void Render(int theme);
-        void Draw();
+        void draw();
     private:
         const u8 *art;
 };

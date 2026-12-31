@@ -22,10 +22,10 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
     focus = 0; // allow focus
 
     trigA = new GuiTrigger;
-    trigA->SetSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigA->setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
 
     trigHeldA = new GuiTrigger;
-    trigHeldA->SetHeldTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigHeldA->setHeldTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
 
     bgBrowseEntry = new GuiImageData(bg_entry_png);
     bgBrowseEntryOver = new GuiImageData(bg_entry_over_png);
@@ -44,86 +44,86 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
     scrollbarTop = new GuiImageData(scrollbar_top_png);
     scrollbarMid = new GuiImageData(scrollbar_mid_png);
     scrollbarBottom = new GuiImageData(scrollbar_top_png);
-    scrollbarBottom->SetTurn(2, true); // upside down
+    scrollbarBottom->setTurn(2, true); // upside down
     scrollbarTopImg = new GuiImage(scrollbarTop);
-    scrollbarTopImg->SetParent(this);
-    scrollbarTopImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-    scrollbarTopImg->SetPosition(-45, 35);
+    scrollbarTopImg->setParent(this);
+    scrollbarTopImg->setAlignment(ALIGN_RIGHT, ALIGN_TOP);
+    scrollbarTopImg->setPosition(-45, 35);
     scrollbarMidImg = new GuiImage(scrollbarMid);
-    scrollbarMidImg->SetParent(this);
-    scrollbarMidImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-    scrollbarMidImg->SetPosition(-45, 55);
-    scrollbarMidImg->SetTileVertical((s*32-112)/16);
+    scrollbarMidImg->setParent(this);
+    scrollbarMidImg->setAlignment(ALIGN_RIGHT, ALIGN_TOP);
+    scrollbarMidImg->setPosition(-45, 55);
+    scrollbarMidImg->setTileVertical((s*32-112)/16);
     scrollbarBottomImg = new GuiImage(scrollbarBottom);
-    scrollbarBottomImg->SetParent(this);
-    scrollbarBottomImg->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-    scrollbarBottomImg->SetPosition(-45, height-57);
+    scrollbarBottomImg->setParent(this);
+    scrollbarBottomImg->setAlignment(ALIGN_RIGHT, ALIGN_TOP);
+    scrollbarBottomImg->setPosition(-45, height-57);
 
     // The down arrow is the up arrow, mirrored and turned. A plain arrow is
     // the highlighted one, dimmed
     arrowDown = new GuiImageData(arrow_up_png);
-    arrowDown->SetTurn(2, true);
+    arrowDown->setTurn(2, true);
     arrowDownImg = new GuiImage(arrowDown);
-    arrowDownImg->SetAlpha(ARROW_PLAIN_ALPHA);
+    arrowDownImg->setAlpha(ARROW_PLAIN_ALPHA);
     arrowDownOverImg = new GuiImage(arrowDown);
     arrowUp = new GuiImageData(arrow_up_png);
     arrowUpImg = new GuiImage(arrowUp);
-    arrowUpImg->SetAlpha(ARROW_PLAIN_ALPHA);
+    arrowUpImg->setAlpha(ARROW_PLAIN_ALPHA);
     arrowUpOverImg = new GuiImage(arrowUp);
     // The plain box is the highlighted one, dimmed
     scrollbarBoxOver = new GuiImageData(scrollbar_box_over_png);
     scrollbarBoxImg = new GuiImage(scrollbarBoxOver);
-    scrollbarBoxImg->SetAlpha(201);
+    scrollbarBoxImg->setAlpha(201);
     scrollbarBoxOverImg = new GuiImage(scrollbarBoxOver);
 
-    arrowUpBtn = new GuiButton(arrowUpImg->GetWidth(), arrowUpImg->GetHeight());
-    arrowUpBtn->SetParent(this);
-    arrowUpBtn->SetImage(arrowUpImg);
-    arrowUpBtn->SetImageOver(arrowUpOverImg);
-    arrowUpBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-    arrowUpBtn->SetPosition(-45, 4);
-    arrowUpBtn->SetSelectable(false);
-    arrowUpBtn->SetClickable(false);
-    arrowUpBtn->SetHoldable(true);
-    arrowUpBtn->SetTrigger(trigHeldA);
+    arrowUpBtn = new GuiButton(arrowUpImg->getWidth(), arrowUpImg->getHeight());
+    arrowUpBtn->setParent(this);
+    arrowUpBtn->setImage(arrowUpImg);
+    arrowUpBtn->setImageOver(arrowUpOverImg);
+    arrowUpBtn->setAlignment(ALIGN_RIGHT, ALIGN_TOP);
+    arrowUpBtn->setPosition(-45, 4);
+    arrowUpBtn->setSelectable(false);
+    arrowUpBtn->setClickable(false);
+    arrowUpBtn->setHoldable(true);
+    arrowUpBtn->setTrigger(trigHeldA);
 
-    arrowDownBtn = new GuiButton(arrowDownImg->GetWidth(), arrowDownImg->GetHeight());
-    arrowDownBtn->SetParent(this);
-    arrowDownBtn->SetImage(arrowDownImg);
-    arrowDownBtn->SetImageOver(arrowDownOverImg);
-    arrowDownBtn->SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
-    arrowDownBtn->SetPosition(-45, -8);
-    arrowDownBtn->SetSelectable(false);
-    arrowDownBtn->SetClickable(false);
-    arrowDownBtn->SetHoldable(true);
-    arrowDownBtn->SetTrigger(trigHeldA);
+    arrowDownBtn = new GuiButton(arrowDownImg->getWidth(), arrowDownImg->getHeight());
+    arrowDownBtn->setParent(this);
+    arrowDownBtn->setImage(arrowDownImg);
+    arrowDownBtn->setImageOver(arrowDownOverImg);
+    arrowDownBtn->setAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
+    arrowDownBtn->setPosition(-45, -8);
+    arrowDownBtn->setSelectable(false);
+    arrowDownBtn->setClickable(false);
+    arrowDownBtn->setHoldable(true);
+    arrowDownBtn->setTrigger(trigHeldA);
 
-    scrollbarBoxBtn = new GuiButton(scrollbarBoxImg->GetWidth(), scrollbarBoxImg->GetHeight());
-    scrollbarBoxBtn->SetParent(this);
-    scrollbarBoxBtn->SetImage(scrollbarBoxImg);
-    scrollbarBoxBtn->SetImageOver(scrollbarBoxOverImg);
-    scrollbarBoxBtn->SetAlignment(ALIGN_RIGHT, ALIGN_TOP);
-    scrollbarBoxBtn->SetPosition(-45, 8);
-    scrollbarBoxBtn->SetMinY(8);
-    scrollbarBoxBtn->SetMaxY(height-128);
-    scrollbarBoxBtn->SetSelectable(false);
-    scrollbarBoxBtn->SetClickable(false);
-    scrollbarBoxBtn->SetHoldable(true);
-    scrollbarBoxBtn->SetTrigger(trigHeldA);
+    scrollbarBoxBtn = new GuiButton(scrollbarBoxImg->getWidth(), scrollbarBoxImg->getHeight());
+    scrollbarBoxBtn->setParent(this);
+    scrollbarBoxBtn->setImage(scrollbarBoxImg);
+    scrollbarBoxBtn->setImageOver(scrollbarBoxOverImg);
+    scrollbarBoxBtn->setAlignment(ALIGN_RIGHT, ALIGN_TOP);
+    scrollbarBoxBtn->setPosition(-45, 8);
+    scrollbarBoxBtn->setMinY(8);
+    scrollbarBoxBtn->setMaxY(height-128);
+    scrollbarBoxBtn->setSelectable(false);
+    scrollbarBoxBtn->setClickable(false);
+    scrollbarBoxBtn->setHoldable(true);
+    scrollbarBoxBtn->setTrigger(trigHeldA);
 
     // hide scrollbar until we have sufficient entries
-    scrollbarTopImg->SetVisible(false);
-    scrollbarMidImg->SetVisible(false);
-    scrollbarBottomImg->SetVisible(false);
-    arrowUpBtn->SetVisible(false);
-    arrowDownBtn->SetVisible(false);
-    scrollbarBoxBtn->SetVisible(false);
-    arrowUpBtn->SetState(STATE_DISABLED);
-    arrowDownBtn->SetState(STATE_DISABLED);
-    scrollbarBoxBtn->SetState(STATE_DISABLED);
+    scrollbarTopImg->setVisible(false);
+    scrollbarMidImg->setVisible(false);
+    scrollbarBottomImg->setVisible(false);
+    arrowUpBtn->setVisible(false);
+    arrowDownBtn->setVisible(false);
+    scrollbarBoxBtn->setVisible(false);
+    arrowUpBtn->setState(STATE_DISABLED);
+    arrowDownBtn->setState(STATE_DISABLED);
+    scrollbarBoxBtn->setState(STATE_DISABLED);
 
     for(int i=0; i<size; i++)
-        MakeEntry(i);
+        makeEntry(i);
 }
 
 GuiFileBrowser::~GuiFileBrowser()
@@ -213,49 +213,49 @@ void GuiFileBrowser::operator delete[](void *p)
     gui_free(p);
 }
 
-void GuiFileBrowser::MakeEntry(int i)
+void GuiFileBrowser::makeEntry(int i)
 {
     fileListText[i] = new GuiText(NULL, 18, (GXColor){255, 255, 255, 0xff});
-    fileListText[i]->SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
-    fileListText[i]->SetPosition(32,-2);
-    fileListText[i]->SetMaxWidth(width-150);
+    fileListText[i]->setAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+    fileListText[i]->setPosition(32,-2);
+    fileListText[i]->setMaxWidth(width-150);
 
     fileListBg[i] = new GuiImage(bgBrowseEntry);
-    fileListBg[i]->SetTile(width/16);
-    fileListBg[i]->SetPosition(screenwidth > 640 ? -46 : -52, 0);
+    fileListBg[i]->setTile(width/16);
+    fileListBg[i]->setPosition(screenwidth > 640 ? -46 : -52, 0);
 
     fileListBgOver[i] = new GuiImage(bgBrowseEntryOver);
-    fileListBgOver[i]->SetTile(width/16);
-    fileListBgOver[i]->SetPosition(screenwidth > 640 ? -46 : -52, -2);
+    fileListBgOver[i]->setTile(width/16);
+    fileListBgOver[i]->setPosition(screenwidth > 640 ? -46 : -52, -2);
 
     fileListIcon[i] = new GuiImage;
-    fileListIcon[i]->SetPosition(0, -2);
+    fileListIcon[i]->setPosition(0, -2);
 
     fileList[i] = new GuiButton(width-140, 32);
-    fileList[i]->SetParent(this);
-    fileList[i]->SetLabel(fileListText[i]);
-    fileList[i]->SetImage(fileListBg[i]);
-    fileList[i]->SetImageOver(fileListBgOver[i]);
-    fileList[i]->SetIcon(fileListIcon[i]);
-    fileList[i]->SetPosition(45,32*i);
-    fileList[i]->SetTrigger(trigA);
-    fileList[i]->SetVisible(false);
-    fileList[i]->SetState(STATE_DISABLED);
+    fileList[i]->setParent(this);
+    fileList[i]->setLabel(fileListText[i]);
+    fileList[i]->setImage(fileListBg[i]);
+    fileList[i]->setImageOver(fileListBgOver[i]);
+    fileList[i]->setIcon(fileListIcon[i]);
+    fileList[i]->setPosition(45,32*i);
+    fileList[i]->setTrigger(trigA);
+    fileList[i]->setVisible(false);
+    fileList[i]->setState(STATE_DISABLED);
 }
 
-void GuiFileBrowser::ResetState()
+void GuiFileBrowser::resetState()
 {
     for(int i=0; i<size; i++)
-        fileList[i]->ResetState();
+        fileList[i]->resetState();
 
-    fileList[0]->SetState(STATE_SELECTED);
+    fileList[0]->setState(STATE_SELECTED);
     selectedItem = 0;
     stateChan = -1;
     state = STATE_DEFAULT;
     listChanged = true;
 }
 
-void GuiFileBrowser::TriggerUpdate()
+void GuiFileBrowser::triggerUpdate()
 {
     if(browser.selIndex)
     {
@@ -268,16 +268,16 @@ void GuiFileBrowser::TriggerUpdate()
     listChanged = true;
 }
 
-void GuiFileBrowser::SetRightCutoff()
+void GuiFileBrowser::setRightCutoff()
 {
     for(int i=0; i<size; i++)
     {
-        fileListBg[i]->SetTile(width/16-2);
-        fileListBgOver[i]->SetTile(width/16-2);
+        fileListBg[i]->setTile(width/16-2);
+        fileListBgOver[i]->setTile(width/16-2);
     }
 }
 
-void GuiFileBrowser::ChangeSize(int newsize)
+void GuiFileBrowser::changeSize(int newsize)
 {
     if(newsize == size)
         return;
@@ -296,34 +296,34 @@ void GuiFileBrowser::ChangeSize(int newsize)
     else
     {
         for(int i=size; i<newsize; i++)
-            MakeEntry(i);
+            makeEntry(i);
     }
     size = newsize;
     height = size*32;
-    scrollbarMidImg->SetTileVertical((size*32-112)/16);
-    scrollbarBottomImg->SetPosition(-45, height-57);
-    scrollbarBoxBtn->SetMaxY(height-128);
+    scrollbarMidImg->setTileVertical((size*32-112)/16);
+    scrollbarBottomImg->setPosition(-45, height-57);
+    scrollbarBoxBtn->setMaxY(height-128);
     listChanged = true;
 }
 
-void GuiFileBrowser::Draw()
+void GuiFileBrowser::draw()
 {
-    if(!this->IsVisible())
+    if(!this->isVisible())
         return;
 
     for(int i=0; i<size; ++i)
-        fileList[i]->Draw();
+        fileList[i]->draw();
 
-    scrollbarTopImg->Draw();
-    scrollbarMidImg->Draw();
-    scrollbarBottomImg->Draw();
-    arrowUpBtn->Draw();
-    arrowDownBtn->Draw();
-    scrollbarBoxBtn->Draw();
-    this->UpdateEffects();
+    scrollbarTopImg->draw();
+    scrollbarMidImg->draw();
+    scrollbarBottomImg->draw();
+    arrowUpBtn->draw();
+    arrowDownBtn->draw();
+    scrollbarBoxBtn->draw();
+    this->updateEffects();
 }
 
-void GuiFileBrowser::Update(GuiTrigger * t)
+void GuiFileBrowser::update(GuiTrigger * t)
 {
     if(state == STATE_DISABLED || !t)
         return;
@@ -332,23 +332,23 @@ void GuiFileBrowser::Update(GuiTrigger * t)
     int positionWiimote = 0;
     int newIndex;
 
-    arrowUpBtn->Update(t);
-    arrowDownBtn->Update(t);
-    scrollbarBoxBtn->Update(t);
+    arrowUpBtn->update(t);
+    arrowDownBtn->update(t);
+    scrollbarBoxBtn->update(t);
 
     // move the file listing to respond to wiimote cursor movement
-    if(scrollbarBoxBtn->GetState() == STATE_HELD &&
-        scrollbarBoxBtn->GetStateChan() == t->chan &&
+    if(scrollbarBoxBtn->getState() == STATE_HELD &&
+        scrollbarBoxBtn->getStateChan() == t->chan &&
         t->wpad->ir.valid &&
         browser.numEntries > size
         )
     {
-        scrollbarBoxBtn->SetPosition(0,0);
-        positionWiimote = t->wpad->ir.y - 60 - scrollbarBoxBtn->GetTop();
-        if(positionWiimote < scrollbarBoxBtn->GetMinY())
-            positionWiimote = scrollbarBoxBtn->GetMinY();
-        else if(positionWiimote > scrollbarBoxBtn->GetMaxY())
-            positionWiimote = scrollbarBoxBtn->GetMaxY();
+        scrollbarBoxBtn->setPosition(0,0);
+        positionWiimote = t->wpad->ir.y - 60 - scrollbarBoxBtn->getTop();
+        if(positionWiimote < scrollbarBoxBtn->getMinY())
+            positionWiimote = scrollbarBoxBtn->getMinY();
+        else if(positionWiimote > scrollbarBoxBtn->getMaxY())
+            positionWiimote = scrollbarBoxBtn->getMaxY();
 
         if(size >= browser.numEntries)
         {
@@ -356,8 +356,8 @@ void GuiFileBrowser::Update(GuiTrigger * t)
         }
         else
         {
-            int top = scrollbarBoxBtn->GetMinY();
-            int range = scrollbarBoxBtn->GetMaxY() - top;
+            int top = scrollbarBoxBtn->getMinY();
+            int range = scrollbarBoxBtn->getMaxY() - top;
             int at = positionWiimote - top;
 
             if(at < 0)
@@ -378,20 +378,20 @@ void GuiFileBrowser::Update(GuiTrigger * t)
         focus = false;
     }
 
-    if(arrowDownBtn->GetState() == STATE_HELD && arrowDownBtn->GetStateChan() == t->chan)
+    if(arrowDownBtn->getState() == STATE_HELD && arrowDownBtn->getStateChan() == t->chan)
     {
         t->wpad->btns_d |= WPAD_BUTTON_DOWN;
-        if(!this->IsFocused())
-            ((GuiWindow *)this->GetParent())->ChangeFocus(this);
+        if(!this->isFocused())
+            ((GuiWindow *)this->getParent())->changeFocus(this);
     }
-    else if(arrowUpBtn->GetState() == STATE_HELD && arrowUpBtn->GetStateChan() == t->chan)
+    else if(arrowUpBtn->getState() == STATE_HELD && arrowUpBtn->getStateChan() == t->chan)
     {
         t->wpad->btns_d |= WPAD_BUTTON_UP;
-        if(!this->IsFocused())
-            ((GuiWindow *)this->GetParent())->ChangeFocus(this);
+        if(!this->isFocused())
+            ((GuiWindow *)this->getParent())->changeFocus(this);
     }
 
-    if(t->Right())
+    if(t->right())
     {
         if(browser.pageIndex < browser.numEntries && browser.numEntries > size)
         {
@@ -406,7 +406,7 @@ void GuiFileBrowser::Update(GuiTrigger * t)
             listChanged = true;
         }
     }
-    else if(t->Left())
+    else if(t->left())
     {
         if(browser.pageIndex > 0)
         {
@@ -419,7 +419,7 @@ void GuiFileBrowser::Update(GuiTrigger * t)
             listChanged = true;
         }
     }
-    else if(t->Down())
+    else if(t->down())
     {
         if(browser.pageIndex + selectedItem + 1 < browser.numEntries)
         {
@@ -429,14 +429,14 @@ void GuiFileBrowser::Update(GuiTrigger * t)
                 ++browser.pageIndex;
                 listChanged = true;
             }
-            else if(fileList[selectedItem+1]->IsVisible())
+            else if(fileList[selectedItem+1]->isVisible())
             {
-                fileList[selectedItem]->ResetState();
-                fileList[++selectedItem]->SetState(STATE_SELECTED, -1);
+                fileList[selectedItem]->resetState();
+                fileList[++selectedItem]->setState(STATE_SELECTED, -1);
             }
         }
     }
-    else if(t->Up())
+    else if(t->up())
     {
         if(selectedItem == 0 && browser.pageIndex + selectedItem > 0)
         {
@@ -447,8 +447,8 @@ void GuiFileBrowser::Update(GuiTrigger * t)
         }
         else if(selectedItem > 0)
         {
-            fileList[selectedItem]->ResetState();
-            fileList[--selectedItem]->SetState(STATE_SELECTED, -1);
+            fileList[selectedItem]->resetState();
+            fileList[--selectedItem]->setState(STATE_SELECTED, -1);
             guiUpMoved = true;
         }
         else
@@ -459,31 +459,31 @@ void GuiFileBrowser::Update(GuiTrigger * t)
     {
         if(browser.numEntries > size)
         {
-            scrollbarTopImg->SetVisible(true);
-            scrollbarMidImg->SetVisible(true);
-            scrollbarBottomImg->SetVisible(true);
-            arrowUpBtn->SetVisible(true);
-            arrowDownBtn->SetVisible(true);
-            scrollbarBoxBtn->SetVisible(true);
+            scrollbarTopImg->setVisible(true);
+            scrollbarMidImg->setVisible(true);
+            scrollbarBottomImg->setVisible(true);
+            arrowUpBtn->setVisible(true);
+            arrowDownBtn->setVisible(true);
+            scrollbarBoxBtn->setVisible(true);
 
-            if(arrowUpBtn->GetState() == STATE_DISABLED)
+            if(arrowUpBtn->getState() == STATE_DISABLED)
             {
-                arrowUpBtn->SetState(STATE_DEFAULT);
-                arrowDownBtn->SetState(STATE_DEFAULT);
-                scrollbarBoxBtn->SetState(STATE_DEFAULT);
+                arrowUpBtn->setState(STATE_DEFAULT);
+                arrowDownBtn->setState(STATE_DEFAULT);
+                scrollbarBoxBtn->setState(STATE_DEFAULT);
             }
         }
         else
         {
-            scrollbarTopImg->SetVisible(false);
-            scrollbarMidImg->SetVisible(false);
-            scrollbarBottomImg->SetVisible(false);
-            arrowUpBtn->SetVisible(false);
-            arrowDownBtn->SetVisible(false);
-            scrollbarBoxBtn->SetVisible(false);
-            arrowUpBtn->SetState(STATE_DISABLED);
-            arrowDownBtn->SetState(STATE_DISABLED);
-            scrollbarBoxBtn->SetState(STATE_DISABLED);
+            scrollbarTopImg->setVisible(false);
+            scrollbarMidImg->setVisible(false);
+            scrollbarBottomImg->setVisible(false);
+            arrowUpBtn->setVisible(false);
+            arrowDownBtn->setVisible(false);
+            scrollbarBoxBtn->setVisible(false);
+            arrowUpBtn->setState(STATE_DISABLED);
+            arrowDownBtn->setState(STATE_DISABLED);
+            scrollbarBoxBtn->setState(STATE_DISABLED);
         }
     }
 
@@ -496,58 +496,58 @@ void GuiFileBrowser::Update(GuiTrigger * t)
         {
             if(entry)
             {
-                if(fileList[i]->GetState() == STATE_DISABLED)
-                    fileList[i]->SetState(STATE_DEFAULT);
+                if(fileList[i]->getState() == STATE_DISABLED)
+                    fileList[i]->setState(STATE_DEFAULT);
 
-                fileList[i]->SetVisible(true);
+                fileList[i]->setVisible(true);
 
                 GetDisplay(entry, disp, 255);
-                fileListText[i]->SetText(disp);
+                fileListText[i]->setText(disp);
 
                 switch(entry->icon)
                 {
                     case ICON_FOLDER:
-                        fileListIcon[i]->SetImage(iconFolder);
+                        fileListIcon[i]->setImage(iconFolder);
                         break;
                     case ICON_FOLDER_CHECKED:
-                        fileListIcon[i]->SetImage(iconFolderChecked);
+                        fileListIcon[i]->setImage(iconFolderChecked);
                         break;
                     case ICON_FILE:
-                        fileListIcon[i]->SetImage(iconFile);
+                        fileListIcon[i]->setImage(iconFile);
                         break;
                     case ICON_FILE_CHECKED:
-                        fileListIcon[i]->SetImage(iconFileChecked);
+                        fileListIcon[i]->setImage(iconFileChecked);
                         break;
                     case ICON_CHECK:
-                        fileListIcon[i]->SetImage(iconCheck);
+                        fileListIcon[i]->setImage(iconCheck);
                         break;
                     case ICON_PLAY:
-                        fileListIcon[i]->SetImage(iconPlay);
+                        fileListIcon[i]->setImage(iconPlay);
                         break;
                     case ICON_SD:
-                        fileListIcon[i]->SetImage(iconSD);
+                        fileListIcon[i]->setImage(iconSD);
                         break;
                     case ICON_USB:
-                        fileListIcon[i]->SetImage(iconUSB);
+                        fileListIcon[i]->setImage(iconUSB);
                         break;
                     case ICON_DVD:
-                        fileListIcon[i]->SetImage(iconDVD);
+                        fileListIcon[i]->setImage(iconDVD);
                         break;
                     case ICON_SMB:
-                        fileListIcon[i]->SetImage(iconSMB);
+                        fileListIcon[i]->setImage(iconSMB);
                         break;
                     case ICON_FTP:
-                        fileListIcon[i]->SetImage(iconFTP);
+                        fileListIcon[i]->setImage(iconFTP);
                         break;
                     default:
-                        fileListIcon[i]->SetImage(NULL);
+                        fileListIcon[i]->setImage(NULL);
                         break;
                 }
             }
             else
             {
-                fileList[i]->SetVisible(false);
-                fileList[i]->SetState(STATE_DISABLED);
+                fileList[i]->setVisible(false);
+                fileList[i]->setState(STATE_DISABLED);
             }
         }
 
@@ -558,40 +558,40 @@ void GuiFileBrowser::Update(GuiTrigger * t)
         {
             offList = true;
             for(int j = 0; offList && j < size; j++)
-                offList = !fileList[j]->IsInside(t->wpad->ir.x, t->wpad->ir.y);
+                offList = !fileList[j]->isInside(t->wpad->ir.x, t->wpad->ir.y);
         }
         else if(!GuiPointerOn(t))
             offList = false;
         bool hide = offList || guiHideSelection;
 
-        if((hide || i != selectedItem) && fileList[i]->GetState() == STATE_SELECTED)
-            fileList[i]->ResetState();
-        else if(!hide && i == selectedItem && fileList[i]->GetState() == STATE_DEFAULT)
-            fileList[selectedItem]->SetState(STATE_SELECTED, -1);
+        if((hide || i != selectedItem) && fileList[i]->getState() == STATE_SELECTED)
+            fileList[i]->resetState();
+        else if(!hide && i == selectedItem && fileList[i]->getState() == STATE_DEFAULT)
+            fileList[selectedItem]->setState(STATE_SELECTED, -1);
 
         if(!(t->wpad->btns_h & WPAD_BUTTON_DOWN) && !(t->wpad->btns_h & WPAD_BUTTON_UP))
         {
             int currChan = t->chan;
-            if(t->wpad->ir.valid && !fileList[i]->IsInside(t->wpad->ir.x, t->wpad->ir.y))
+            if(t->wpad->ir.valid && !fileList[i]->isInside(t->wpad->ir.x, t->wpad->ir.y))
                 t->chan = -1;
-            fileList[i]->Update(t);
+            fileList[i]->update(t);
             t->chan = currChan;
 
             // override state chan
-            if(fileList[i]->GetStateChan() != -1)
-                fileList[i]->SetStateChan(-1);
+            if(fileList[i]->getStateChan() != -1)
+                fileList[i]->setStateChan(-1);
         }
 
-        if(fileList[i]->GetState() == STATE_SELECTED)
+        if(fileList[i]->getState() == STATE_SELECTED)
         {
             selectedItem = i;
             if(entry) browser.selIndex = entry;
         }
 
         if(selectedItem == i)
-            fileListText[i]->SetScroll(SCROLL_HORIZONTAL);
+            fileListText[i]->setScroll(SCROLL_HORIZONTAL);
         else
-            fileListText[i]->SetScroll(SCROLL_NONE);
+            fileListText[i]->setScroll(SCROLL_NONE);
         if(entry) entry = entry->next;
     }
 
@@ -599,11 +599,11 @@ void GuiFileBrowser::Update(GuiTrigger * t)
     if(positionWiimote > 0)
     {
         position = positionWiimote; // follow wiimote cursor
-        scrollbarBoxBtn->SetPosition(-45,position+30);
+        scrollbarBoxBtn->setPosition(-45,position+30);
     }
     else if(listChanged)
     {
-        int top = scrollbarBoxBtn->GetMinY();
+        int top = scrollbarBoxBtn->getMinY();
 
         if(browser.numEntries <= size)
         {
@@ -611,11 +611,11 @@ void GuiFileBrowser::Update(GuiTrigger * t)
         }
         else
         {
-            int range = scrollbarBoxBtn->GetMaxY() - top;
+            int range = scrollbarBoxBtn->getMaxY() - top;
             position = top + range * browser.pageIndex / (browser.numEntries - size);
         }
 
-        scrollbarBoxBtn->SetPosition(-45, position+30);
+        scrollbarBoxBtn->setPosition(-45, position+30);
     }
 
     listChanged = false;

@@ -47,24 +47,24 @@ static const struct
 /**
  * Makes key k at x on the given row, w pixels wide, with label on it.
  */
-GuiButton * GuiKeyboard::NewKey(int w, const char * label, int x, int row, int k)
+GuiButton * GuiKeyboard::newKey(int w, const char * label, int x, int row, int k)
 {
     keyImg[k] = new GuiImage(key);
     keyImgOver[k] = new GuiImage(keyOver);
-    if(w != key->GetWidth())
+    if(w != key->getWidth())
     {
-        keyImg[k]->SetStretch(w, key->GetHeight(), KEY_EDGE);
-        keyImgOver[k]->SetStretch(w, key->GetHeight(), KEY_EDGE);
+        keyImg[k]->setStretch(w, key->getHeight(), KEY_EDGE);
+        keyImgOver[k]->setStretch(w, key->getHeight(), KEY_EDGE);
     }
     keyTxt[k] = label ? new GuiText(label, 20, (GXColor){255, 255, 255, 0xff}) : NULL;
-    keyBtn[k] = new GuiButton(w, key->GetHeight());
-    keyBtn[k]->SetImage(keyImg[k]);
-    keyBtn[k]->SetImageOver(keyImgOver[k]);
+    keyBtn[k] = new GuiButton(w, key->getHeight());
+    keyBtn[k]->setImage(keyImg[k]);
+    keyBtn[k]->setImageOver(keyImgOver[k]);
     if(label)
-        keyBtn[k]->SetLabel(keyTxt[k]);
-    keyBtn[k]->SetTrigger(trigA);
-    keyBtn[k]->SetPosition(x, row*42+80);
-    keyBtn[k]->SetEffectGrow();
+        keyBtn[k]->setLabel(keyTxt[k]);
+    keyBtn[k]->setTrigger(trigA);
+    keyBtn[k]->setPosition(x, row*42+80);
+    keyBtn[k]->setEffectGrow();
     return keyBtn[k];
 }
 
@@ -104,28 +104,28 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     keyArrow = new GuiImageData(keyboard_arrow_png);
 
     keyTextboxImg = new GuiImage(key);
-    keyTextboxImg->SetStretch(400, key->GetHeight(), KEY_EDGE);
-    keyTextboxImg->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
-    keyTextboxImg->SetPosition(0, 0);
-    this->Append(keyTextboxImg);
+    keyTextboxImg->setStretch(400, key->getHeight(), KEY_EDGE);
+    keyTextboxImg->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    keyTextboxImg->setPosition(0, 0);
+    this->append(keyTextboxImg);
 
     kbText = new GuiText(NULL, 20, (GXColor){255, 255, 255, 0xff});
-    kbText->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    kbText->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
     // centre the font's ascent and descent on the box, not hang the text from
     // its top: Noto Sans has a tall ascent, which pushed g and j out the bottom
-    kbText->SetStyle(FTGX_JUSTIFY_CENTER | FTGX_ALIGN_MIDDLE);
-    kbText->SetPosition(0, 17);
-    this->Append(kbText);
+    kbText->setStyle(FTGX_JUSTIFY_CENTER | FTGX_ALIGN_MIDDLE);
+    kbText->setPosition(0, 17);
+    this->append(kbText);
     measureText = new GuiText(NULL, 20, (GXColor){255, 255, 255, 0xff});
 
     // a 2 pixel line, from a 4 pixel wide image (textures come in 4s)
     cursorImg = new GuiImage(4, 24, (GXColor){110, 180, 255, 0xff});
-    cursorImg->SetScaleX(0.5);
-    cursorImg->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
-    this->Append(cursorImg);
+    cursorImg->setScaleX(0.5);
+    cursorImg->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    this->append(cursorImg);
 
     trigA = new GuiTrigger;
-    trigA->SetSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigA->setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
 
     GuiButton *rowKey[5][16];
     int rowX[5][16];
@@ -136,7 +136,7 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     auto add = [&](int w, const char *label, int x, int i, int n)
     {
         rowX[i][rowKeys[i]] = x;
-        rowKey[i][rowKeys[i]++] = NewKey(w, label, x, i, n);
+        rowKey[i][rowKeys[i]++] = newKey(w, label, x, i, n);
     };
 
     add(120, "Backspace", 462, 0, KB_KEYS + KB_BACKSPACE);
@@ -152,9 +152,9 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     for(int i=0; i < 2; i++)
     {
         arrowImg[i] = new GuiImage(keyArrow);
-        arrowImg[i]->SetAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
-        arrowImg[i]->SetAngle(i == 0 ? 180 : 0);
-        keyBtn[KB_KEYS + KB_LEFT + i]->SetIcon(arrowImg[i]);
+        arrowImg[i]->setAlignment(ALIGN_CENTRE, ALIGN_MIDDLE);
+        arrowImg[i]->setAngle(i == 0 ? 180 : 0);
+        keyBtn[KB_KEYS + KB_LEFT + i]->setIcon(arrowImg[i]);
     }
 
     for(u32 r=0; r < sizeof(keyRows)/sizeof(keyRows[0]); r++)
@@ -167,8 +167,8 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
             keys[k].chShift = keyRows[r].chShift[j];
             txt[0] = keys[k].ch;
             add(40, txt, keyRows[r].x + j*42, i, k);
-            keyTxt[k]->SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
-            keyTxt[k]->SetPosition(0, -10);
+            keyTxt[k]->setAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
+            keyTxt[k]->setPosition(0, -10);
         }
     }
 
@@ -185,7 +185,7 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
 
             int x = rowX[i][j]; rowX[i][j] = rowX[i][first]; rowX[i][first] = x;
             GuiButton *b = rowKey[i][j]; rowKey[i][j] = rowKey[i][first]; rowKey[i][first] = b;
-            this->Append(rowKey[i][j]);
+            this->append(rowKey[i][j]);
         }
     }
 }
@@ -256,19 +256,19 @@ void GuiKeyboard::operator delete[](void *p)
 }
 
 // How wide bytes from to to of the text are on screen
-int GuiKeyboard::TextWidth(u32 from, u32 to)
+int GuiKeyboard::textWidth(u32 from, u32 to)
 {
     char c = kbtextstr[to];
 
     kbtextstr[to] = 0;
-    measureText->SetText(&kbtextstr[from]);
+    measureText->setText(&kbtextstr[from]);
     kbtextstr[to] = c;
-    return measureText->GetTextWidth();
+    return measureText->getTextWidth();
 }
 
 // Shows the typed text with the cursor in it, or the grey placeholder while
 // there is none. Text too long for the box scrolls to keep the cursor in it.
-void GuiKeyboard::ShowText()
+void GuiKeyboard::showText()
 {
     u32 len = strlen(kbtextstr);
     int x;
@@ -277,11 +277,11 @@ void GuiKeyboard::ShowText()
 
     if(len == 0 && placeholder)
     {
-        kbText->SetColor((GXColor){150, 150, 155, 0xff});
-        kbText->SetText(placeholder);
+        kbText->setColor((GXColor){150, 150, 155, 0xff});
+        kbText->setText(placeholder);
         shown = 0;
         shownEnd = 0;
-        shownLeft = x = -kbText->GetTextWidth()/2;
+        shownLeft = x = -kbText->getTextWidth()/2;
     }
     else
     {
@@ -290,29 +290,29 @@ void GuiKeyboard::ShowText()
         // rest of the text fits, and show as much after the cursor as fits.
         if(cursor < shown)
             shown = cursor;
-        else if(TextWidth(shown, cursor) > TEXT_WIDTH)
-            for(shown = cursor; shown > 0 && TextWidth(PrevChar(kbtextstr, shown), cursor) <= TEXT_WIDTH; )
+        else if(textWidth(shown, cursor) > TEXT_WIDTH)
+            for(shown = cursor; shown > 0 && textWidth(PrevChar(kbtextstr, shown), cursor) <= TEXT_WIDTH; )
                 shown = PrevChar(kbtextstr, shown);
-        while(shown > 0 && TextWidth(PrevChar(kbtextstr, shown), len) <= TEXT_WIDTH)
+        while(shown > 0 && textWidth(PrevChar(kbtextstr, shown), len) <= TEXT_WIDTH)
             shown = PrevChar(kbtextstr, shown);
 
         u32 end = cursor;
-        while(end < len && TextWidth(shown, NextChar(kbtextstr, end)) <= TEXT_WIDTH)
+        while(end < len && textWidth(shown, NextChar(kbtextstr, end)) <= TEXT_WIDTH)
             end = NextChar(kbtextstr, end);
 
         char c = kbtextstr[end];
         kbtextstr[end] = 0;
-        kbText->SetColor((GXColor){255, 255, 255, 0xff});
-        kbText->SetText(&kbtextstr[shown]);
+        kbText->setColor((GXColor){255, 255, 255, 0xff});
+        kbText->setText(&kbtextstr[shown]);
         kbtextstr[end] = c;
         shownEnd = end;
-        shownLeft = -kbText->GetTextWidth()/2;
-        x = shownLeft + TextWidth(shown, cursor);
+        shownLeft = -kbText->getTextWidth()/2;
+        x = shownLeft + textWidth(shown, cursor);
     }
-    cursorImg->SetPosition(x - 1, 8);
+    cursorImg->setPosition(x - 1, 8);
 }
 
-void GuiKeyboard::SetPlaceholder(const char * p)
+void GuiKeyboard::setPlaceholder(const char * p)
 {
     placeholder = p;
     textChanged = true;
@@ -320,13 +320,13 @@ void GuiKeyboard::SetPlaceholder(const char * p)
 
 // Moves the cursor to the gap between characters nearest x, which is measured
 // from the keyboard's centre
-void GuiKeyboard::PlaceCursor(int x)
+void GuiKeyboard::placeCursor(int x)
 {
     int best = -1;
 
     for(u32 i = shown; ; i = NextChar(kbtextstr, i))
     {
-        int d = abs(shownLeft + TextWidth(shown, i) - x);
+        int d = abs(shownLeft + textWidth(shown, i) - x);
 
         if(best < 0 || d < best)
         {
@@ -340,7 +340,7 @@ void GuiKeyboard::PlaceCursor(int x)
 }
 
 // Adds c at the cursor, while there's room
-void GuiKeyboard::Type(char c)
+void GuiKeyboard::type(char c)
 {
     u32 len = strlen(kbtextstr);
 
@@ -353,7 +353,7 @@ void GuiKeyboard::Type(char c)
 }
 
 // Takes away the character before the cursor
-void GuiKeyboard::Backspace()
+void GuiKeyboard::backspace()
 {
     u32 prev = PrevChar(kbtextstr, cursor);
 
@@ -363,7 +363,7 @@ void GuiKeyboard::Backspace()
 }
 
 // Takes away the character after the cursor
-void GuiKeyboard::Delete()
+void GuiKeyboard::deleteChar()
 {
     u32 next = NextChar(kbtextstr, cursor);
 
@@ -373,7 +373,7 @@ void GuiKeyboard::Delete()
 
 // Types what's pressed on a USB keyboard. Enter and Esc are for whoever
 // opened the keyboard, to act on like OK and Cancel.
-void GuiKeyboard::ReadUsbKeyboard()
+void GuiKeyboard::readUsbKeyboard()
 {
     keyboard_event ev;
 
@@ -385,11 +385,11 @@ void GuiKeyboard::ReadUsbKeyboard()
         switch(ev.symbol)
         {
             case KS_BackSpace:
-                Backspace();
+                backspace();
                 break;
             case KS_Delete:
             case KS_KP_Delete:
-                Delete();
+                deleteChar();
                 break;
             case KS_Left:
             case KS_KP_Left:
@@ -420,44 +420,44 @@ void GuiKeyboard::ReadUsbKeyboard()
                 break;
             default:
                 if(ev.symbol >= 0x20 && ev.symbol < 0x7f)
-                    Type(ev.symbol);
+                    type(ev.symbol);
                 break;
         }
     }
 }
 
-void GuiKeyboard::Update(GuiTrigger * t)
+void GuiKeyboard::update(GuiTrigger * t)
 {
     if(_elements.size() == 0 || (state == STATE_DISABLED && parentElement))
         return;
 
     for (u8 i = 0; i < _elements.size(); i++)
     {
-        try { _elements.at(i)->Update(t); }
+        try { _elements.at(i)->update(t); }
         catch (const std::exception& e) { }
     }
 
     bool update = false;
 
-    ReadUsbKeyboard();
+    readUsbKeyboard();
 
     if((t->wpad->btns_d & (WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B)) ||
         (t->pad.btns_d & PAD_BUTTON_B) || (t->cpad.data.down & CTR_BUTTON_B))
     {
         if(strlen(kbtextstr) > 0)
-            Backspace();
+            backspace();
         else
             backPressed = true;
     }
 
     for(int k=0; k < KB_KEYS + KB_SPECIALS; k++)
     {
-        if(keyBtn[k]->GetState() != STATE_CLICKED)
+        if(keyBtn[k]->getState() != STATE_CLICKED)
             continue;
 
         if(k < KB_KEYS)
         {
-            Type((shift || caps) ? keys[k].chShift : keys[k].ch);
+            type((shift || caps) ? keys[k].chShift : keys[k].ch);
 
             if(shift)
             {
@@ -467,15 +467,15 @@ void GuiKeyboard::Update(GuiTrigger * t)
         }
         else if(k == KB_KEYS + KB_SPACE)
         {
-            Type(' ');
+            type(' ');
         }
         else if(k == KB_KEYS + KB_BACKSPACE)
         {
-            Backspace();
+            backspace();
         }
         else if(k == KB_KEYS + KB_DELETE)
         {
-            Delete();
+            deleteChar();
         }
         else if(k == KB_KEYS + KB_LEFT)
         {
@@ -504,33 +504,33 @@ void GuiKeyboard::Update(GuiTrigger * t)
             update = true;
         }
 
-        keyBtn[k]->SetState(STATE_SELECTED, t->chan);
+        keyBtn[k]->setState(STATE_SELECTED, t->chan);
 
         //don't reset pos (D-pad only: a pointer press keeps its own selection)
         if(focus && !t->wpad->ir.valid)
         {
-            int selected = this->GetSelected();
-            _elements.at(selected)->SetState(STATE_SELECTED);
+            int selected = this->getSelected();
+            _elements.at(selected)->setState(STATE_SELECTED);
         }
     }
 
     // pointing at the text and pressing A puts the cursor there
     if((t->wpad->btns_d & WPAD_BUTTON_A) && t->wpad->ir.valid &&
-        keyTextboxImg->IsInside(t->wpad->ir.x, t->wpad->ir.y))
+        keyTextboxImg->isInside(t->wpad->ir.x, t->wpad->ir.y))
     {
         if(textChanged)
-            ShowText();
-        PlaceCursor(t->wpad->ir.x - (this->GetLeft() + this->GetWidth()/2));
+            showText();
+        placeCursor(t->wpad->ir.x - (this->getLeft() + this->getWidth()/2));
     }
 
     if(textChanged)
     {
         textChanged = false;
-        ShowText();
+        showText();
     }
 
     // the cursor blinks, but stays on for a moment after each change
-    cursorImg->SetVisible(diff_usec(cursorMoved, gettime()) / 530000 % 2 == 0);
+    cursorImg->setVisible(diff_usec(cursorMoved, gettime()) / 530000 % 2 == 0);
 
     if(update)
     {
@@ -539,22 +539,22 @@ void GuiKeyboard::Update(GuiTrigger * t)
         for(int k=0; k < KB_KEYS; k++)
         {
             txt[0] = (shift || caps) ? keys[k].chShift : keys[k].ch;
-            keyTxt[k]->SetText(txt);
+            keyTxt[k]->setText(txt);
         }
     }
 
-    this->ToggleFocus(t);
+    this->toggleFocus(t);
 
     // pad/joystick navigation; the pointer owns the highlight while it's on screen
     if(focus && !t->wpad->ir.valid)
     {
-        if(t->Right())
-            this->MoveSelectionHor(1);
-        else if(t->Left())
-            this->MoveSelectionHor(-1);
-        else if(t->Down())
-            this->MoveSelectionVert(1);
-        else if(t->Up())
-            this->MoveSelectionVert(-1);
+        if(t->right())
+            this->moveSelectionHor(1);
+        else if(t->left())
+            this->moveSelectionHor(-1);
+        else if(t->down())
+            this->moveSelectionVert(1);
+        else if(t->up())
+            this->moveSelectionVert(-1);
     }
 }

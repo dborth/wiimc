@@ -23,8 +23,8 @@ class GuiKeypad : public GuiWindow
         void *operator new[](size_t size);
         void operator delete[](void *p);
 
-        void EnableNegative();
-        void Update(GuiTrigger * t);
+        void enableNegative();
+        void update(GuiTrigger * t);
         char kptextstr[256];
     protected:
         u32 kptextmaxlen;

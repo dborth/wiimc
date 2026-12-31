@@ -23,15 +23,15 @@ class GuiFileBrowser : public GuiElement
         void *operator new[](size_t size);
         void operator delete[](void *p);
 
-        void ResetState();
-        void SetRightCutoff();
-        void ChangeSize(int s);
-        void Draw();
-        void TriggerUpdate();
-        void Update(GuiTrigger * t);
+        void resetState();
+        void setRightCutoff();
+        void changeSize(int s);
+        void draw();
+        void triggerUpdate();
+        void update(GuiTrigger * t);
         GuiButton * fileList[FILE_PAGESIZE];
     protected:
-        void MakeEntry(int i);
+        void makeEntry(int i);
         GuiText * fileListText[FILE_PAGESIZE];
         GuiImage * fileListBg[FILE_PAGESIZE];
         GuiImage * fileListBgOver[FILE_PAGESIZE];

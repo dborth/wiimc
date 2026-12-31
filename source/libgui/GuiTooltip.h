@@ -25,14 +25,14 @@ class GuiTooltip : public GuiElement
         void operator delete[](void *p);
 
         //!Gets the element's current scale
-        float GetScale();
+        float getScale();
         //!Sets the text of the GuiTooltip element
         //!\param t Text
-        void SetText(const char * t);
+        void setText(const char * t);
         //!Constantly called to draw the GuiTooltip
-        void DrawTooltip();
+        void drawTooltip();
         //!Resets the text for all contained elements
-        void ResetText();
+        void resetText();
         time_t time1, time2; //!< Tooltip times
 
     protected:

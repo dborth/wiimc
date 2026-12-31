@@ -44,17 +44,17 @@ GuiImage::GuiImage(GuiImageData * img)
     shade = 255;
     if(img)
     {
-        image = img->GetImage();
-        width = img->GetWidth();
-        height = img->GetHeight();
-        format = img->GetFormat();
-        texWidth = img->GetTextureWidth();
-        texHeight = img->GetTextureHeight();
-        edgeX = img->GetEdgeX();
-        edgeY = img->GetEdgeY();
-        turns = img->GetTurns();
-        mirror = img->GetMirror();
-        shade = img->GetShade();
+        image = img->getImage();
+        width = img->getWidth();
+        height = img->getHeight();
+        format = img->getFormat();
+        texWidth = img->getTextureWidth();
+        texHeight = img->getTextureHeight();
+        edgeX = img->getEdgeX();
+        edgeY = img->getEdgeY();
+        turns = img->getTurns();
+        mirror = img->getMirror();
+        shade = img->getShade();
     }
     imageangle = 0;
     tile = -1;
@@ -107,7 +107,7 @@ GuiImage::GuiImage(int w, int h, GXColor c)
     {
         for(x=0; x < w; ++x)
         {
-            this->SetPixel(x, y, c);
+            this->setPixel(x, y, c);
         }
     }
     int len = w * h << 2;
@@ -162,12 +162,12 @@ void GuiImage::operator delete[](void *p)
     gui_free(p);
 }
 
-u8 * GuiImage::GetImage()
+u8 * GuiImage::getImage()
 {
     return image;
 }
 
-void GuiImage::SetImage(GuiImageData * img)
+void GuiImage::setImage(GuiImageData * img)
 {
     image = NULL;
     width = 0;
@@ -178,22 +178,22 @@ void GuiImage::SetImage(GuiImageData * img)
     shade = 255;
     if(img)
     {
-        image = img->GetImage();
-        width = img->GetWidth();
-        height = img->GetHeight();
-        format = img->GetFormat();
-        texWidth = img->GetTextureWidth();
-        texHeight = img->GetTextureHeight();
-        edgeX = img->GetEdgeX();
-        edgeY = img->GetEdgeY();
-        turns = img->GetTurns();
-        mirror = img->GetMirror();
-        shade = img->GetShade();
+        image = img->getImage();
+        width = img->getWidth();
+        height = img->getHeight();
+        format = img->getFormat();
+        texWidth = img->getTextureWidth();
+        texHeight = img->getTextureHeight();
+        edgeX = img->getEdgeX();
+        edgeY = img->getEdgeY();
+        turns = img->getTurns();
+        mirror = img->getMirror();
+        shade = img->getShade();
     }
     imgType = IMAGE_DATA;
 }
 
-void GuiImage::SetImage(u8 * img, int w, int h)
+void GuiImage::setImage(u8 * img, int w, int h)
 {
     image = NULL;
     width = 0;
@@ -213,22 +213,22 @@ void GuiImage::SetImage(u8 * img, int w, int h)
     }
 }
 
-void GuiImage::SetAngle(float a)
+void GuiImage::setAngle(float a)
 {
     imageangle = a;
 }
 
-void GuiImage::SetTile(int t)
+void GuiImage::setTile(int t)
 {
     tile = t;
 }
 
-void GuiImage::SetTileVertical(int t)
+void GuiImage::setTileVertical(int t)
 {
     tileVertical = t;
 }
 
-void GuiImage::SetStretch(int w, int h, int ex, int ey)
+void GuiImage::setStretch(int w, int h, int ex, int ey)
 {
     width = w;
     height = h;
@@ -236,12 +236,12 @@ void GuiImage::SetStretch(int w, int h, int ex, int ey)
     edgeY = ey;
 }
 
-GXColor GuiImage::GetPixel(int x, int y)
+GXColor GuiImage::getPixel(int x, int y)
 {
-    if(!image || this->GetWidth() <= 0 || x < 0 || y < 0)
+    if(!image || this->getWidth() <= 0 || x < 0 || y < 0)
         return (GXColor){0, 0, 0, 0};
 
-    u32 offset = (((y >> 2)<<4)*this->GetWidth()) + ((x >> 2)<<6) + (((y%4 << 2) + x%4 ) << 1);
+    u32 offset = (((y >> 2)<<4)*this->getWidth()) + ((x >> 2)<<6) + (((y%4 << 2) + x%4 ) << 1);
     GXColor color;
     color.a = *(image+offset);
     color.r = *(image+offset+1);
@@ -250,31 +250,31 @@ GXColor GuiImage::GetPixel(int x, int y)
     return color;
 }
 
-void GuiImage::SetPixel(int x, int y, GXColor color)
+void GuiImage::setPixel(int x, int y, GXColor color)
 {
-    if(!image || this->GetWidth() <= 0 || x < 0 || y < 0)
+    if(!image || this->getWidth() <= 0 || x < 0 || y < 0)
         return;
 
-    u32 offset = (((y >> 2)<<4)*this->GetWidth()) + ((x >> 2)<<6) + (((y%4 << 2) + x%4 ) << 1);
+    u32 offset = (((y >> 2)<<4)*this->getWidth()) + ((x >> 2)<<6) + (((y%4 << 2) + x%4 ) << 1);
     *(image+offset) = color.a;
     *(image+offset+1) = color.r;
     *(image+offset+32) = color.g;
     *(image+offset+33) = color.b;
 }
 
-void GuiImage::SetStripe(int s)
+void GuiImage::setStripe(int s)
 {
     stripe = s;
 }
 
-void GuiImage::ColorStripe(int shift)
+void GuiImage::colorStripe(int shift)
 {
     GXColor color;
     int x, y=0;
     int alt = 0;
 
-    int thisHeight =  this->GetHeight();
-    int thisWidth =  this->GetWidth();
+    int thisHeight =  this->getHeight();
+    int thisWidth =  this->getWidth();
 
     for(; y < thisHeight; ++y)
     {
@@ -285,7 +285,7 @@ void GuiImage::ColorStripe(int shift)
         {
             for(x=0; x < thisWidth; ++x)
             {
-                color = GetPixel(x, y);
+                color = getPixel(x, y);
 
                 if(color.r < 255-shift)
                     color.r += shift;
@@ -301,14 +301,14 @@ void GuiImage::ColorStripe(int shift)
                     color.b = 255;
 
                 color.a = 255;
-                SetPixel(x, y, color);
+                setPixel(x, y, color);
             }
         }
         else
         {
             for(x=0; x < thisWidth; ++x)
             {
-                color = GetPixel(x, y);
+                color = getPixel(x, y);
 
                 if(color.r > shift)
                     color.r -= shift;
@@ -324,7 +324,7 @@ void GuiImage::ColorStripe(int shift)
                     color.b = 0;
 
                 color.a = 255;
-                SetPixel(x, y, color);
+                setPixel(x, y, color);
             }
         }
     }
@@ -333,16 +333,16 @@ void GuiImage::ColorStripe(int shift)
 /**
  * Draw the button on screen
  */
-void GuiImage::Draw()
+void GuiImage::draw()
 {
-    if(!image || width == 0 || height == 0 || !this->IsVisible() || tile == 0)
+    if(!image || width == 0 || height == 0 || !this->isVisible() || tile == 0)
         return;
 
-    float currScaleX = this->GetScaleX();
-    float currScaleY = this->GetScaleY();
-    int currLeft = this->GetLeft();
-    int currTop = this->GetTop();
-    int alpha = this->GetAlpha();
+    float currScaleX = this->getScaleX();
+    float currScaleY = this->getScaleY();
+    int currLeft = this->getLeft();
+    int currTop = this->getTop();
+    int alpha = this->getAlpha();
 
     // A mirrored or turned image is drawn around the centre of the space it
     // takes on screen. After a quarter turn the texture's sides and scales
@@ -390,12 +390,12 @@ void GuiImage::Draw()
 
     if(stripe > 0)
     {
-        int thisHeight = this->GetHeight();
-        int thisWidth = this->GetWidth();
+        int thisHeight = this->getHeight();
+        int thisWidth = this->getWidth();
         for(int y=0; y < thisHeight; y+=6)
             Menu_DrawRectangle(currLeft,currTop+y,thisWidth,3,(GXColor){0, 0, 0, stripe},1);
     }
-    this->UpdateEffects();
+    this->updateEffects();
 
     if(effects & EFFECT_ROTATE)
     {

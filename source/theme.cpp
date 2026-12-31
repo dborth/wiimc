@@ -492,29 +492,29 @@ void ThemeBackground::Render(int theme)
     DCFlushRange(image, layer * 3);
 }
 
-void ThemeBackground::Draw()
+void ThemeBackground::draw()
 {
-    const int alpha = GetAlpha();
-    if (!image || !IsVisible() || alpha == 0)
+    const int alpha = getAlpha();
+    if (!image || !isVisible() || alpha == 0)
         return;
 
     // Across the whole screen, which a wide screen draws in the same 640
     // pixels as a 4:3 one
     const f32 scaleX = (f32)screenwidth / width;
     const int layer = width * height;
-    Menu_DrawLayers(GetLeft() + (screenwidth - width) * 0.5f, GetTop(), width, height,
+    Menu_DrawLayers(getLeft() + (screenwidth - width) * 0.5f, getTop(), width, height,
         image, image + layer, image + layer * 2, scaleX, 1, alpha, THEME_BG_ALPHA);
-    UpdateEffects();
+    updateEffects();
 }
 
 void ThemeTint(GuiImageData *image, int theme)
 {
-    u8 *t = image->GetImage();
+    u8 *t = image->getImage();
     if (!t || theme < 0 || theme >= THEMES)
         return;
     const ThemeArt &art = theme_art[theme];
     // Tiles are always whole, so the size may round up
-    const int w = (image->GetTextureWidth() + 3) & ~3, h = (image->GetTextureHeight() + 3) & ~3;
+    const int w = (image->getTextureWidth() + 3) & ~3, h = (image->getTextureHeight() + 3) & ~3;
     const int bytes = w * h * 4;
 
     for (int n = 0; n < bytes; n += 64, t += 64) {
@@ -540,5 +540,5 @@ void ThemeTint(GuiImageData *image, int theme)
             t[33 + i * 2] = (bl * alpha + 127) / 255;
         }
     }
-    DCFlushRange(image->GetImage(), bytes);
+    DCFlushRange(image->getImage(), bytes);
 }

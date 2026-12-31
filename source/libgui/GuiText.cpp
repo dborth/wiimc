@@ -49,7 +49,7 @@ GuiText::GuiText(const char * t, int s, GXColor c)
     if(t)
     {
         origText = gui_strdup(t);
-        text = this->ToWchar(gettext(t));
+        text = this->toWchar(gettext(t));
     }
 
     for(int i=0; i < 20; i++)
@@ -82,7 +82,7 @@ GuiText::GuiText(const char * t)
     if(t)
     {
         origText = gui_strdup(t);
-        text = this->ToWchar(gettext(t));
+        text = this->toWchar(gettext(t));
     }
 
     for(int i=0; i < 20; i++)
@@ -142,7 +142,7 @@ void GuiText::operator delete[](void *p)
     gui_free(p);
 }
 
-wchar_t* GuiText::ToWchar(const char* t)
+wchar_t* GuiText::toWchar(const char* t)
 {
     wchar_t *str = new wchar_t[strlen(t) + 1];
 
@@ -161,7 +161,7 @@ wchar_t* GuiText::ToWchar(const char* t)
     return str;
 }
 
-void GuiText::SetText(const char * t)
+void GuiText::setText(const char * t)
 {
     if(t && origText && strcmp(t, origText) == 0)
         return;
@@ -184,11 +184,11 @@ void GuiText::SetText(const char * t)
     if(t)
     {
         origText = gui_strdup(t);
-        text = this->ToWchar(gettext(t));
+        text = this->toWchar(gettext(t));
     }
 }
 
-void GuiText::SetWText(wchar_t * t)
+void GuiText::setWText(wchar_t * t)
 {
     if(origText)
         gui_free(origText);
@@ -212,7 +212,7 @@ void GuiText::SetWText(wchar_t * t)
     }
 }
 
-int GuiText::GetLength()
+int GuiText::getLength()
 {
     if(!text)
         return 0;
@@ -220,7 +220,7 @@ int GuiText::GetLength()
     return wcslen(text);
 }
 
-void GuiText::SetPresets(int sz, GXColor c, int w, u16 s, int h, int v)
+void GuiText::setPresets(int sz, GXColor c, int w, u16 s, int h, int v)
 {
     presetSize = sz;
     presetColor = c;
@@ -230,12 +230,12 @@ void GuiText::SetPresets(int sz, GXColor c, int w, u16 s, int h, int v)
     presetAlignmentVert = v;
 }
 
-void GuiText::SetFontSize(int s)
+void GuiText::setFontSize(int s)
 {
     size = s;
 }
 
-void GuiText::SetMaxWidth(int width)
+void GuiText::setMaxWidth(int width)
 {
     maxWidth = width;
 
@@ -251,7 +251,7 @@ void GuiText::SetMaxWidth(int width)
     textDynNum = 0;
 }
 
-int GuiText::GetTextWidth()
+int GuiText::getTextWidth()
 {
     if(!text)
         return 0;
@@ -261,10 +261,10 @@ int GuiText::GetTextWidth()
         ChangeFontSize(size);
         currentSize = size;
     }
-    return Font(size)->getWidth(text);
+    return font(size)->getWidth(text);
 }
 
-void GuiText::SetWrap(bool w, int width)
+void GuiText::setWrap(bool w, int width)
 {
     wrap = w;
     maxWidth = width;
@@ -281,7 +281,7 @@ void GuiText::SetWrap(bool w, int width)
     textDynNum = 0;
 }
 
-void GuiText::SetScroll(int s)
+void GuiText::setScroll(int s)
 {
     if(textScroll == s)
         return;
@@ -303,23 +303,23 @@ void GuiText::SetScroll(int s)
     textScrollDelay = TEXT_SCROLL_DELAY;
 }
 
-void GuiText::SetColor(GXColor c)
+void GuiText::setColor(GXColor c)
 {
     color = c;
     alpha = c.a;
 }
 
-void GuiText::SetStyle(u16 s)
+void GuiText::setStyle(u16 s)
 {
     style = s;
 }
 
-void GuiText::SetBold(bool b)
+void GuiText::setBold(bool b)
 {
     bold = b;
 }
 
-FreeTypeGX *GuiText::Font(int s)
+FreeTypeGX *GuiText::font(int s)
 {
     FreeTypeGX **fonts = bold ? fontSystemBold : fontSystem;
 
@@ -329,7 +329,7 @@ FreeTypeGX *GuiText::Font(int s)
     return fonts[s];
 }
 
-void GuiText::SetAlignment(int hor, int vert)
+void GuiText::setAlignment(int hor, int vert)
 {
     style = 0;
 
@@ -362,14 +362,14 @@ void GuiText::SetAlignment(int hor, int vert)
     alignmentVert = vert;
 }
 
-void GuiText::ResetText()
+void GuiText::resetText()
 {
     if(!origText)
         return;
     if(text)
         delete[] text;
 
-    text = this->ToWchar(gettext(origText));
+    text = this->toWchar(gettext(origText));
 
     for(int i=0; i < textDynNum; i++)
     {
@@ -387,18 +387,18 @@ void GuiText::ResetText()
 /**
  * Draw the text on screen
  */
-void GuiText::Draw()
+void GuiText::draw()
 {
     if(!text)
         return;
 
-    if(!this->IsVisible())
+    if(!this->isVisible())
         return;
 
     GXColor c = color;
-    c.a = this->GetAlpha();
+    c.a = this->getAlpha();
 
-    int newSize = size*this->GetScale();
+    int newSize = size*this->getScale();
 
     if(newSize > MAX_FONT_SIZE)
         newSize = MAX_FONT_SIZE;
@@ -411,8 +411,8 @@ void GuiText::Draw()
 
     if(maxWidth == 0)
     {
-        Font(currentSize)->drawText(this->GetLeft(), this->GetTop(), text, c, style);
-        this->UpdateEffects();
+        font(currentSize)->drawText(this->getLeft(), this->getTop(), text, c, style);
+        this->updateEffects();
         return;
     }
 
@@ -443,7 +443,7 @@ void GuiText::Draw()
 
                 if(text[ch] == ' ' || ch == textlen-1)
                 {
-                    if(Font(currentSize)->getWidth(textDyn[linenum]) > maxWidth)
+                    if(font(currentSize)->getWidth(textDyn[linenum]) > maxWidth)
                     {
                         if(lastSpace >= 0)
                         {
@@ -477,11 +477,11 @@ void GuiText::Draw()
         if(alignmentVert == ALIGN_MIDDLE)
             voffset = (lineheight >> 1) * (1-textDynNum);
 
-        int left = this->GetLeft();
-        int top  = this->GetTop() + voffset;
+        int left = this->getLeft();
+        int top  = this->getTop() + voffset;
 
         for(int i=0; i < textDynNum; ++i)
-            Font(currentSize)->drawText(left, top+i*lineheight, textDyn[i], c, style);
+            font(currentSize)->drawText(left, top+i*lineheight, textDyn[i], c, style);
     }
     else
     {
@@ -497,13 +497,13 @@ void GuiText::Draw()
 
             int len = textlen;
 
-            while(len > 0 && Font(currentSize)->getWidth(textDyn[0]) > maxWidth)
+            while(len > 0 && font(currentSize)->getWidth(textDyn[0]) > maxWidth)
                 textDyn[0][--len] = 0;
         }
 
         if(textScroll == SCROLL_HORIZONTAL)
         {
-            if(Font(currentSize)->getWidth(text) > maxWidth && (FrameTimer % textScrollDelay == 0))
+            if(font(currentSize)->getWidth(text) > maxWidth && (FrameTimer % textScrollDelay == 0))
             {
                 if(textScrollInitialDelay)
                 {
@@ -529,22 +529,22 @@ void GuiText::Draw()
                         dynlen += 2;
                     }
 
-                    if(Font(currentSize)->getWidth(textDyn[0]) > maxWidth)
+                    if(font(currentSize)->getWidth(textDyn[0]) > maxWidth)
                     {
-                        while(dynlen > 0 && Font(currentSize)->getWidth(textDyn[0]) > maxWidth)
+                        while(dynlen > 0 && font(currentSize)->getWidth(textDyn[0]) > maxWidth)
                             textDyn[0][--dynlen] = 0;
                     }
                     else
                     {
                         int i = 0;
 
-                        while(Font(currentSize)->getWidth(textDyn[0]) < maxWidth && dynlen+1 < textlen)
+                        while(font(currentSize)->getWidth(textDyn[0]) < maxWidth && dynlen+1 < textlen)
                         {
                             textDyn[0][dynlen] = text[i++];
                             textDyn[0][++dynlen] = 0;
                         }
 
-                        if(Font(currentSize)->getWidth(textDyn[0]) > maxWidth)
+                        if(font(currentSize)->getWidth(textDyn[0]) > maxWidth)
                             textDyn[0][dynlen-2] = 0;
                         else
                             textDyn[0][dynlen-1] = 0;
@@ -552,7 +552,7 @@ void GuiText::Draw()
                 }
             }
         }
-        Font(currentSize)->drawText(this->GetLeft(), this->GetTop(), textDyn[0], c, style);
+        font(currentSize)->drawText(this->getLeft(), this->getTop(), textDyn[0], c, style);
     }
-    this->UpdateEffects();
+    this->updateEffects();
 }

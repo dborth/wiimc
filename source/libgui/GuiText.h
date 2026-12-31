@@ -18,7 +18,7 @@ class GuiText : public GuiElement
         //!\param c Font color
         GuiText(const char * t, int s, GXColor c);
         //!\overload
-        //!Assumes SetPresets() has been called to setup preferred text attributes
+        //!Assumes setPresets() has been called to setup preferred text attributes
         //!\param t Text
         GuiText(const char * t);
         //!Destructor
@@ -32,12 +32,12 @@ class GuiText : public GuiElement
 
         //!Sets the text of the GuiText element
         //!\param t Text
-        void SetText(const char * t);
+        void setText(const char * t);
         //!Sets the text of the GuiText element
         //!\param t UTF-8 Text
-        void SetWText(wchar_t * t);
+        void setWText(wchar_t * t);
         //!Gets the translated text length of the GuiText element
-        int GetLength();
+        int getLength();
         //!Sets up preset values to be used by GuiText(t)
         //!Useful when printing multiple text elements, all with the same attributes set
         //!\param sz Font size
@@ -46,42 +46,42 @@ class GuiText : public GuiElement
         //!\param s Font size
         //!\param h Text alignment (horizontal)
         //!\param v Text alignment (vertical)
-        void SetPresets(int sz, GXColor c, int w, u16 s, int h, int v);
+        void setPresets(int sz, GXColor c, int w, u16 s, int h, int v);
         //!Sets the font size
         //!\param s Font size
-        void SetFontSize(int s);
+        void setFontSize(int s);
         //!Sets the maximum width of the drawn texture image
         //!\param w Maximum width
-        void SetMaxWidth(int w);
+        void setMaxWidth(int w);
         //!Gets the width of the text when rendered
-        int GetTextWidth();
+        int getTextWidth();
         //!Enables/disables text scrolling
         //!\param s Scrolling on/off
-        void SetScroll(int s);
+        void setScroll(int s);
         //!Enables/disables text wrapping
         //!\param w Wrapping on/off
         //!\param width Maximum width (0 to disable)
-        void SetWrap(bool w, int width = 0);
+        void setWrap(bool w, int width = 0);
         //!Sets the font color
         //!\param c Font color
-        void SetColor(GXColor c);
+        void setColor(GXColor c);
         //!Sets the FreeTypeGX style attributes
         //!\param s Style attributes
-        void SetStyle(u16 s);
+        void setStyle(u16 s);
         //!Draws the text with thickened strokes
         //!\param b Bold on/off
-        void SetBold(bool b);
+        void setBold(bool b);
         //!Sets the text alignment
         //!\param hor Horizontal alignment (ALIGN_LEFT, ALIGN_RIGHT, ALIGN_CENTRE)
         //!\param vert Vertical alignment (ALIGN_TOP, ALIGN_BOTTOM, ALIGN_MIDDLE)
-        void SetAlignment(int hor, int vert);
+        void setAlignment(int hor, int vert);
         //!Updates the text to the selected language
-        void ResetText();
+        void resetText();
         //!Constantly called to draw the text
-        void Draw();
+        void draw();
     protected:
-        wchar_t* ToWchar(const char * t);
-        FreeTypeGX *Font(int s);
+        wchar_t* toWchar(const char * t);
+        FreeTypeGX *font(int s);
         GXColor color; //!< Font color
         wchar_t* text; //!< Translated Unicode text value
         wchar_t *textDyn[20]; //!< Text value, if max width, scrolling, or wrapping enabled

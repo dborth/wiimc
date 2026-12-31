@@ -164,7 +164,7 @@ static bool ThumbWork(int *item)
         {
             // A card shows its picture fitted into 160x90
             GuiImageData *d = new GuiImageData(l->thumb[i], l->thumbsize[i], GX_TF_RGBA8, 160, 90);
-            if (d->GetImage() == NULL)
+            if (d->getImage() == NULL)
             {
                 delete d;
                 free(l->thumb[i]);
@@ -282,40 +282,40 @@ static bool SearchKeyboard(char *query)
     int result = -1;
 
     GuiKeyboard keyboard(query, QUERY_MAX);
-    keyboard.SetPlaceholder("Search YouTube...");
+    keyboard.setPlaceholder("Search YouTube...");
 
     GuiTrigger trigA;
-    trigA.SetSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigA.setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
 
     GuiText okBtnTxt("Search", 20, (GXColor){255, 255, 255, 255});
     GuiImage okBtnImg(btnOutline);
     GuiImage okBtnImgOver(btnOutlineOver);
-    GuiButton okBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
-    okBtn.SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
-    okBtn.SetPosition(25, -25);
-    okBtn.SetLabel(&okBtnTxt);
-    okBtn.SetImage(&okBtnImg);
-    okBtn.SetImageOver(&okBtnImgOver);
-    okBtn.SetTrigger(&trigA);
-    okBtn.SetEffectGrow();
+    GuiButton okBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    okBtn.setAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
+    okBtn.setPosition(25, -25);
+    okBtn.setLabel(&okBtnTxt);
+    okBtn.setImage(&okBtnImg);
+    okBtn.setImageOver(&okBtnImgOver);
+    okBtn.setTrigger(&trigA);
+    okBtn.setEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (GXColor){255, 255, 255, 255});
     GuiImage cancelBtnImg(btnOutline);
     GuiImage cancelBtnImgOver(btnOutlineOver);
-    GuiButton cancelBtn(btnOutline->GetWidth(), btnOutline->GetHeight());
-    cancelBtn.SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
-    cancelBtn.SetPosition(-25, -25);
-    cancelBtn.SetLabel(&cancelBtnTxt);
-    cancelBtn.SetImage(&cancelBtnImg);
-    cancelBtn.SetImageOver(&cancelBtnImgOver);
-    cancelBtn.SetTrigger(&trigA);
-    cancelBtn.SetEffectGrow();
+    GuiButton cancelBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    cancelBtn.setAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
+    cancelBtn.setPosition(-25, -25);
+    cancelBtn.setLabel(&cancelBtnTxt);
+    cancelBtn.setImage(&cancelBtnImg);
+    cancelBtn.setImageOver(&cancelBtnImgOver);
+    cancelBtn.setTrigger(&trigA);
+    cancelBtn.setEffectGrow();
 
     // one row of suggestions, in the gap between the text box and the keys
     GuiImageData chip(yt_box_png);
     GuiImageData chipOver(yt_box_over_png);
-    chip.SetStretch(176, 28, BOX_EDGE_X, BOX_EDGE_Y);
-    chipOver.SetStretch(176, 28, BOX_EDGE_X, BOX_EDGE_Y);
+    chip.setStretch(176, 28, BOX_EDGE_X, BOX_EDGE_Y);
+    chipOver.setStretch(176, 28, BOX_EDGE_X, BOX_EDGE_Y);
     GuiImage *chipImg[SUGGESTIONS], *chipImgOver[SUGGESTIONS];
     GuiText *chipTxt[SUGGESTIONS];
     GuiButton *chipBtn[SUGGESTIONS];
@@ -327,32 +327,32 @@ static bool SearchKeyboard(char *query)
         chipImg[i] = new GuiImage(&chip);
         chipImgOver[i] = new GuiImage(&chipOver);
         chipTxt[i] = new GuiText(NULL, 16, (GXColor){255, 255, 255, 255});
-        chipTxt[i]->SetMaxWidth(chip.GetWidth() - 14);
-        chipBtn[i] = new GuiButton(chip.GetWidth(), chip.GetHeight());
-        chipBtn[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-        chipBtn[i]->SetPosition((keyboard.GetWidth() - SUGGESTIONS * (chip.GetWidth() + 3) + 3) / 2 + i * (chip.GetWidth() + 3), 45);
-        chipBtn[i]->SetImage(chipImg[i]);
-        chipBtn[i]->SetImageOver(chipImgOver[i]);
-        chipBtn[i]->SetLabel(chipTxt[i]);
-        chipBtn[i]->SetTrigger(&trigA);
-        chipBtn[i]->SetVisible(false);
-        chipBtn[i]->SetState(STATE_DISABLED);
-        keyboard.Append(chipBtn[i]);
+        chipTxt[i]->setMaxWidth(chip.getWidth() - 14);
+        chipBtn[i] = new GuiButton(chip.getWidth(), chip.getHeight());
+        chipBtn[i]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        chipBtn[i]->setPosition((keyboard.getWidth() - SUGGESTIONS * (chip.getWidth() + 3) + 3) / 2 + i * (chip.getWidth() + 3), 45);
+        chipBtn[i]->setImage(chipImg[i]);
+        chipBtn[i]->setImageOver(chipImgOver[i]);
+        chipBtn[i]->setLabel(chipTxt[i]);
+        chipBtn[i]->setTrigger(&trigA);
+        chipBtn[i]->setVisible(false);
+        chipBtn[i]->setState(STATE_DISABLED);
+        keyboard.append(chipBtn[i]);
     }
 
-    keyboard.Append(&okBtn);
-    keyboard.Append(&cancelBtn);
+    keyboard.append(&okBtn);
+    keyboard.append(&cancelBtn);
 
     // a small image scaled over the screen; a full-size one costs over 1 MB
     GuiImage dim(8, 8, (GXColor){0, 0, 0, 160});
-    dim.SetScaleX(screenwidth / 8.0f);
-    dim.SetScaleY(screenheight / 8.0f);
+    dim.setScaleX(screenwidth / 8.0f);
+    dim.setScaleY(screenheight / 8.0f);
 
     SuspendGui();
-    mainWindow->SetState(STATE_DISABLED);
-    mainWindow->Append(&dim);
-    mainWindow->Append(&keyboard);
-    mainWindow->ChangeFocus(&keyboard);
+    mainWindow->setState(STATE_DISABLED);
+    mainWindow->append(&dim);
+    mainWindow->append(&keyboard);
+    mainWindow->changeFocus(&keyboard);
     ResumeGui();
 
     char typed[sizeof(keyboard.kbtextstr)];
@@ -366,14 +366,14 @@ static bool SearchKeyboard(char *query)
 
         if (ExitRequested)
             result = 0;
-        else if (okBtn.GetState() == STATE_CLICKED || keyboard.enterPressed)
+        else if (okBtn.getState() == STATE_CLICKED || keyboard.enterPressed)
             result = 1;
-        else if (cancelBtn.GetState() == STATE_CLICKED || keyboard.backPressed)
+        else if (cancelBtn.getState() == STATE_CLICKED || keyboard.backPressed)
             result = 0;
 
         for (int i = 0; i < SUGGESTIONS; i++)
         {
-            if (chipBtn[i]->GetState() == STATE_CLICKED)
+            if (chipBtn[i]->getState() == STATE_CLICKED)
             {
                 strcpy(keyboard.kbtextstr, chipLabel[i]);
                 result = 1;
@@ -406,15 +406,15 @@ static bool SearchKeyboard(char *query)
                 if (i < n)
                 {
                     memcpy(chipLabel[i], suggestions[i], sizeof(chipLabel[i]));
-                    chipTxt[i]->SetText(chipLabel[i]);
-                    chipBtn[i]->SetVisible(true);
-                    // ResetState() leaves a disabled button disabled
-                    chipBtn[i]->SetState(STATE_DEFAULT);
+                    chipTxt[i]->setText(chipLabel[i]);
+                    chipBtn[i]->setVisible(true);
+                    // resetState() leaves a disabled button disabled
+                    chipBtn[i]->setState(STATE_DEFAULT);
                 }
                 else
                 {
-                    chipBtn[i]->SetVisible(false);
-                    chipBtn[i]->SetState(STATE_DISABLED);
+                    chipBtn[i]->setVisible(false);
+                    chipBtn[i]->setState(STATE_DISABLED);
                 }
             }
             ResumeGui();
@@ -430,9 +430,9 @@ static bool SearchKeyboard(char *query)
     LWP_MutexUnlock(lock);
 
     SuspendGui();
-    mainWindow->Remove(&keyboard);
-    mainWindow->Remove(&dim);
-    mainWindow->SetState(STATE_DEFAULT);
+    mainWindow->remove(&keyboard);
+    mainWindow->remove(&dim);
+    mainWindow->setState(STATE_DEFAULT);
     ResumeGui();
 
     for (int i = 0; i < SUGGESTIONS; i++)
@@ -479,14 +479,14 @@ static char infoText[PAGE][160]; // each card's "length . views . age" line
 
 static void Enable(GuiButton *b, bool on)
 {
-    b->SetVisible(on);
+    b->setVisible(on);
     if (on)
     {
-        if (b->GetState() == STATE_DISABLED)
-            b->SetState(STATE_DEFAULT);
+        if (b->getState() == STATE_DISABLED)
+            b->setState(STATE_DEFAULT);
     }
     else
-        b->SetState(STATE_DISABLED);
+        b->setState(STATE_DISABLED);
 }
 
 // After a button redraws the screen the d-pad's highlight stays on it. A
@@ -497,10 +497,10 @@ static void KeepPageHighlight(GuiButton *b, GuiButton *other)
     if (GuiPointerOn(&userInput[0]))
         return; // the pointer has the highlight
 
-    if (b->GetState() != STATE_DISABLED)
-        b->SetState(STATE_SELECTED);
-    else if (other->GetState() != STATE_DISABLED)
-        other->SetState(STATE_SELECTED);
+    if (b->getState() != STATE_DISABLED)
+        b->setState(STATE_SELECTED);
+    else if (other->getState() != STATE_DISABLED)
+        other->setState(STATE_SELECTED);
 }
 
 static int Pages(YtList *l)
@@ -518,17 +518,17 @@ static void Show(Screen *sc)
     // keep the browser underneath out of reach, but not the tabs at the
     // top, which leave the screen. Dialogs and the keyboard turn the whole
     // main window back on when they close.
-    mainWindow->SetState(STATE_DEFAULT);
-    for (u32 i = 0; i < mainWindow->GetSize(); i++)
+    mainWindow->setState(STATE_DEFAULT);
+    for (u32 i = 0; i < mainWindow->getSize(); i++)
     {
-        GuiElement *e = mainWindow->GetGuiElementAt(i);
+        GuiElement *e = mainWindow->getGuiElementAt(i);
         if (e != sc->w && !IsMenuTab(e))
-            e->SetState(STATE_DISABLED);
+            e->setState(STATE_DISABLED);
     }
 
     Enable(sc->search, !l);
-    sc->searchTxt->SetText(lastQuery[0] ? lastQuery : "Search YouTube...");
-    sc->searchTxt->SetColor(lastQuery[0] ? (GXColor){255, 255, 255, 255} : (GXColor){150, 150, 155, 255});
+    sc->searchTxt->setText(lastQuery[0] ? lastQuery : "Search YouTube...");
+    sc->searchTxt->setColor(lastQuery[0] ? (GXColor){255, 255, 255, 255} : (GXColor){150, 150, 155, 255});
     bool rii = YouTubeUseRiiTube();
     for (int i = 0; i < TILES; i++)
         Enable(sc->tile[i], !l);
@@ -538,27 +538,27 @@ static void Show(Screen *sc)
     for (int f = 0; f < FILTERS; f++)
     {
         Enable(sc->filter[f], !l && !rii);
-        sc->filterTxt[f]->SetText(filterOpts[f][filterPick[f]].name);
-        sc->filterTxt[f]->SetColor(filterPick[f] ? (GXColor){110, 180, 255, 255} : (GXColor){200, 200, 205, 255});
+        sc->filterTxt[f]->setText(filterOpts[f][filterPick[f]].name);
+        sc->filterTxt[f]->setColor(filterPick[f] ? (GXColor){110, 180, 255, 255} : (GXColor){200, 200, 205, 255});
     }
-    sc->sourceTxt->SetText(rii ? "Source: RiiTube" : "Source: YouTube");
+    sc->sourceTxt->setText(rii ? "Source: RiiTube" : "Source: YouTube");
 
-    sc->header->SetVisible(l != NULL);
+    sc->header->setVisible(l != NULL);
     if (l)
-        sc->header->SetText(l->title);
+        sc->header->setText(l->title);
 
     for (int s = 0; s < PAGE; s++)
     {
         int i = l ? l->first + s : -1;
         bool on = l && i < l->count;
         Enable(sc->card[s], on);
-        sc->thumbBox[s]->SetVisible(on);
+        sc->thumbBox[s]->setVisible(on);
 
         if (on)
         {
             YtItem *it = &l->items[i];
-            sc->title[s]->SetText(it->title);
-            sc->channel[s]->SetText(it->channel);
+            sc->title[s]->setText(it->title);
+            sc->channel[s]->setText(it->channel);
 
             char *t = infoText[s];
             t[0] = 0;
@@ -572,15 +572,15 @@ static void Show(Screen *sc)
                 size_t n = strlen(t);
                 snprintf(t + n, 160 - n, "%s%s", n ? "  \xE2\x80\xA2  " : "", parts[p]);
             }
-            sc->info[s]->SetText(t);
+            sc->info[s]->setText(t);
         }
 
         // free a thumbnail as soon as its card shows something else: the
         // menu's memory is tight, and 320x180 takes 230 KB
         if (thumbShownItem[s] != i || thumbShownList[s] != l)
         {
-            sc->thumb[s]->SetVisible(false);
-            sc->thumb[s]->SetImage((GuiImageData *)NULL);
+            sc->thumb[s]->setVisible(false);
+            sc->thumb[s]->setImage((GuiImageData *)NULL);
             delete sc->shown[s];
             sc->shown[s] = NULL;
             thumbShownItem[s] = -1;
@@ -591,7 +591,7 @@ static void Show(Screen *sc)
     {
         char page[32];
         snprintf(page, sizeof(page), "%d / %d", l->first / PAGE + 1, Pages(l));
-        sc->pageTxt->SetText(page);
+        sc->pageTxt->setText(page);
         Enable(sc->prev, l->first > 0);
         Enable(sc->next, l->first + PAGE < l->count || l->next[0]);
     }
@@ -600,7 +600,7 @@ static void Show(Screen *sc)
         Enable(sc->prev, false);
         Enable(sc->next, false);
     }
-    sc->pageTxt->SetVisible(l != NULL);
+    sc->pageTxt->setVisible(l != NULL);
 
     ResumeGui();
 
@@ -754,23 +754,23 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     memset(&sc, 0, sizeof(sc));
 
     GuiTrigger trigA;
-    trigA.SetSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigA.setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
     GuiTrigger trigB;
-    trigB.SetButtonOnlyTrigger(-1, WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B, PAD_BUTTON_B, CTR_BUTTON_B);
+    trigB.setButtonOnlyTrigger(-1, WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B, PAD_BUTTON_B, CTR_BUTTON_B);
 
     // Every box is the one box image, stretched to its own size
     GuiImageData bar(yt_box_png), barOver(yt_box_over_png);
     GuiImageData tile(yt_box_png), tileOver(yt_box_over_png);
     GuiImageData card(yt_box_png), cardOver(yt_box_over_png);
     GuiImageData button(yt_box_png), buttonOver(yt_box_over_png);
-    bar.SetStretch(CARD_W, 44, BOX_EDGE_X, BOX_EDGE_Y);
-    barOver.SetStretch(CARD_W, 44, BOX_EDGE_X, BOX_EDGE_Y);
-    tile.SetStretch(280, 60, BOX_EDGE_X, BOX_EDGE_Y);
-    tileOver.SetStretch(280, 60, BOX_EDGE_X, BOX_EDGE_Y);
-    card.SetStretch(CARD_W, CARD_H, BOX_EDGE_X, BOX_EDGE_Y);
-    cardOver.SetStretch(CARD_W, CARD_H, BOX_EDGE_X, BOX_EDGE_Y);
-    button.SetStretch(120, 36, BOX_EDGE_X, BOX_EDGE_Y);
-    buttonOver.SetStretch(120, 36, BOX_EDGE_X, BOX_EDGE_Y);
+    bar.setStretch(CARD_W, 44, BOX_EDGE_X, BOX_EDGE_Y);
+    barOver.setStretch(CARD_W, 44, BOX_EDGE_X, BOX_EDGE_Y);
+    tile.setStretch(280, 60, BOX_EDGE_X, BOX_EDGE_Y);
+    tileOver.setStretch(280, 60, BOX_EDGE_X, BOX_EDGE_Y);
+    card.setStretch(CARD_W, CARD_H, BOX_EDGE_X, BOX_EDGE_Y);
+    cardOver.setStretch(CARD_W, CARD_H, BOX_EDGE_X, BOX_EDGE_Y);
+    button.setStretch(120, 36, BOX_EDGE_X, BOX_EDGE_Y);
+    buttonOver.setStretch(120, 36, BOX_EDGE_X, BOX_EDGE_Y);
     GuiImageData searchIcon(yt_icon_search_png);
     GuiImageData **tileIcon = sc.tileIcon;
 
@@ -779,27 +779,27 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
     // B: back one list, or out of the screen from the home page
     GuiButton backBtn(0, 0);
-    backBtn.SetTrigger(&trigB);
-    backBtn.SetSelectable(false);
-    w.Append(&backBtn);
+    backBtn.setTrigger(&trigB);
+    backBtn.setSelectable(false);
+    w.append(&backBtn);
 
     // home: the search bar and the tiles
     GuiImage searchImg(&bar), searchImgOver(&barOver), searchIconImg(&searchIcon);
-    searchIconImg.SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
-    searchIconImg.SetPosition(12, 0);
+    searchIconImg.setAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+    searchIconImg.setPosition(12, 0);
     sc.searchTxt = new GuiText(NULL, 20, (GXColor){150, 150, 155, 255});
-    sc.searchTxt->SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
-    sc.searchTxt->SetPosition(56, 0);
-    sc.searchTxt->SetMaxWidth(bar.GetWidth() - 70);
-    sc.search = new GuiButton(bar.GetWidth(), bar.GetHeight());
-    sc.search->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-    sc.search->SetPosition(x0, 100);
-    sc.search->SetImage(&searchImg);
-    sc.search->SetImageOver(&searchImgOver);
-    sc.search->SetIcon(&searchIconImg);
-    sc.search->SetLabel(sc.searchTxt);
-    sc.search->SetTrigger(&trigA);
-    w.Append(sc.search);
+    sc.searchTxt->setAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+    sc.searchTxt->setPosition(56, 0);
+    sc.searchTxt->setMaxWidth(bar.getWidth() - 70);
+    sc.search = new GuiButton(bar.getWidth(), bar.getHeight());
+    sc.search->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+    sc.search->setPosition(x0, 100);
+    sc.search->setImage(&searchImg);
+    sc.search->setImageOver(&searchImgOver);
+    sc.search->setIcon(&searchIconImg);
+    sc.search->setLabel(sc.searchTxt);
+    sc.search->setTrigger(&trigA);
+    w.append(sc.search);
 
     GuiImage *tileImg[TILES], *tileImgOver[TILES], **tileIconImg = sc.tileIconImg;
     GuiText **tileTxt = sc.tileTxt;
@@ -809,69 +809,69 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
         tileImg[i] = new GuiImage(&tile);
         tileImgOver[i] = new GuiImage(&tileOver);
         tileIconImg[i] = new GuiImage(tileIcon[i]);
-        tileIconImg[i]->SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
-        tileIconImg[i]->SetPosition(18, 0);
+        tileIconImg[i]->setAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+        tileIconImg[i]->setPosition(18, 0);
         tileTxt[i] = new GuiText(tiles[i].name, 20, (GXColor){255, 255, 255, 255});
-        tileTxt[i]->SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
-        tileTxt[i]->SetPosition(66, 0);
-        tileTxt[i]->SetMaxWidth(tile.GetWidth() - 76);
-        sc.tile[i] = new GuiButton(tile.GetWidth(), tile.GetHeight());
-        sc.tile[i]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-        sc.tile[i]->SetPosition(x0 + (i % 2) * (CARD_W - tile.GetWidth()), 162 + (i / 2) * (tile.GetHeight() + 12));
-        sc.tile[i]->SetImage(tileImg[i]);
-        sc.tile[i]->SetImageOver(tileImgOver[i]);
-        sc.tile[i]->SetIcon(tileIconImg[i]);
-        sc.tile[i]->SetLabel(tileTxt[i]);
-        sc.tile[i]->SetTrigger(&trigA);
-        w.Append(sc.tile[i]);
+        tileTxt[i]->setAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+        tileTxt[i]->setPosition(66, 0);
+        tileTxt[i]->setMaxWidth(tile.getWidth() - 76);
+        sc.tile[i] = new GuiButton(tile.getWidth(), tile.getHeight());
+        sc.tile[i]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.tile[i]->setPosition(x0 + (i % 2) * (CARD_W - tile.getWidth()), 162 + (i / 2) * (tile.getHeight() + 12));
+        sc.tile[i]->setImage(tileImg[i]);
+        sc.tile[i]->setImageOver(tileImgOver[i]);
+        sc.tile[i]->setIcon(tileIconImg[i]);
+        sc.tile[i]->setLabel(tileTxt[i]);
+        sc.tile[i]->setTrigger(&trigA);
+        w.append(sc.tile[i]);
     }
 
     // where lists and videos come from, first in the row under the tiles
-    int rowY = 162 + 3 * (tile.GetHeight() + 12);
+    int rowY = 162 + 3 * (tile.getHeight() + 12);
     GuiImageData *sourceData = new GuiImageData(yt_box_png);
     GuiImageData *sourceDataOver = new GuiImageData(yt_box_over_png);
-    sourceData->SetStretch(144, 28, BOX_EDGE_X, BOX_EDGE_Y);
-    sourceDataOver->SetStretch(144, 28, BOX_EDGE_X, BOX_EDGE_Y);
+    sourceData->setStretch(144, 28, BOX_EDGE_X, BOX_EDGE_Y);
+    sourceDataOver->setStretch(144, 28, BOX_EDGE_X, BOX_EDGE_Y);
     sc.sourceTxt = new GuiText(NULL, 15, (GXColor){200, 200, 205, 255});
-    sc.sourceTxt->SetMaxWidth(sourceData->GetWidth() - 8);
-    sc.source = new GuiButton(sourceData->GetWidth(), sourceData->GetHeight());
-    sc.source->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-    sc.source->SetPosition(x0, rowY);
+    sc.sourceTxt->setMaxWidth(sourceData->getWidth() - 8);
+    sc.source = new GuiButton(sourceData->getWidth(), sourceData->getHeight());
+    sc.source->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+    sc.source->setPosition(x0, rowY);
     GuiImage *sourceImg = new GuiImage(sourceData), *sourceImgOver = new GuiImage(sourceDataOver);
-    sc.source->SetImage(sourceImg);
-    sc.source->SetImageOver(sourceImgOver);
-    sc.source->SetLabel(sc.sourceTxt);
-    sc.source->SetTrigger(&trigA);
-    w.Append(sc.source);
+    sc.source->setImage(sourceImg);
+    sc.source->setImageOver(sourceImgOver);
+    sc.source->setLabel(sc.sourceTxt);
+    sc.source->setTrigger(&trigA);
+    w.append(sc.source);
 
     // the search's filters, after it
     GuiImageData *filterData = new GuiImageData(yt_box_png);
     GuiImageData *filterDataOver = new GuiImageData(yt_box_over_png);
-    filterData->SetStretch(104, 28, BOX_EDGE_X, BOX_EDGE_Y);
-    filterDataOver->SetStretch(104, 28, BOX_EDGE_X, BOX_EDGE_Y);
+    filterData->setStretch(104, 28, BOX_EDGE_X, BOX_EDGE_Y);
+    filterDataOver->setStretch(104, 28, BOX_EDGE_X, BOX_EDGE_Y);
     GuiImage *filterImg[FILTERS], *filterImgOver[FILTERS];
     for (int f = 0; f < FILTERS; f++)
     {
         filterImg[f] = new GuiImage(filterData);
         filterImgOver[f] = new GuiImage(filterDataOver);
         sc.filterTxt[f] = new GuiText(NULL, 15, (GXColor){200, 200, 205, 255});
-        sc.filterTxt[f]->SetMaxWidth(filterData->GetWidth() - 8);
-        sc.filter[f] = new GuiButton(filterData->GetWidth(), filterData->GetHeight());
-        sc.filter[f]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-        sc.filter[f]->SetPosition(x0 + sourceData->GetWidth() + 5 + f * (filterData->GetWidth() + 5), rowY);
-        sc.filter[f]->SetImage(filterImg[f]);
-        sc.filter[f]->SetImageOver(filterImgOver[f]);
-        sc.filter[f]->SetLabel(sc.filterTxt[f]);
-        sc.filter[f]->SetTrigger(&trigA);
-        w.Append(sc.filter[f]);
+        sc.filterTxt[f]->setMaxWidth(filterData->getWidth() - 8);
+        sc.filter[f] = new GuiButton(filterData->getWidth(), filterData->getHeight());
+        sc.filter[f]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.filter[f]->setPosition(x0 + sourceData->getWidth() + 5 + f * (filterData->getWidth() + 5), rowY);
+        sc.filter[f]->setImage(filterImg[f]);
+        sc.filter[f]->setImageOver(filterImgOver[f]);
+        sc.filter[f]->setLabel(sc.filterTxt[f]);
+        sc.filter[f]->setTrigger(&trigA);
+        w.append(sc.filter[f]);
     }
 
     // results: a header, the cards, and the pages
     sc.header = new GuiText(NULL, 18, (GXColor){255, 255, 255, 255});
-    sc.header->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-    sc.header->SetPosition(x0 + 4, 94);
-    sc.header->SetMaxWidth(CARD_W - 8);
-    w.Append(sc.header);
+    sc.header->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+    sc.header->setPosition(x0 + 4, 94);
+    sc.header->setMaxWidth(CARD_W - 8);
+    w.append(sc.header);
 
     GuiImage *cardImg[PAGE], *cardImgOver[PAGE];
     for (int s = 0; s < PAGE; s++)
@@ -881,80 +881,80 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
         cardImg[s] = new GuiImage(&card);
         cardImgOver[s] = new GuiImage(&cardOver);
         sc.title[s] = new GuiText(NULL, 18, (GXColor){255, 255, 255, 255});
-        sc.title[s]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-        sc.title[s]->SetPosition(184, 10);
-        sc.title[s]->SetMaxWidth(CARD_W - 196);
+        sc.title[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.title[s]->setPosition(184, 10);
+        sc.title[s]->setMaxWidth(CARD_W - 196);
         sc.channel[s] = new GuiText(NULL, 16, (GXColor){200, 200, 205, 255});
-        sc.channel[s]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-        sc.channel[s]->SetPosition(184, 40);
-        sc.channel[s]->SetMaxWidth(CARD_W - 196);
+        sc.channel[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.channel[s]->setPosition(184, 40);
+        sc.channel[s]->setMaxWidth(CARD_W - 196);
         sc.info[s] = new GuiText(NULL, 16, (GXColor){160, 160, 166, 255});
-        sc.info[s]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-        sc.info[s]->SetPosition(184, 66);
-        sc.info[s]->SetMaxWidth(CARD_W - 196);
+        sc.info[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.info[s]->setPosition(184, 66);
+        sc.info[s]->setMaxWidth(CARD_W - 196);
 
         sc.card[s] = new GuiButton(CARD_W, CARD_H);
-        sc.card[s]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-        sc.card[s]->SetPosition(x0, y);
-        sc.card[s]->SetImage(cardImg[s]);
-        sc.card[s]->SetImageOver(cardImgOver[s]);
-        sc.card[s]->SetLabel(sc.title[s], 0);
-        sc.card[s]->SetLabel(sc.channel[s], 1);
-        sc.card[s]->SetLabel(sc.info[s], 2);
-        sc.card[s]->SetTrigger(&trigA);
-        w.Append(sc.card[s]);
+        sc.card[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.card[s]->setPosition(x0, y);
+        sc.card[s]->setImage(cardImg[s]);
+        sc.card[s]->setImageOver(cardImgOver[s]);
+        sc.card[s]->setLabel(sc.title[s], 0);
+        sc.card[s]->setLabel(sc.channel[s], 1);
+        sc.card[s]->setLabel(sc.info[s], 2);
+        sc.card[s]->setTrigger(&trigA);
+        w.append(sc.card[s]);
 
         // a dark box behind the thumbnail, all that playlists show; colour
         // images are built from 4x4 tiles, so its height is a multiple of 4
         sc.thumbBox[s] = new GuiImage(160, 92, (GXColor){0, 0, 0, 255});
-        sc.thumbBox[s]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-        sc.thumbBox[s]->SetPosition(x0 + 10, y + 2);
-        w.Append(sc.thumbBox[s]);
+        sc.thumbBox[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.thumbBox[s]->setPosition(x0 + 10, y + 2);
+        w.append(sc.thumbBox[s]);
 
         // scaled down to 160x90 when it arrives
         sc.thumb[s] = new GuiImage();
-        sc.thumb[s]->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-        sc.thumb[s]->SetVisible(false);
-        w.Append(sc.thumb[s]);
+        sc.thumb[s]->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+        sc.thumb[s]->setVisible(false);
+        w.append(sc.thumb[s]);
     }
 
     GuiImage prevImg(&button), prevImgOver(&buttonOver), nextImg(&button), nextImgOver(&buttonOver);
     GuiText prevTxt("Previous", 18, (GXColor){255, 255, 255, 255});
     GuiText nextTxt("Next", 18, (GXColor){255, 255, 255, 255});
-    sc.prev = new GuiButton(button.GetWidth(), button.GetHeight());
-    sc.prev->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-    sc.prev->SetPosition(x0, 424);
-    sc.prev->SetImage(&prevImg);
-    sc.prev->SetImageOver(&prevImgOver);
-    sc.prev->SetLabel(&prevTxt);
-    sc.prev->SetTrigger(&trigA);
-    w.Append(sc.prev);
-    sc.next = new GuiButton(button.GetWidth(), button.GetHeight());
-    sc.next->SetAlignment(ALIGN_LEFT, ALIGN_TOP);
-    sc.next->SetPosition(x0 + CARD_W - button.GetWidth(), 424);
-    sc.next->SetImage(&nextImg);
-    sc.next->SetImageOver(&nextImgOver);
-    sc.next->SetLabel(&nextTxt);
-    sc.next->SetTrigger(&trigA);
-    w.Append(sc.next);
+    sc.prev = new GuiButton(button.getWidth(), button.getHeight());
+    sc.prev->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+    sc.prev->setPosition(x0, 424);
+    sc.prev->setImage(&prevImg);
+    sc.prev->setImageOver(&prevImgOver);
+    sc.prev->setLabel(&prevTxt);
+    sc.prev->setTrigger(&trigA);
+    w.append(sc.prev);
+    sc.next = new GuiButton(button.getWidth(), button.getHeight());
+    sc.next->setAlignment(ALIGN_LEFT, ALIGN_TOP);
+    sc.next->setPosition(x0 + CARD_W - button.getWidth(), 424);
+    sc.next->setImage(&nextImg);
+    sc.next->setImageOver(&nextImgOver);
+    sc.next->setLabel(&nextTxt);
+    sc.next->setTrigger(&trigA);
+    w.append(sc.next);
     sc.pageTxt = new GuiText(NULL, 18, (GXColor){200, 200, 205, 255});
-    sc.pageTxt->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
-    sc.pageTxt->SetPosition(0, 432);
-    w.Append(sc.pageTxt);
+    sc.pageTxt->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    sc.pageTxt->setPosition(0, 432);
+    w.append(sc.pageTxt);
 
     StartWorker();
 
     SuspendGui();
-    mainWindow->SetState(STATE_DISABLED);
-    mainWindow->Append(&w);
-    mainWindow->ChangeFocus(&w);
+    mainWindow->setState(STATE_DISABLED);
+    mainWindow->append(&w);
+    mainWindow->changeFocus(&w);
     ResumeGui();
     Show(&sc);
 
     // back from a video: on its card again, for the d-pad
-    if (playedCard >= 0 && depth > 0 && !GuiPointerOn(&userInput[0]) && sc.card[playedCard]->IsVisible() &&
-        sc.card[playedCard]->GetState() != STATE_DISABLED)
-        sc.card[playedCard]->SetState(STATE_SELECTED);
+    if (playedCard >= 0 && depth > 0 && !GuiPointerOn(&userInput[0]) && sc.card[playedCard]->isVisible() &&
+        sc.card[playedCard]->getState() != STATE_DISABLED)
+        sc.card[playedCard]->setState(STATE_SELECTED);
     playedCard = -1;
 
     bool done = false;
@@ -974,7 +974,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
         // The tabs at the top take the highlight off this screen. Back from
         // them, it returns to where it was.
-        int sel = w.GetSelected();
+        int sel = w.getSelected();
         bool tabs = TabHighlighted();
         if (sel >= 0)
             lastSel = sel;
@@ -987,15 +987,15 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
         // Without the pointer, the d-pad starts on the first thing to press.
         // A button just pressed says where the highlight goes itself.
         GuiElement *first = l ? sc.card[0] : sc.search;
-        GuiElement *before = tabsTook >= 0 ? w.GetGuiElementAt(tabsTook) : NULL;
-        if (before && before->IsVisible() && before->GetState() == STATE_DEFAULT)
+        GuiElement *before = tabsTook >= 0 ? w.getGuiElementAt(tabsTook) : NULL;
+        if (before && before->isVisible() && before->getState() == STATE_DEFAULT)
             first = before;
         bool pressed = false;
-        for (u32 i = 0; i < w.GetSize() && !pressed; i++)
-            pressed = w.GetGuiElementAt(i)->GetState() == STATE_CLICKED;
+        for (u32 i = 0; i < w.getSize() && !pressed; i++)
+            pressed = w.getGuiElementAt(i)->getState() == STATE_CLICKED;
         if (!pressed && !GuiPointerOn(&userInput[0]) && !tabs && sel < 0 &&
-            first->IsVisible() && first->GetState() == STATE_DEFAULT)
-            first->SetState(STATE_SELECTED);
+            first->isVisible() && first->getState() == STATE_DEFAULT)
+            first->setState(STATE_SELECTED);
 
         // thumbnails the worker has ready
         LWP_MutexLock(lock);
@@ -1008,14 +1008,14 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
             thumbReady[s] = NULL;
             SuspendGui();
             // fitted into 160x90 and centred there: a podcast's art is square
-            float scale = 160.0f / d->GetWidth();
-            if (d->GetHeight() * scale > 90.0f)
-                scale = 90.0f / d->GetHeight();
-            sc.thumb[s]->SetImage(d);
-            sc.thumb[s]->SetScale(scale);
-            sc.thumb[s]->SetPosition(x0 + 10 + (int)(160 - d->GetWidth() * scale) / 2,
-                120 + s * (CARD_H + 4) + 3 + (int)(90 - d->GetHeight() * scale) / 2);
-            sc.thumb[s]->SetVisible(true);
+            float scale = 160.0f / d->getWidth();
+            if (d->getHeight() * scale > 90.0f)
+                scale = 90.0f / d->getHeight();
+            sc.thumb[s]->setImage(d);
+            sc.thumb[s]->setScale(scale);
+            sc.thumb[s]->setPosition(x0 + 10 + (int)(160 - d->getWidth() * scale) / 2,
+                120 + s * (CARD_H + 4) + 3 + (int)(90 - d->getHeight() * scale) / 2);
+            sc.thumb[s]->setVisible(true);
             ResumeGui();
             delete sc.shown[s];
             sc.shown[s] = d;
@@ -1029,18 +1029,18 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
         // stops for the change: a title drawn as it changes crashes.
         for (int s = 0; s < PAGE; s++)
         {
-            bool scroll = sc.card[s]->GetState() == STATE_SELECTED;
+            bool scroll = sc.card[s]->getState() == STATE_SELECTED;
             if (scroll == scrolling[s])
                 continue;
             scrolling[s] = scroll;
             SuspendGui();
-            sc.title[s]->SetScroll(scroll ? SCROLL_HORIZONTAL : SCROLL_NONE);
+            sc.title[s]->setScroll(scroll ? SCROLL_HORIZONTAL : SCROLL_NONE);
             ResumeGui();
         }
 
-        if (backBtn.GetState() == STATE_CLICKED)
+        if (backBtn.getState() == STATE_CLICKED)
         {
-            backBtn.ResetState();
+            backBtn.resetState();
             if (depth == 0)
                 done = true;
             else
@@ -1050,15 +1050,15 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
                 Close();
                 Show(&sc);
                 GuiButton *from = by == OPENER_SEARCH ? sc.search : by >= OPENER_CARD ? sc.card[by - OPENER_CARD] : sc.tile[by];
-                if (!GuiPointerOn(&userInput[0]) && from->IsVisible() && from->GetState() != STATE_DISABLED)
-                    from->SetState(STATE_SELECTED);
+                if (!GuiPointerOn(&userInput[0]) && from->isVisible() && from->getState() != STATE_DISABLED)
+                    from->setState(STATE_SELECTED);
             }
             continue;
         }
 
-        if (sc.search->GetState() == STATE_CLICKED)
+        if (sc.search->getState() == STATE_CLICKED)
         {
-            sc.search->ResetState();
+            sc.search->resetState();
             char query[QUERY_MAX + 1];
             snprintf(query, sizeof(query), "%s", lastQuery);
 
@@ -1077,16 +1077,16 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
                 opener = OPENER_SEARCH;
                 Open(&sc, query, NULL, false, head);
             }
-            mainWindow->ChangeFocus(&w);
+            mainWindow->changeFocus(&w);
             Show(&sc);
             continue;
         }
 
         for (int i = 0; i < TILES; i++)
         {
-            if (sc.tile[i]->GetState() == STATE_CLICKED)
+            if (sc.tile[i]->getState() == STATE_CLICKED)
             {
-                sc.tile[i]->ResetState();
+                sc.tile[i]->resetState();
                 opener = i;
                 if (YouTubeUseRiiTube())
                 {
@@ -1101,34 +1101,34 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
         for (int f = 0; f < FILTERS; f++)
         {
-            if (sc.filter[f]->GetState() == STATE_CLICKED)
+            if (sc.filter[f]->getState() == STATE_CLICKED)
             {
-                sc.filter[f]->ResetState();
+                sc.filter[f]->resetState();
                 filterPick[f] = (filterPick[f] + 1) % FilterChoices(f);
                 Show(&sc);
                 KeepPageHighlight(sc.filter[f], sc.filter[f]);
             }
         }
 
-        if (sc.source->GetState() == STATE_CLICKED)
+        if (sc.source->getState() == STATE_CLICKED)
         {
-            sc.source->ResetState();
+            sc.source->resetState();
             YouTubeSetRiiTube(!YouTubeUseRiiTube());
             Show(&sc);
             KeepPageHighlight(sc.source, sc.source);
         }
 
-        if (l && sc.prev->GetState() == STATE_CLICKED)
+        if (l && sc.prev->getState() == STATE_CLICKED)
         {
-            sc.prev->ResetState();
+            sc.prev->resetState();
             l->first = l->first >= PAGE ? l->first - PAGE : 0;
             Show(&sc);
             KeepPageHighlight(sc.prev, sc.next);
         }
 
-        if (l && sc.next->GetState() == STATE_CLICKED)
+        if (l && sc.next->getState() == STATE_CLICKED)
         {
-            sc.next->ResetState();
+            sc.next->resetState();
             if (l->first + PAGE >= l->count)
                 More(l);
             if (l->first + PAGE < l->count)
@@ -1139,9 +1139,9 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
         for (int s = 0; l && s < PAGE; s++)
         {
-            if (sc.card[s]->GetState() != STATE_CLICKED)
+            if (sc.card[s]->getState() != STATE_CLICKED)
                 continue;
-            sc.card[s]->ResetState();
+            sc.card[s]->resetState();
 
             YtItem *it = &l->items[l->first + s];
             if (it->playlist)
@@ -1163,8 +1163,8 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     StopWorker();
 
     SuspendGui();
-    mainWindow->Remove(&w);
-    mainWindow->SetState(STATE_DEFAULT);
+    mainWindow->remove(&w);
+    mainWindow->setState(STATE_DEFAULT);
     ResumeGui();
 
     // Settings lies over the screen, which comes back as it was left

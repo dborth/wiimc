@@ -33,7 +33,7 @@ GuiImageData::GuiImageData(const u8 * i)
     fitH = 0;
 
     if(i)
-        LoadPNG(i);
+        loadPNG(i);
 }
 
 GuiImageData::GuiImageData(const u8 * i, int s, u8 f, int fw, int fh)
@@ -57,9 +57,9 @@ GuiImageData::GuiImageData(const u8 * i, int s, u8 f, int fw, int fh)
         return;
 
     if (i[0] == 0xFF && i[1] == 0xD8)
-        LoadJPEG(i, s);
+        loadJPEG(i, s);
     else if (i[0] == 0x89 && i[1] == 'P' && i[2] == 'N' && i[3] == 'G')
-        LoadPNG(i);
+        loadPNG(i);
 }
 
 /**
@@ -112,12 +112,12 @@ void GuiImageData::operator delete[](void *p)
     gui_free(p);
 }
 
-void GuiImageData::SetData(u8 * i)
+void GuiImageData::setData(u8 * i)
 {
     data = i;
 }
 
-void GuiImageData::SetImage(const u8 * i, int s)
+void GuiImageData::setImage(const u8 * i, int s)
 {
     if(!i)
         return;
@@ -126,12 +126,12 @@ void GuiImageData::SetImage(const u8 * i, int s)
     height = 0;
 
     if (i[0] == 0xFF && i[1] == 0xD8)
-        LoadJPEG(i, s);
+        loadJPEG(i, s);
     else if (i[0] == 0x89 && i[1] == 'P' && i[2] == 'N' && i[3] == 'G')
-        LoadPNG(i);
+        loadPNG(i);
 }
 
-void GuiImageData::LoadPNG(const u8 *i)
+void GuiImageData::loadPNG(const u8 *i)
 {
     // A format picked from the image may differ from the one the old memory
     // was sized for
@@ -146,7 +146,7 @@ void GuiImageData::LoadPNG(const u8 *i)
     format = f;
 }
 
-void GuiImageData::LoadJPEG(const u8 *i, int s)
+void GuiImageData::loadJPEG(const u8 *i, int s)
 {
     // A JPEG has no see-through parts, so it may take RGB565
     if(format != GX_TF_RGB565)
@@ -154,12 +154,12 @@ void GuiImageData::LoadJPEG(const u8 *i, int s)
     data = DecodeJPEG(i, s, &width, &height, data, format, fitW, fitH);
 }
 
-u8 * GuiImageData::GetImage()
+u8 * GuiImageData::getImage()
 {
     return data;
 }
 
-void GuiImageData::SetStretch(int w, int h, int ex, int ey)
+void GuiImageData::setStretch(int w, int h, int ex, int ey)
 {
     stretchWidth = w;
     stretchHeight = h;
@@ -167,67 +167,67 @@ void GuiImageData::SetStretch(int w, int h, int ex, int ey)
     edgeY = ey;
 }
 
-void GuiImageData::SetTurn(int quarterTurns, bool mirrored)
+void GuiImageData::setTurn(int quarterTurns, bool mirrored)
 {
     turns = quarterTurns & 3;
     mirror = mirrored;
 }
 
-int GuiImageData::GetWidth()
+int GuiImageData::getWidth()
 {
     if(stretchWidth > 0)
         return stretchWidth;
     return (turns & 1) ? height : width;
 }
 
-int GuiImageData::GetHeight()
+int GuiImageData::getHeight()
 {
     if(stretchWidth > 0)
         return stretchHeight;
     return (turns & 1) ? width : height;
 }
 
-int GuiImageData::GetTurns()
+int GuiImageData::getTurns()
 {
     return turns;
 }
 
-bool GuiImageData::GetMirror()
+bool GuiImageData::getMirror()
 {
     return mirror;
 }
 
-void GuiImageData::SetShade(u8 s)
+void GuiImageData::setShade(u8 s)
 {
     shade = s;
 }
 
-u8 GuiImageData::GetShade()
+u8 GuiImageData::getShade()
 {
     return shade;
 }
 
-int GuiImageData::GetTextureWidth()
+int GuiImageData::getTextureWidth()
 {
     return width;
 }
 
-int GuiImageData::GetTextureHeight()
+int GuiImageData::getTextureHeight()
 {
     return height;
 }
 
-int GuiImageData::GetEdgeX()
+int GuiImageData::getEdgeX()
 {
     return stretchWidth > 0 ? edgeX : -1;
 }
 
-int GuiImageData::GetEdgeY()
+int GuiImageData::getEdgeY()
 {
     return stretchWidth > 0 ? edgeY : -1;
 }
 
-u8 GuiImageData::GetFormat()
+u8 GuiImageData::getFormat()
 {
     return format;
 }

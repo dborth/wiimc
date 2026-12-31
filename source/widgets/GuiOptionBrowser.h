@@ -32,16 +32,16 @@ class GuiOptionBrowser : public GuiElement
         void *operator new[](size_t size);
         void operator delete[](void *p);
 
-        void SetCol1Position(int x);
-        void SetCol2Position(int x);
-        int FindMenuItem(int c, int d);
-        int GetClickedOption();
-        int GetSelectedOption();
-        void ResetState();
-        void Draw();
-        void TriggerUpdate();
-        void ResetText();
-        void Update(GuiTrigger * t);
+        void setCol1Position(int x);
+        void setCol2Position(int x);
+        int findMenuItem(int c, int d);
+        int getClickedOption();
+        int getSelectedOption();
+        void resetState();
+        void draw();
+        void triggerUpdate();
+        void resetText();
+        void update(GuiTrigger * t);
         GuiText * optionVal[PAGESIZE];
     protected:
         int optionIndex[PAGESIZE];

@@ -80,7 +80,7 @@ void GuiTrigger::operator delete[](void *p)
  * - Element is selected
  * - Trigger button is pressed
  */
-void GuiTrigger::SetSimpleTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
+void GuiTrigger::setSimpleTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
 {
     type = TRIGGER_SIMPLE;
     chan = ch;
@@ -94,7 +94,7 @@ void GuiTrigger::SetSimpleTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrb
  * - Element is selected
  * - Trigger button is pressed and held
  */
-void GuiTrigger::SetHeldTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
+void GuiTrigger::setHeldTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
 {
     type = TRIGGER_HELD;
     chan = ch;
@@ -107,7 +107,7 @@ void GuiTrigger::SetHeldTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtn
  * Sets a button trigger. Requires:
  * - Trigger button is pressed
  */
-void GuiTrigger::SetButtonOnlyTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
+void GuiTrigger::setButtonOnlyTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
 {
     type = TRIGGER_BUTTON_ONLY;
     chan = ch;
@@ -121,7 +121,7 @@ void GuiTrigger::SetButtonOnlyTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t 
  * - Trigger button is pressed
  * - Parent window is in focus
  */
-void GuiTrigger::SetButtonOnlyInFocusTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
+void GuiTrigger::setButtonOnlyInFocusTrigger(s32 ch, u32 wiibtns, u16 gcbtns, uint32_t ctrbtns)
 {
     type = TRIGGER_BUTTON_ONLY_IN_FOCUS;
     chan = ch;
@@ -136,7 +136,7 @@ void GuiTrigger::SetButtonOnlyInFocusTrigger(s32 ch, u32 wiibtns, u16 gcbtns, ui
  * Get X/Y value from Wii Joystick (classic, nunchuk) input
  ***************************************************************************/
 
-s8 GuiTrigger::WPAD_Stick(u8 stick, int axis)
+s8 GuiTrigger::wpadStick(u8 stick, int axis)
 {
     #ifdef HW_RVL
 
@@ -188,17 +188,17 @@ s8 GuiTrigger::WPAD_Stick(u8 stick, int axis)
     #endif
 }
 
-s8 GuiTrigger::WPAD_StickX(u8 stick)
+s8 GuiTrigger::wpadStickX(u8 stick)
 {
-    return WPAD_Stick(stick, 0);
+    return wpadStick(stick, 0);
 }
 
-s8 GuiTrigger::WPAD_StickY(u8 stick)
+s8 GuiTrigger::wpadStickY(u8 stick)
 {
-    return WPAD_Stick(stick, 1);
+    return wpadStick(stick, 1);
 }
 
-bool GuiTrigger::Left()
+bool GuiTrigger::left()
 {
     u32 wiibtn = WPAD_BUTTON_LEFT;
 
@@ -207,7 +207,7 @@ bool GuiTrigger::Left()
             || (cpad.data.down | cpad.data.held) & CTR_BUTTON_LEFT
             || (cpad.data.down | cpad.data.held) & CTR_STICK_LEFT
             || pad.stickX < -PADCAL
-            || WPAD_StickX(0) < -PADCAL)
+            || wpadStickX(0) < -PADCAL)
     {
         if(wpad->btns_d & (wiibtn | WPAD_CLASSIC_BUTTON_LEFT)
             || pad.btns_d & PAD_BUTTON_LEFT || cpad.data.down & CTR_BUTTON_LEFT || cpad.data.down & CTR_STICK_LEFT)
@@ -233,7 +233,7 @@ bool GuiTrigger::Left()
     return false;
 }
 
-bool GuiTrigger::Right()
+bool GuiTrigger::right()
 {
     u32 wiibtn = WPAD_BUTTON_RIGHT;
 
@@ -242,7 +242,7 @@ bool GuiTrigger::Right()
             || (cpad.data.down | cpad.data.held) & CTR_BUTTON_RIGHT
             || (cpad.data.down | cpad.data.held) & CTR_STICK_RIGHT
             || pad.stickX > PADCAL
-            || WPAD_StickX(0) > PADCAL)
+            || wpadStickX(0) > PADCAL)
     {
         if(wpad->btns_d & (wiibtn | WPAD_CLASSIC_BUTTON_RIGHT)
             || pad.btns_d & PAD_BUTTON_RIGHT || cpad.data.down & CTR_BUTTON_RIGHT || cpad.data.down & CTR_STICK_RIGHT)
@@ -268,7 +268,7 @@ bool GuiTrigger::Right()
     return false;
 }
 
-bool GuiTrigger::Up()
+bool GuiTrigger::up()
 {
     u32 wiibtn = WPAD_BUTTON_UP;
 
@@ -276,7 +276,7 @@ bool GuiTrigger::Up()
     if(pad.stickY > PADCAL && stickTimer > 50) {
         pad.btns_d = PAD_BUTTON_UP;
         stickTimer = 0;
-    } else if(WPAD_StickY(0) > PADCAL && stickTimer > 50) {
+    } else if(wpadStickY(0) > PADCAL && stickTimer > 50) {
         pad.btns_d = PAD_BUTTON_UP;
         stickTimer = 0;
     }
@@ -310,7 +310,7 @@ bool GuiTrigger::Up()
     return false;
 }
 
-bool GuiTrigger::Down()
+bool GuiTrigger::down()
 {
     u32 wiibtn = WPAD_BUTTON_DOWN;
 
@@ -318,7 +318,7 @@ bool GuiTrigger::Down()
     if(stickTimer > 50 && pad.stickY < -PADCAL) {
         pad.btns_d = PAD_BUTTON_DOWN;
         stickTimer = 0;
-    } else if(WPAD_StickY(0) < -PADCAL && stickTimer > 50) {
+    } else if(wpadStickY(0) < -PADCAL && stickTimer > 50) {
         pad.btns_d = PAD_BUTTON_DOWN;
         stickTimer = 0;
     }

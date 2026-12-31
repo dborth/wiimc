@@ -34,65 +34,65 @@ class GuiImageData
         void operator delete[](void *p);
         //!Sets the data pointer for the GuiImageData object
         //!\param i Image data pointer
-        void SetData(u8 * d);
+        void setData(u8 * d);
         //!Sets the GuiImageData to a new image (assumes the same dimensions)
         //!\param i Image data
         //!\param s Image data size
         //!\param f Target image format
-        void SetImage(const u8 * i, int s = 0);
+        void setImage(const u8 * i, int s = 0);
         //!Gets a pointer to the image data
         //!\return pointer to image data
-        u8 * GetImage();
+        u8 * getImage();
         //!Draws a small image over a larger area: the ends keep their size
         //!and the middle stretches
         //!\param w Width on screen
         //!\param h Height on screen
         //!\param ex Columns at the left and right that keep their size
         //!\param ey Rows at the top and bottom that keep their size
-        void SetStretch(int w, int h, int ex = 0, int ey = 0);
+        void setStretch(int w, int h, int ex = 0, int ey = 0);
         //!Draws the image mirrored left to right, turned, or both. The mirror
         //!comes first. Not for stretched images
         //!\param quarterTurns Quarter turns clockwise (0-3)
         //!\param mirrored Whether to mirror the image
-        void SetTurn(int quarterTurns, bool mirrored = false);
+        void setTurn(int quarterTurns, bool mirrored = false);
         //!Draws the image darker, such as a plain button from the image of
         //!the highlighted one
         //!\param s Brightness (0-255, 255 = as stored)
-        void SetShade(u8 s);
+        void setShade(u8 s);
         //!Gets the image width on screen
         //!\return image width
-        int GetWidth();
+        int getWidth();
         //!Gets the image height on screen
         //!\return image height
-        int GetHeight();
+        int getHeight();
         //!Gets the width of the stored image
         //!\return texture width
-        int GetTextureWidth();
+        int getTextureWidth();
         //!Gets the height of the stored image
         //!\return texture height
-        int GetTextureHeight();
+        int getTextureHeight();
         //!Gets the columns at the left and right that keep their size
         //!\return columns, or -1 when the image is not stretched
-        int GetEdgeX();
+        int getEdgeX();
         //!Gets the rows at the top and bottom that keep their size
         //!\return rows, or -1 when the image is not stretched
-        int GetEdgeY();
+        int getEdgeY();
         //!Gets the quarter turns clockwise to draw the image with
         //!\return quarter turns (0-3)
-        int GetTurns();
+        int getTurns();
         //!Gets whether the image is drawn mirrored
         //!\return true when mirrored
-        bool GetMirror();
+        bool getMirror();
         //!Gets the brightness to draw the image with
         //!\return brightness (0-255, 255 = as stored)
-        u8 GetShade();
+        u8 getShade();
         //!Gets the image texture format
         //!\return texture format
-        u8 GetFormat();
+        u8 getFormat();
     protected:
-        void LoadPNG(const u8 *i); //!< Load a PNG
+        void loadPNG(const u8 *i); //!< Load a PNG
         //void LoadBMP(const u8 *i, int s); //!< Load a BMP
-        void LoadJPEG(const u8 *i, int s); //!< Load a JPEG
+        void loadJPEG(const u8 *i, int s); //!< Load a JPEG
         //void LoadGIF(const u8 *i, int s); //!< Load a GIF
         u8 * data; //!< Image data
         u8 format; //!< Texture format

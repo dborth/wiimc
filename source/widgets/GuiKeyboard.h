@@ -29,23 +29,23 @@ class GuiKeyboard : public GuiWindow
         void *operator new[](size_t size);
         void operator delete[](void *p);
 
-        void Update(GuiTrigger * t);
+        void update(GuiTrigger * t);
         //!Shows p in grey while nothing is typed; p must outlive the keyboard
-        void SetPlaceholder(const char * p);
+        void setPlaceholder(const char * p);
         char kbtextstr[256];
         bool backPressed; //!< B was pressed with no text left to delete, or Esc
         bool enterPressed; //!< Enter was pressed on a USB keyboard
     protected:
         //!The keys that don't type a character
         enum { KB_BACKSPACE, KB_DELETE, KB_CAPS, KB_SHIFT, KB_CLEAR, KB_SPACE, KB_LEFT, KB_RIGHT, KB_SPECIALS };
-        void ShowText();
-        void Type(char c);
-        void Backspace();
-        void Delete();
-        void PlaceCursor(int x);
-        void ReadUsbKeyboard();
-        int TextWidth(u32 from, u32 to);
-        GuiButton * NewKey(int w, const char * label, int x, int row, int k);
+        void showText();
+        void type(char c);
+        void backspace();
+        void deleteChar();
+        void placeCursor(int x);
+        void readUsbKeyboard();
+        int textWidth(u32 from, u32 to);
+        GuiButton * newKey(int w, const char * label, int x, int row, int k);
         const char * placeholder;
         u32 kbtextmaxlen;
         int shift;

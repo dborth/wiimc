@@ -24,23 +24,23 @@ GuiTooltip::GuiTooltip(const char *t)
         tooltipLeft = new GuiImageData(tooltip_left_png);
         tooltipTile = new GuiImageData(tooltip_tile_png);
         tooltipRight = new GuiImageData(tooltip_left_png);
-        tooltipRight->SetTurn(0, true);
+        tooltipRight->setTurn(0, true);
     }
 
-    leftImage.SetImage(tooltipLeft);
-    tileImage.SetImage(tooltipTile);
-    rightImage.SetImage(tooltipRight);
+    leftImage.setImage(tooltipLeft);
+    tileImage.setImage(tooltipTile);
+    rightImage.setImage(tooltipRight);
 
-    height = leftImage.GetHeight();
+    height = leftImage.getHeight();
 
     text = NULL;
     if(t)
-        SetText(t);
+        setText(t);
 
-    leftImage.SetParent(this);
-    tileImage.SetParent(this);
-    rightImage.SetParent(this);
-    text->SetParent(this);
+    leftImage.setParent(this);
+    tileImage.setParent(this);
+    rightImage.setParent(this);
+    text->setParent(this);
 
     time1 = 0;
     time2 = 0;
@@ -93,7 +93,7 @@ void GuiTooltip::operator delete[](void *p)
     gui_free(p);
 }
 
-float GuiTooltip::GetScale()
+float GuiTooltip::getScale()
 {
     return (xscale * scaleDyn);
 }
@@ -101,7 +101,7 @@ float GuiTooltip::GetScale()
 /* !Sets the text of the GuiTooltip element
  * !\param t Text
  */
-void GuiTooltip::SetText(const char * t)
+void GuiTooltip::setText(const char * t)
 {
     if(text)
     {
@@ -113,43 +113,43 @@ void GuiTooltip::SetText(const char * t)
         return;
 
     text = new GuiText(t, 16, (GXColor){0, 0, 0, 255});
-    text->SetParent(this);
+    text->setParent(this);
 
-    int tile = ((float)text->GetTextWidth() / (float)tileImage.GetWidth()) + 1;
+    int tile = ((float)text->getTextWidth() / (float)tileImage.getWidth()) + 1;
 
     if(tile < 0)
         tile = 0;
 
-    tileImage.SetPosition(leftImage.GetWidth(), 0);
-    tileImage.SetTile(tile);
-    rightImage.SetPosition(leftImage.GetWidth() + tile * tileImage.GetWidth(), 0);
-    width = leftImage.GetWidth() + tile * tileImage.GetWidth() + rightImage.GetWidth();
+    tileImage.setPosition(leftImage.getWidth(), 0);
+    tileImage.setTile(tile);
+    rightImage.setPosition(leftImage.getWidth() + tile * tileImage.getWidth(), 0);
+    width = leftImage.getWidth() + tile * tileImage.getWidth() + rightImage.getWidth();
 }
 
-void GuiTooltip::ResetText()
+void GuiTooltip::resetText()
 {
     if(text)
-        text->ResetText();
+        text->resetText();
 
-    int tile = ((float)text->GetTextWidth() / (float)tileImage.GetWidth()) + 1;
+    int tile = ((float)text->getTextWidth() / (float)tileImage.getWidth()) + 1;
 
     if(tile < 0)
         tile = 0;
 
-    tileImage.SetTile(tile);
-    rightImage.SetPosition(leftImage.GetWidth() + tile * tileImage.GetWidth(), 0);
-    width = leftImage.GetWidth() + tile * tileImage.GetWidth() + rightImage.GetWidth();
+    tileImage.setTile(tile);
+    rightImage.setPosition(leftImage.getWidth() + tile * tileImage.getWidth(), 0);
+    width = leftImage.getWidth() + tile * tileImage.getWidth() + rightImage.getWidth();
 }
 
 /*
  * Draws the tooltip
  */
-void GuiTooltip::DrawTooltip()
+void GuiTooltip::drawTooltip()
 {
-    if(!text || !this->IsVisible() || !parentElement)
+    if(!text || !this->isVisible() || !parentElement)
         return;
 
-    if(parentElement->GetState() == STATE_SELECTED)
+    if(parentElement->getState() == STATE_SELECTED)
     {
         if (time2 == 0)
         {
@@ -162,7 +162,7 @@ void GuiTooltip::DrawTooltip()
         if(time1 == 0 || difftime(time1, time2) >= 1.0)
         {
             if(time1 != 0)
-                SetEffect(EFFECT_FADE, 20);
+                setEffect(EFFECT_FADE, 20);
             time1 = 0;
             goto draw;
         }
@@ -170,18 +170,18 @@ void GuiTooltip::DrawTooltip()
     else
     {
         if(time2 != 0 && time1 == 0)
-            SetEffect(EFFECT_FADE, -20);
+            setEffect(EFFECT_FADE, -20);
         time2 = 0;
     }
 
-    if(GetEffect())
+    if(getEffect())
     {
         draw:
-        leftImage.Draw();
-        tileImage.Draw();
-        rightImage.Draw();
-        text->Draw();
+        leftImage.draw();
+        tileImage.draw();
+        rightImage.draw();
+        text->draw();
     }
 
-    this->UpdateEffects();
+    this->updateEffects();
 }

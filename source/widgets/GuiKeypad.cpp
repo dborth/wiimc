@@ -55,32 +55,32 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
     keyOver = new GuiImageData(keyboard_key_over_png);
 
     keyTextboxImg = new GuiImage(key);
-    keyTextboxImg->SetStretch(400, key->GetHeight(), KEY_EDGE);
-    keyTextboxImg->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
-    keyTextboxImg->SetPosition(0, 0);
-    this->Append(keyTextboxImg);
+    keyTextboxImg->setStretch(400, key->getHeight(), KEY_EDGE);
+    keyTextboxImg->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    keyTextboxImg->setPosition(0, 0);
+    this->append(keyTextboxImg);
 
     kpText = new GuiText(GetDisplayText(kptextstr), 20, (GXColor){255, 255, 255, 0xff});
-    kpText->SetAlignment(ALIGN_CENTRE, ALIGN_TOP);
-    kpText->SetPosition(0, 13);
-    this->Append(kpText);
+    kpText->setAlignment(ALIGN_CENTRE, ALIGN_TOP);
+    kpText->setPosition(0, 13);
+    this->append(kpText);
 
     trigA = new GuiTrigger;
-    trigA->SetSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigA->setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
 
     keyBackImg = new GuiImage(key);
-    keyBackImg->SetStretch(80, key->GetHeight(), KEY_EDGE);
+    keyBackImg->setStretch(80, key->getHeight(), KEY_EDGE);
     keyBackOverImg = new GuiImage(keyOver);
-    keyBackOverImg->SetStretch(80, key->GetHeight(), KEY_EDGE);
+    keyBackOverImg->setStretch(80, key->getHeight(), KEY_EDGE);
     keyBackText = new GuiText("Back", 20, (GXColor){255, 255, 255, 0xff});
-    keyBack = new GuiButton(80, key->GetHeight());
-    keyBack->SetImage(keyBackImg);
-    keyBack->SetImageOver(keyBackOverImg);
-    keyBack->SetLabel(keyBackText);
-    keyBack->SetTrigger(trigA);
-    keyBack->SetPosition(3*42+207, 100);
-    keyBack->SetEffectGrow();
-    this->Append(keyBack);
+    keyBack = new GuiButton(80, key->getHeight());
+    keyBack->setImage(keyBackImg);
+    keyBack->setImageOver(keyBackOverImg);
+    keyBack->setLabel(keyBackText);
+    keyBack->setTrigger(trigA);
+    keyBack->setPosition(3*42+207, 100);
+    keyBack->setEffectGrow();
+    this->append(keyBack);
 
     char txt[2] = { 0, 0 };
 
@@ -94,23 +94,23 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
                 keyImg[i][j] = new GuiImage(key);
                 keyImgOver[i][j] = new GuiImage(keyOver);
                 keyTxt[i][j] = new GuiText(txt, 20, (GXColor){255, 255, 255, 0xff});
-                keyTxt[i][j]->SetAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
-                keyTxt[i][j]->SetPosition(0, -10);
-                keyBtn[i][j] = new GuiButton(key->GetWidth(), key->GetHeight());
-                keyBtn[i][j]->SetImage(keyImg[i][j]);
-                keyBtn[i][j]->SetImageOver(keyImgOver[i][j]);
-                keyBtn[i][j]->SetTrigger(trigA);
-                keyBtn[i][j]->SetLabel(keyTxt[i][j]);
-                keyBtn[i][j]->SetPosition(j*42+207, i*42+100);
-                keyBtn[i][j]->SetEffectGrow();
-                this->Append(keyBtn[i][j]);
+                keyTxt[i][j]->setAlignment(ALIGN_CENTRE, ALIGN_BOTTOM);
+                keyTxt[i][j]->setPosition(0, -10);
+                keyBtn[i][j] = new GuiButton(key->getWidth(), key->getHeight());
+                keyBtn[i][j]->setImage(keyImg[i][j]);
+                keyBtn[i][j]->setImageOver(keyImgOver[i][j]);
+                keyBtn[i][j]->setTrigger(trigA);
+                keyBtn[i][j]->setLabel(keyTxt[i][j]);
+                keyBtn[i][j]->setPosition(j*42+207, i*42+100);
+                keyBtn[i][j]->setEffectGrow();
+                this->append(keyBtn[i][j]);
             }
         }
     }
 
     // disable '-' by default
-    keyBtn[3][0]->SetState(STATE_DISABLED);
-    keyBtn[3][0]->SetVisible(false);
+    keyBtn[3][0]->setState(STATE_DISABLED);
+    keyBtn[3][0]->setVisible(false);
 }
 
 /**
@@ -181,37 +181,37 @@ void GuiKeypad::operator delete[](void *p)
     gui_free(p);
 }
 
-void GuiKeypad::EnableNegative()
+void GuiKeypad::enableNegative()
 {
-    keyBtn[3][0]->SetState(STATE_DEFAULT);
-    keyBtn[3][0]->SetVisible(true);
+    keyBtn[3][0]->setState(STATE_DEFAULT);
+    keyBtn[3][0]->setVisible(true);
 }
 
-void GuiKeypad::Update(GuiTrigger * t)
+void GuiKeypad::update(GuiTrigger * t)
 {
     if(_elements.size() == 0 || (state == STATE_DISABLED && parentElement))
         return;
 
     for (u8 i = 0; i < _elements.size(); i++)
     {
-        try { _elements.at(i)->Update(t); }
+        try { _elements.at(i)->update(t); }
         catch (const std::exception& e) { }
     }
 
-    if(keyBack->GetState() == STATE_CLICKED)
+    if(keyBack->getState() == STATE_CLICKED)
     {
         if(strlen(kptextstr) > 0)
         {
             kptextstr[strlen(kptextstr)-1] = 0;
-            kpText->SetText(GetDisplayText(kptextstr));
+            kpText->setText(GetDisplayText(kptextstr));
         }
-        keyBack->SetState(STATE_SELECTED, t->chan);
+        keyBack->setState(STATE_SELECTED, t->chan);
 
         //don't reset pos
         //if(focus)
         //{
-            int selected = this->GetSelected();
-            _elements.at(selected)->SetState(STATE_SELECTED);
+            int selected = this->getSelected();
+            _elements.at(selected)->setState(STATE_SELECTED);
         //}
     }
 
@@ -221,19 +221,19 @@ void GuiKeypad::Update(GuiTrigger * t)
         {
             if(keys[i][j] != '\0')
             {
-                if(keyBtn[i][j]->GetState() == STATE_CLICKED)
+                if(keyBtn[i][j]->getState() == STATE_CLICKED)
                 {
                     if(strlen(kptextstr) < kptextmaxlen)
                         kptextstr[strlen(kptextstr)] = keys[i][j];
 
-                    kpText->SetText(GetDisplayText(kptextstr));
-                    keyBtn[i][j]->SetState(STATE_SELECTED, t->chan);
+                    kpText->setText(GetDisplayText(kptextstr));
+                    keyBtn[i][j]->setState(STATE_SELECTED, t->chan);
 
                     //don't reset pos
                     //if(focus)
                     //{
-                        int selected = this->GetSelected();
-                        _elements.at(selected)->SetState(STATE_SELECTED);
+                        int selected = this->getSelected();
+                        _elements.at(selected)->setState(STATE_SELECTED);
                     //}
                 }
             }
@@ -241,12 +241,12 @@ void GuiKeypad::Update(GuiTrigger * t)
     }
 
     //dpad/stick movement
-    if(t->Right())
-        this->MoveSelectionHor(1);
-    else if(t->Left())
-        this->MoveSelectionHor(-1);
-    else if(t->Down())
-        this->MoveSelectionVert(1);
-    else if(t->Up())
-        this->MoveSelectionVert(-1);
+    if(t->right())
+        this->moveSelectionHor(1);
+    else if(t->left())
+        this->moveSelectionHor(-1);
+    else if(t->down())
+        this->moveSelectionVert(1);
+    else if(t->up())
+        this->moveSelectionVert(-1);
 }

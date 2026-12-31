@@ -85,9 +85,12 @@ ffmpeg_list = $(subst $(ffmpeg_space),$(ffmpeg_comma),$(strip $(1)))
 # MPlayer's own stream layer still does http, ftp and the rest.
 # --enable-version3: FFmpeg counts mbedTLS as Apache 2.0, which needs GPL 3;
 # WiiMC is GPL 3 already.
+# configure wants a host compiler even though nothing here runs on the host, so
+# it gets the cross compiler: a native gcc is not needed to build
 FFMPEG_CONFIGURE := \
 	--prefix=$(EXTPREFIX) \
 	--enable-cross-compile --cross-prefix=powerpc-eabi- \
+	--host-cc=powerpc-eabi-gcc \
 	--arch=ppc --cpu=750 --target-os=none \
 	--pkg-config=false \
 	--enable-static --disable-shared --enable-gpl --enable-version3 \

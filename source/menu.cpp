@@ -23,7 +23,7 @@
 #include <ogc/machine/processor.h>
 #include <dirent.h>
 
-#include "libgui/Gui.h"
+#include "widgets/GuiWidgets.h"
 #include "menu.h"
 #include "wiimc.h"
 #include "settings.h"

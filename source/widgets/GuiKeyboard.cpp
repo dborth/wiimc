@@ -8,7 +8,7 @@
  * GUI class definitions
  ***************************************************************************/
 
-#include "../libgui/Gui.h"
+#include "GuiWidgets.h"
 #include "../input.h"
 
 // how wide the text in the box can be

@@ -8,7 +8,7 @@
  * GUI class definitions
  ***************************************************************************/
 
-#include "../libgui/Gui.h"
+#include "GuiWidgets.h"
 #include "filebrowser.h"
 
 GuiFileBrowser::GuiFileBrowser(int w, int s)

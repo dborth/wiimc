@@ -15,7 +15,7 @@
 #include <gccore.h>
 #include <ogc/lwp_watchdog.h>
 
-#include "libgui/Gui.h"
+#include "widgets/GuiWidgets.h"
 #include "menu.h"
 #include "video.h"
 #include "wiimc.h"

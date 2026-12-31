@@ -127,8 +127,8 @@ void *exitthread(void *arg)
 {
     sleep(6);
     StopGX();
-    AUDIO_StopDMA();
-    AUDIO_RegisterDMACallback(NULL);
+    if(platform->getAudio())
+        platform->getAudio()->stopMediaAudio();
 
     SaveLogToSD();
 
@@ -1049,9 +1049,6 @@ int main(int argc, char *argv[])
     platform->init(PlatformConfig());
     SYS_SetResetCallback(ResetCB);
 
-    AUDIO_Init(NULL);
-    DSP_Init();
-    AUDIO_StopDMA();
     InitVideo();
 
     DI_Init();
@@ -1116,8 +1113,7 @@ int main(int argc, char *argv[])
     StopGX();
     UnmountAllDevices();
 
-    AUDIO_StopDMA();
-    AUDIO_RegisterDMACallback(NULL);
+    platform->getAudio()->stopMediaAudio();
 
     SaveLogToSD();
 

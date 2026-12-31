@@ -25,10 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
-#include <unistd.h>
 #include <ogcsys.h>
-#include <ogc/machine/processor.h>
-#include <ogc/lwp_watchdog.h>
 
 #include "config.h"
 #include "libaf/af.h"
@@ -38,12 +35,13 @@
 #include "mp_msg.h"
 #include "help_mp.h"
 #include "osdep/ave-rvl.h"
+#include "../../mediaaudio.h"
 
 /* libaf/af.h had this until trunk dropped it */
 #define clamp(a,min,max) (((a)>(max))?(max):(((a)<(min))?(min):(a)))
 
-#define BUFFER_SIZE     4096
-#define BUFFER_COUNT    32
+#define BUFFER_SIZE     MEDIA_AUDIO_BLOCK_SIZE
+#define BUFFER_COUNT    MEDIA_AUDIO_BLOCK_COUNT
 
 #define HW_CHANNELS     2
 
@@ -63,30 +61,9 @@ static const ao_info_t info = {
 
 LIBAO_EXTERN(gekko)
 
-static bool playing = false;
-static u8 buffers[BUFFER_COUNT][BUFFER_SIZE] ATTRIBUTE_ALIGN(32);
-static u8 silence[BUFFER_SIZE] ATTRIBUTE_ALIGN(32);
-static u8 buffer_fill = 0;
-static u8 buffer_play = 0;
-static u8 quality = AI_SAMPLERATE_48KHZ;
-static volatile int buffered = 0; // also lowered by the DMA interrupt
 static int request_size = BUFFER_SIZE;
 static float request_mult = 1.0;
 static ao_control_vol_t volume = { 0x8E, 0x8E };
-
-static void switch_buffers()
-{
-    if (playing && buffered > 0)
-    {
-        AUDIO_InitDMA((u32)buffers[buffer_play], BUFFER_SIZE);
-        buffer_play = (buffer_play + 1) % BUFFER_COUNT;
-        buffered -= BUFFER_SIZE;
-    }
-    else
-    {
-        AUDIO_InitDMA((u32)silence, BUFFER_SIZE);
-    }
-}
 
 static int control(int cmd, void *arg)
 {
@@ -118,17 +95,15 @@ static int control(int cmd, void *arg)
     }
 }
 
-void reinit_audio()
+void reinit_audio(void)
 {
-    AUDIO_RegisterDMACallback(switch_buffers);
+    MediaAudio_Attach();
 }
 
 extern bool use32kHz;
 
 static int init(int rate, int channels, int format, int flags)
 {
-    AUDIO_StopDMA();
-
     ao_data.samplerate = use32kHz ? 32000 : 48000;
     ao_data.channels = clamp(channels, 2, 6);
     ao_data.format = AF_FORMAT_S16_NE;
@@ -138,85 +113,34 @@ static int init(int rate, int channels, int format, int flags)
     ao_data.buffersize = request_size * BUFFER_COUNT;
     ao_data.outburst = request_size;
 
-    for (int counter = 0; counter < BUFFER_COUNT; counter++)
-    {
-        memset(buffers[counter], 0, BUFFER_SIZE);
-        DCFlushRange(buffers[counter], BUFFER_SIZE);
-    }
-
-    memset(silence, 0, BUFFER_SIZE);
-    DCFlushRange(silence, BUFFER_SIZE);
-
-    buffer_fill = 0;
-    buffer_play = 0;
-    buffered = 0;
-
-    playing = false;
-
-    AUDIO_SetDSPSampleRate(quality);
-    AUDIO_RegisterDMACallback(switch_buffers);
+    MediaAudio_Open(ao_data.samplerate);
 
     return CONTROL_TRUE;
 }
 
-// Lets the block the DMA is playing finish. A stopped DMA keeps the count
-// of what it had left, which then never reaches zero: closing the output
-// stops it anywhere in a block, and a seek straight after a track switch
-// resets the new output before anything plays. So wait only while it runs,
-// and for no more than a few blocks.
-static void finish_dma_block(void)
-{
-    u64 start = gettime();
-
-    while(AUDIO_GetDMAEnableFlag() && AUDIO_GetDMABytesLeft() > 0 &&
-        ticks_to_millisecs(diff_ticks(start, gettime())) < 100)
-        usleep(100);
-}
-
 static void reset(void)
 {
-    AUDIO_RegisterDMACallback(NULL);
-    finish_dma_block();
-
-    playing = false;
-
-    buffer_fill = 0;
-    buffer_play = 0;
-    buffered = 0;
-    for (int counter = 0; counter < BUFFER_COUNT; counter++)
-    {
-        memset(buffers[counter], 0, BUFFER_SIZE);
-        DCFlushRange(buffers[counter], BUFFER_SIZE);
-    }
-    AUDIO_RegisterDMACallback(switch_buffers);
+    MediaAudio_Reset();
 }
 
 static void uninit(int immed)
 {
-    reset();
-    AUDIO_RegisterDMACallback(NULL);
-    finish_dma_block();
-    AUDIO_StopDMA();
+    MediaAudio_Close();
 }
 
 static void audio_pause(void)
 {
-    playing = false;
+    MediaAudio_Pause();
 }
 
 static void audio_resume(void)
 {
-    playing = true;
-    if(AUDIO_GetDMAEnableFlag()==0)
-    {
-        switch_buffers();
-        AUDIO_StartDMA();
-    }
+    MediaAudio_Resume();
 }
 
 static int get_space(void)
 {
-    return ((BUFFER_SIZE * (BUFFER_COUNT - 2)) - buffered) * request_mult;
+    return ((BUFFER_SIZE * (BUFFER_COUNT - 2)) - MediaAudio_GetBufferedBytes()) * request_mult;
 }
 
 static inline void copy_channels(s16 *dst, s16 *src, int len, int processed, int remaining)
@@ -275,16 +199,6 @@ static inline void copy_channels(s16 *dst, s16 *src, int len, int processed, int
     }
 }
 
-// a plain += here could lose a decrement made by switch_buffers() meanwhile
-static void add_buffered(int bytes)
-{
-    u32 level;
-
-    _CPU_ISR_Disable(level);
-    buffered += bytes;
-    _CPU_ISR_Restore(level);
-}
-
 static int play(void *data, int remaining, int flags)
 {
     int processed = 0;
@@ -293,42 +207,30 @@ static int play(void *data, int remaining, int flags)
 
     while (remaining >= request_size && get_space() >= request_size)
     {
-        copy_channels((s16 *)buffers[buffer_fill], source, samples, processed, remaining);
-        DCStoreRangeNoSync(buffers[buffer_fill], BUFFER_SIZE);
-
-        buffer_fill = (buffer_fill + 1) % BUFFER_COUNT;
+        copy_channels((s16 *)MediaAudio_GetWriteBuffer(), source, samples, processed, remaining);
+        MediaAudio_CommitWrite();
 
         processed += request_size;
         source += request_size / sizeof(s16);
-        add_buffered(BUFFER_SIZE);
         remaining -= request_size;
     }
 
     if ((flags & AOPLAY_FINAL_CHUNK) && remaining > 0)
     {
         samples = remaining / (sizeof(s16) * HW_CHANNELS);
-        memset(buffers[buffer_fill], 0, BUFFER_SIZE);
-        copy_channels((s16 *)buffers[buffer_fill], source, samples, processed, 0);
-        DCStoreRangeNoSync(buffers[buffer_fill], BUFFER_SIZE);
-        buffer_fill = (buffer_fill + 1) % BUFFER_COUNT;
+        s16 *block = (s16 *)MediaAudio_GetWriteBuffer();
+        memset(block, 0, BUFFER_SIZE);
+        copy_channels(block, source, samples, processed, 0);
+        MediaAudio_CommitWrite();
 
         processed += remaining;
-        add_buffered(BUFFER_SIZE);
     }
 
-    if (!playing)
-    {
-        playing = true;
-        switch_buffers();
-        AUDIO_StartDMA();
-    }
+    MediaAudio_Play();
     return processed;
 }
 
 static float get_delay(void)
 {
-    if (playing)
-        return (float)((buffered + AUDIO_GetDMABytesLeft()) * request_mult) / (float)ao_data.bps;
-    else
-        return (float)(buffered * request_mult) / (float)ao_data.bps;
+    return (float)(MediaAudio_GetDelayBytes() * request_mult) / (float)ao_data.bps;
 }

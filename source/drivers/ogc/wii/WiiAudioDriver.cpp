@@ -15,6 +15,8 @@ static WiiAudioDriver *instance = nullptr;
 void WiiAudioDriver::init() {
 	instance = this;
 	AUDIO_Init(NULL);
+	DSP_Init();
+	AUDIO_StopDMA();
 	AUDIO_SetDSPSampleRate(AI_SAMPLERATE_32KHZ);
 	streamVolume = 127;
 	mediaAudio = new OgcMediaAudio();

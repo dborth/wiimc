@@ -215,9 +215,10 @@ static int play(void *data, int remaining, int flags)
         remaining -= request_size;
     }
 
-    if ((flags & AOPLAY_FINAL_CHUNK) && remaining > 0)
+    // only what is short of a block: the rest waits for space in the ring
+    if ((flags & AOPLAY_FINAL_CHUNK) && remaining > 0 && remaining < request_size)
     {
-        samples = remaining / (sizeof(s16) * HW_CHANNELS);
+        samples = remaining / (sizeof(s16) * ao_data.channels);
         s16 *block = (s16 *)MediaAudio_GetWriteBuffer();
         memset(block, 0, BUFFER_SIZE);
         copy_channels(block, source, samples, processed, 0);

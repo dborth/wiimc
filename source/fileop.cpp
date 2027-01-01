@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <string.h>
+#include <malloc.h>
 #include <ogcsys.h>
 #include <dirent.h>
 #include <sys/stat.h>

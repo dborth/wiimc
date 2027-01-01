@@ -68,6 +68,11 @@ void StopWorkerThread()
     worker.join();
 }
 
+bool IsMainThread()
+{
+    return ThreadId::current() == mainThread;
+}
+
 static bool WorkerBusy()
 {
     MutexLock guard(workerSync->mutex);
@@ -92,4 +97,7 @@ void RunWithGuiUpdates(void (*task)(void *), void *arg)
     // no early way out, as the task uses the caller's variables
     while(WorkerBusy())
         GuiFrame();
+
+    // the task may have ended its progress window with no frame since
+    CloseStaleProgressWindow();
 }

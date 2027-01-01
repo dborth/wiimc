@@ -13,6 +13,7 @@
 
 void StartWorkerThread(); // call from the main thread
 void StopWorkerThread();
+bool IsMainThread(); // true once StartWorkerThread() has run there
 
 void RunWithGuiUpdates(void (*task)(void *), void *arg);
 

@@ -18,6 +18,7 @@ void WiiMenu();
 void SuspendGui();
 void ResumeGui();
 void GuiFrame();
+void CloseStaleProgressWindow();
 void MPlayerMenu();
 void PausedVideoDim();
 void DisableMainWindow();
@@ -43,6 +44,7 @@ void VideoSettingsMove(int dir);
 void VideoSettingsSelect();
 void VideoSettingsBack();
 void UndoChangeMenu();
+void RequestUndoChangeMenu(); // for other threads
 bool IsMenuTab(GuiElement *e);
 bool TabHighlighted();
 int MenuTabClicks();

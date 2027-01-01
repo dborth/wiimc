@@ -39,6 +39,7 @@
 #include "utils/gettext.h"
 #include "utils/http.h"
 #include "utils/playlog.h"
+#include "worker.h"
 #include "filelist.h"
 
 extern "C" {
@@ -289,7 +290,8 @@ static int guiHalt = 0;
 static bool guiShutdown = true;
 static volatile int showProgress = 0; // 1: progress bar, 2: throbber
 static u64 progressSince = 0; // when this kind of progress was asked for
-static mutex_t progressLock = LWP_MUTEX_NULL; // for CancelAction
+static u32 progressSerial = 0; // changes when the window has to be replaced
+static mutex_t guiLock = LWP_MUTEX_NULL; // what other threads hand to the GUI
 
 static char progressTitle[100];
 static char progressMsg[200];
@@ -297,6 +299,17 @@ static int progressDone = 0;
 static int progressTotal = 0;
 
 bool menuMode = 0; // 0 - normal GUI, 1 - GUI for MPlayer
+
+// asked for by other threads, and done by whoever owns the widgets
+static volatile bool undoMenuRequested = false; // by the device thread
+static volatile int bufferingStatus = 0; // by MPlayer, percent
+static volatile bool videoBarStale = false; // by a restarted video
+static volatile bool promptPosted = false;
+static char postedTitle[64];
+static char postedMsg[256];
+
+static void VideoBarForFile();
+
 static int slideshow = 0; // slideshow mode
 static u64 ssTimer = 0;
 static u64 ssTimer_2 = 0; // banner ss
@@ -410,6 +423,12 @@ void UndoChangeMenu()
 
     // a tab that sends the user back hands over what it loaded
     playbackTab = menuCurrent > MENU_SETTINGS ? MENU_SETTINGS : menuCurrent;
+}
+
+// for other threads: the next GUI frame does it
+void RequestUndoChangeMenu()
+{
+    undoMenuRequested = true;
 }
 
 static int menuTabClicks = 0;
@@ -1033,10 +1052,37 @@ static void UpdateWindow()
         mainWindow->update(controller[i]);
 }
 
+static void UpdateBufferingStatus()
+{
+    static int shown = -1;
+    int s = bufferingStatus;
+
+    if(s == shown && statusText->isVisible() == (s != 0))
+        return;
+
+    shown = s;
+    statusText->setVisible(s != 0);
+
+    if(s != 0)
+    {
+        char txt[128];
+        snprintf(txt, sizeof(txt), "%s (%02d%%)", gettext("Buffering"), s);
+        statusText->setRawText(txt);
+    }
+}
+
 extern "C" void DoMPlayerGuiDraw()
 {
     if(menuMode != 1)
         return;
+
+    if(videoBarStale)
+    {
+        videoBarStale = false;
+        VideoBarForFile();
+    }
+
+    UpdateBufferingStatus();
 
     mainWindow->draw();
 
@@ -1377,6 +1423,7 @@ static void DrawDimmedMenu(int dim)
 static void UpdateProgress();
 static void UpdateScreensaver();
 static void UpdateCredits();
+static void UpdateThumb();
 
 static bool UpdateGui()
 {
@@ -1591,6 +1638,15 @@ else
         return false;
     }
 
+    if(undoMenuRequested)
+    {
+        undoMenuRequested = false;
+
+        if(menuCurrent == MENU_DVD)
+            UndoChangeMenu();
+    }
+
+    UpdateThumb();
     UpdateProgress();
     UpdateScreensaver();
     UpdateCredits();
@@ -1844,6 +1900,33 @@ static void RenderBackgroundAgain()
     ResumeGui();
 }
 
+static void PostPrompt(const char *title, const char *msg)
+{
+    LWP_MutexLock(guiLock);
+    snprintf(postedTitle, sizeof(postedTitle), "%s", title);
+    snprintf(postedMsg, sizeof(postedMsg), "%s", msg);
+    promptPosted = true;
+    LWP_MutexUnlock(guiLock);
+}
+
+// shows the message another thread left, if there is one
+static void ShowPostedPrompt()
+{
+    if(!promptPosted)
+        return;
+
+    char title[sizeof(postedTitle)];
+    char msg[sizeof(postedMsg)];
+
+    LWP_MutexLock(guiLock);
+    strcpy(title, postedTitle);
+    strcpy(msg, postedMsg);
+    promptPosted = false;
+    LWP_MutexUnlock(guiLock);
+
+    WindowPrompt(title, msg, "OK", NULL);
+}
+
 /****************************************************************************
  * WindowPrompt
  *
@@ -1855,6 +1938,15 @@ WindowPrompt(const char *title, const char *msg, const char *btn1Label, const ch
 {
     if(!mainWindow || ExitRequested)
         return 0;
+
+    // only the main thread runs a prompt; a plain message is left for it,
+    // and a question gets the answer no
+    if(!IsMainThread())
+    {
+        if(!btn2Label)
+            PostPrompt(title, msg);
+        return 0;
+    }
 
     int choice = -1;
 
@@ -1978,6 +2070,7 @@ static UpdateCallback progressCancelCallback = NULL;
 struct ProgressWindow
 {
     int type; // as showProgress
+    u32 serial; // as progressSerial
     int baroffset, tile;
 
     GuiImageData dialogBox;
@@ -1994,7 +2087,7 @@ struct ProgressWindow
     bool wasDisabled;
 
     ProgressWindow(int t) :
-        type(t),
+        type(t), serial(progressSerial),
         baroffset(556/2 - progressEmpty->getWidth()/2), tile(0),
         dialogBox(dialogue_box_png), dialogBoxImg(&dialogBox),
         progressEmptyImg(progressEmpty), progressLeftImg(progressLeft),
@@ -2131,12 +2224,56 @@ static void CloseProgressWindow()
     delete p;
 }
 
+static bool ProgressWindowStale()
+{
+    ProgressWindow *p = progressWindow;
+    return p && (p->type != showProgress || p->serial != progressSerial);
+}
+
+/****************************************************************************
+ * CloseStaleProgressWindow
+ *
+ * Takes down a window that is no longer asked for before returning, so that
+ * the main thread can change the windows itself. Other threads leave it to
+ * the next GUI frame.
+ ***************************************************************************/
+void CloseStaleProgressWindow()
+{
+    if(guithread == LWP_THREAD_NULL)
+        return;
+
+    if(IsGuiThread())
+    {
+        if(ProgressWindowStale())
+            CloseProgressWindow();
+        return;
+    }
+
+    if(!IsMainThread())
+        return;
+
+    // a frame may be opening the window
+    LWP_MutexLock(guiLock);
+    bool open = progressWindow != NULL;
+    LWP_MutexUnlock(guiLock);
+
+    if(!open)
+        return;
+
+    bool halted = LWP_ThreadIsSuspended(guithread);
+    SuspendGui();
+    if(ProgressWindowStale())
+        CloseProgressWindow();
+    if(!halted)
+        ResumeGui();
+}
+
 // once a frame
 static void UpdateProgress()
 {
     int type = showProgress;
 
-    if(progressWindow && progressWindow->type != type)
+    if(ProgressWindowStale())
         CloseProgressWindow();
 
     if(!type)
@@ -2151,7 +2288,14 @@ static void UpdateProgress()
         // it goes over the menu, not the screensaver
         screensaverHalt = 1;
         CloseScreensaver();
-        OpenProgressWindow(type);
+
+        LWP_MutexLock(guiLock);
+        if(showProgress == type) // still wanted
+            OpenProgressWindow(type);
+        LWP_MutexUnlock(guiLock);
+
+        if(!progressWindow)
+            return;
     }
 
     if(ssTimer != 0) //avoind the screensaver, it causes weird glitches
@@ -2166,32 +2310,40 @@ static void UpdateProgress()
 /****************************************************************************
  * CancelAction
  *
- * Takes down the progress window, and returns once it is gone. Prevents
- * multiple progress window events from interfering / overriding each other.
+ * Asks for the progress window to be taken down. On the main thread it is
+ * gone on return.
  ***************************************************************************/
 void
 CancelAction()
 {
-    bool requested = showProgress != 0;
-    showProgress = 0;
-    progressCancelCallback = NULL;
-
-    if(guithread == LWP_THREAD_NULL || (!requested && !progressWindow))
-        return;
-
-    if(IsGuiThread())
+    if(guithread == LWP_THREAD_NULL)
     {
-        CloseProgressWindow();
+        showProgress = 0;
+        progressCancelCallback = NULL;
         return;
     }
 
-    LWP_MutexLock(progressLock);
-    bool halted = LWP_ThreadIsSuspended(guithread);
-    SuspendGui(); // a frame may be opening the window
-    CloseProgressWindow();
-    if(!halted)
-        ResumeGui();
-    LWP_MutexUnlock(progressLock);
+    LWP_MutexLock(guiLock);
+    if(showProgress)
+        progressSerial++;
+    showProgress = 0;
+    progressCancelCallback = NULL;
+    LWP_MutexUnlock(guiLock);
+
+    CloseStaleProgressWindow();
+}
+
+// call with guiLock held; a window of another kind is replaced
+static void RequestProgress(int type)
+{
+    if(showProgress == type)
+        return;
+
+    if(showProgress)
+        progressSerial++;
+
+    progressCancelCallback = NULL;
+    progressSince = gettime();
 }
 
 /****************************************************************************
@@ -2216,17 +2368,16 @@ ShowProgress (const char *msg, int done, int total)
     if(done > total) // this shouldn't happen
         done = total;
 
-    if(showProgress != 1)
-    {
-        CancelAction(); // wait for previous progress window to finish
-        progressSince = gettime();
-    }
-
+    LWP_MutexLock(guiLock);
+    RequestProgress(1);
     snprintf(progressMsg, 200, "%s", gettext(msg));
     sprintf(progressTitle, "Please Wait");
     progressTotal = total;
     progressDone = done;
-    showProgress = 1; // last: the frame reads the rest once this is set
+    showProgress = 1;
+    LWP_MutexUnlock(guiLock);
+
+    CloseStaleProgressWindow();
 }
 }
 /****************************************************************************
@@ -2243,22 +2394,21 @@ ShowAction (const char *msg, UpdateCallback cancelCallback)
     if(guithread == LWP_THREAD_NULL || guiShutdown)
         return;
 
-    if(showProgress != 2)
-    {
-        CancelAction(); // wait for previous progress window to finish
-        progressSince = gettime();
-    }
-
     // Reduce the loop times for ADX/BRSTM/etc to 0 so that other files load freely
     wiiSpecialLoops(0);
     //loop_ed_point = 0;
 
+    LWP_MutexLock(guiLock);
+    RequestProgress(2);
     snprintf(progressMsg, 200, "%s", gettext(msg));
     sprintf(progressTitle, "Please Wait");
     progressDone = 0;
     progressTotal = 0;
     progressCancelCallback = cancelCallback;
     showProgress = 2;
+    LWP_MutexUnlock(guiLock);
+
+    CloseStaleProgressWindow();
 }
 
 void
@@ -2880,9 +3030,169 @@ bool artFailed = false; // Used to reduce number of http requests when we know t
 
 extern u8 *pos_pic;
 
+// ThumbThread only loads; the GUI frame puts the art up, and owns what is up
+static GuiImageData *thumbShown = NULL; // what thumbImg draws
+static GuiImageData *thumbReady = NULL; // loaded, not up yet
+static char thumbReadyDesc[sizeof(desc_txt)]; // its XML info, empty if none
+static char thumbReadyYear[sizeof(year_txt)];
+static bool thumbClearWanted = false;
+static bool thumbFading = false;
+
+// the art on screen, and any not up yet, are no longer wanted
+static void ClearThumb()
+{
+    LWP_MutexLock(guiLock);
+    delete thumbReady;
+    thumbReady = NULL;
+    thumbClearWanted = true;
+    LWP_MutexUnlock(guiLock);
+}
+
+static void PublishThumb(GuiImageData *image, const char *desc, const char *year)
+{
+    LWP_MutexLock(guiLock);
+    delete thumbReady;
+    thumbReady = image;
+    snprintf(thumbReadyDesc, sizeof(thumbReadyDesc), "%s", desc ? desc : "");
+    snprintf(thumbReadyYear, sizeof(thumbReadyYear), "%s", year ? year : "");
+    LWP_MutexUnlock(guiLock);
+}
+
+static void DropThumb()
+{
+    thumbFading = false;
+    thumbImg->setVisible(false);
+    thumbImg->setImage(NULL);
+    delete thumbShown;
+    thumbShown = NULL;
+}
+
+// once ThumbThread has ended and thumbImg is gone
+static void FreeThumbs()
+{
+    delete thumbShown;
+    delete thumbReady;
+    thumbShown = thumbReady = NULL;
+    thumbClearWanted = thumbFading = false;
+}
+
+static void ShowThumb(GuiImageData *image, const char *desc, const char *year)
+{
+    //Store current height for screensaver
+    thumbHeight = image->getHeight();
+    thumbImg->setImage(image);
+    delete thumbShown;
+    thumbShown = image;
+    if (thumbImg->getWidth() == 256)
+        thumbImg->setScale(256, screenheight-100);
+    else
+        thumbImg->setScale(188, screenheight-100);
+
+    //Fade in effect makes scrolling through art not flashy
+    if(cover_fade != 0 && screensaverHalt)
+        thumbImg->setEffect(EFFECT::FADE, cover_fade);
+
+    //For ss set to full
+    if((!screensaverHalt && WiiSettings.screensaverArt >= ART_FULL) ||
+        (!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0)) {
+        thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
+        thumbImg->setScale(448, screenheight-32);
+    }
+
+    //Video tab screensaver = banners
+    if(!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
+        thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
+        thumbImg->setScale(978, 550);
+
+        //fade-in effect
+        for(int j = 255; j >= 0; j -= 15)
+        {
+            //Avoid issue with scaling in 4:3 mode
+            if(CONF_GetAspectRatio() != CONF_ASPECT_16_9) {
+                for(int j = 255; j >= 0; j -= 15)
+                {
+                    mainWindow->draw();
+                    DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(j)});
+                    Menu_Render();
+                }
+                break;
+            }
+            Menu_RenderTiled(DrawDimmedMenu, j);
+        }
+    }
+
+    // Should work but because of the 768px difference I increase it depending on size.
+    //thumbImg->setScaleX(thumbImg->getWidth() == 256 ? (float)192/thumbImg->getWidth() : (float)138/thumbImg->getWidth());
+
+    //printf("get that width: %.4f", thumbImg->getScaleX());
+    thumbHeight *= thumbImg->getScaleY();
+    //banner ss, I think this was to avoid a glitch
+    //but it makes the banner ss black screen unless cover art is loaded.
+//  if(!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS)
+//      ;
+//  else
+    thumbImg->setVisible(true);
+
+    if(desc[0])
+        fileInfo->setText(desc);
+    if(year[0])
+        fileYear->setText(year);
+}
+
+// once a frame
+static void UpdateThumb()
+{
+    if(!thumbImg)
+        return;
+
+    LWP_MutexLock(guiLock);
+    bool clear = thumbClearWanted;
+    thumbClearWanted = false;
+    LWP_MutexUnlock(guiLock);
+
+    if(clear)
+    {
+        //Only enable this if fades are off
+        if(!cover_fade || !screensaverHalt)
+            DropThumb();
+        else if(thumbShown)
+        {
+            thumbImg->setEffect(EFFECT::FADE, -cover_fade);
+            thumbFading = true;
+        }
+    }
+
+    if(thumbFading)
+    {
+        // If the images load fast enough, the fade is useless
+        //for some reason EFFECT::FADE is not reset when exiting ssaver
+        if(thumbImg->isVisible() && thumbImg->getEffect() == EFFECT::FADE)
+            return;
+        DropThumb();
+    }
+
+    char desc[sizeof(thumbReadyDesc)];
+    char year[sizeof(thumbReadyYear)];
+    GuiImageData *image = NULL;
+
+    LWP_MutexLock(guiLock);
+    if(!thumbClearWanted) // else it is for the next frame, after the clear
+    {
+        image = thumbReady;
+        thumbReady = NULL;
+        strcpy(desc, thumbReadyDesc);
+        strcpy(year, thumbReadyYear);
+    }
+    LWP_MutexUnlock(guiLock);
+
+    if(image)
+        ShowThumb(image, desc, year);
+}
+
 static void *ThumbThread (void *arg)
 {
-    GuiImageData *thumb = NULL;
     char *thumbBuffer = (char *)mem2_malloc(880*1024, MEM2_OTHER);
     thumbLoad = false;
     thumbThreadHalt = 0;
@@ -3131,30 +3441,7 @@ static void *ThumbThread (void *arg)
         {
             thumbLoad = false;
 
-            SuspendGui();
-            //Only enable this if fades are off
-            if(!cover_fade || !screensaverHalt) {
-                thumbImg->setVisible(false);
-                thumbImg->setImage(NULL);
-            }
-            ResumeGui();
-
-            if(thumb)
-            {
-                if(cover_fade != 0 && screensaverHalt) {
-                    thumbImg->setEffect(EFFECT::FADE, -cover_fade);
-                    // If the images load fast enough, the fade is useless
-                    do {
-                        usleep(50);
-                        //for some reason EFFECT::FADE is not reset when exiting ssaver
-                        if(!thumbImg->isVisible())
-                            break;
-                    } while (thumbImg->getEffect() == EFFECT::FADE);
-                }
-
-                delete thumb;
-                thumb = NULL;
-            }
+            ClearThumb();
 
             if(thumbIndex || embedded_pic || banner_pic)
             {
@@ -3348,6 +3635,8 @@ static void *ThumbThread (void *arg)
                 //if(read > 0 && loadIndex == thumbIndex) // file loaded and index has not changed
                 if((read > 0 && loadIndex == thumbIndex) || (pos_pic && embedded_pic) || (read > 0 && banner_pic)) // file loaded and index has not changed
                 {
+                    GuiImageData *thumb = NULL;
+
                     if(!embedded_pic)
                         thumb = LoadPicture((u8 *)thumbBuffer, read);
                     else {
@@ -3359,80 +3648,14 @@ static void *ThumbThread (void *arg)
 
                     if(thumb)
                     {
-                        //Store current height for screensaver
-                        thumbHeight = thumb->getHeight();
-                        SuspendGui();
-                        thumbImg->setImage(thumb);
-                        if (thumbImg->getWidth() == 256)
-                            thumbImg->setScale(256, screenheight-100);
-                        else
-                            thumbImg->setScale(188, screenheight-100);
-
-                        //Fade in effect makes scrolling through art not flashy
-                        if(cover_fade != 0 && screensaverHalt)
-                            thumbImg->setEffect(EFFECT::FADE, cover_fade);
-
-                        //For ss set to full
-                        if((!screensaverHalt && WiiSettings.screensaverArt >= ART_FULL) ||
-                            (!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0)) {
-                            thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                            thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                            thumbImg->setScale(448, screenheight-32);
-                        }
-
-                        //Video tab screensaver = banners
-                        if(!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
-                            thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                            thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                            thumbImg->setScale(978, 550);
-
-                            //fade-in effect
-                            for(int j = 255; j >= 0; j -= 15)
-                            {
-                                //Avoid issue with scaling in 4:3 mode
-                                if(CONF_GetAspectRatio() != CONF_ASPECT_16_9) {
-                                    for(int j = 255; j >= 0; j -= 15)
-                                    {
-                                        mainWindow->draw();
-                                        DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(j)});
-                                        Menu_Render();
-                                    }
-                                    break;
-                                }
-                                Menu_RenderTiled(DrawDimmedMenu, j);
-                            }
-                        }
-
-                        // Should work but because of the 768px difference I increase it depending on size.
-                        //thumbImg->setScaleX(thumbImg->getWidth() == 256 ? (float)192/thumbImg->getWidth() : (float)138/thumbImg->getWidth());
-
-                        //printf("get that width: %.4f", thumbImg->getScaleX());
-                        thumbHeight *= thumbImg->getScaleY();
-                        //banner ss, I think this was to avoid a glitch
-                        //but it makes the banner ss black screen unless cover art is loaded.
-                    //  if(!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS)
-                    //      ;
-                    //  else
-                        thumbImg->setVisible(true);
-
-                        if(WiiSettings.descTxt != NULL && !secure_type)  // NOTE: Is this necessary?
-                            fileInfo->setText(WiiSettings.descTxt);
-                        if(WiiSettings.yearNum != NULL && !secure_type)
-                            fileYear->setText(WiiSettings.yearNum);
-
-                        ResumeGui();
-                    }
-                    else
-                    {
-                        delete thumb;
-                        thumb = NULL;
+                        PublishThumb(thumb, secure_type ? NULL : WiiSettings.descTxt,
+                            secure_type ? NULL : WiiSettings.yearNum);
                     }
                 }
             }
         }
         usleep(THREAD_SLEEP);
     }
-    if(thumb) delete thumb;
     if(thumbBuffer) mem2_free(thumbBuffer, MEM2_OTHER);
     if(upArt) mem2_free(upArt, MEM2_DESC);
     if(dlBNR) mem2_free(dlBNR, MEM2_DESC);
@@ -3859,6 +4082,8 @@ static void MenuBrowse(int menu)
 
     while(menuCurrent == menu && !guiShutdown)
     {
+        ShowPostedPrompt();
+
         GuiFrame();
 
         if(reopenYouTube)
@@ -4457,6 +4682,7 @@ done:
         mainWindow->remove(thumbImg);
         delete thumbImg;
         thumbImg = NULL;
+        FreeThumbs();
         // Prevent year/desc to remain stuck in some cases
         mainWindow->remove(fileYear);
         mainWindow->remove(fileInfo);
@@ -8770,8 +8996,8 @@ static void StartGuiThreads()
     showProgress = 0;
     guiHalt = 1;
 
-    if(progressLock == LWP_MUTEX_NULL)
-        LWP_MutexInit(&progressLock, false);
+    if(guiLock == LWP_MUTEX_NULL)
+        LWP_MutexInit(&guiLock, false);
 
     screensaver = new Screensaver();
     screensaverHalt = 1;
@@ -8997,21 +9223,13 @@ void WiiMenu()
 
 bool BufferingStatusSet()
 {
-    return statusText->isVisible();
+    return bufferingStatus != 0;
 }
 
+// the player's next draw shows it
 void SetBufferingStatus(int s)
 {
-    if(s == 0)
-    {
-        statusText->setVisible(false);
-        return;
-    }
-
-    statusText->setVisible(true);
-    char txt[128];
-    snprintf(txt, sizeof(txt), "%s (%02d%%)", gettext("Buffering"), s);
-    statusText->setRawText(txt);
+    bufferingStatus = s;
 }
 
 /****************************************************************************
@@ -9102,7 +9320,7 @@ static void VideoRestart()
 
     wiiSetStartPos(pos);
     LoadMPlayerFile();
-    VideoBarForFile();
+    videoBarStale = true; // MPlayer has the display, so it does the bar
 
     if(speed != 1.0f)
         wiiSetProperty(MP_CMD_SPEED_SET, speed);
@@ -9116,6 +9334,7 @@ void MPlayerMenu()
     mainWindow->setVisible(false);
     mainWindow->setState(STATE::DISABLED);
 
+    videoBarStale = false;
     VideoBarForFile();
 
     menuMode = 1; // switch to MPlayer GUI mode

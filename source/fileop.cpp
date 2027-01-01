@@ -189,7 +189,7 @@ static void * devicecallback (void *arg)
                     loadedFile[0] = 0;
                     StopMPlayerFile();
                     if(menuCurrent == MENU_DVD)
-                        UndoChangeMenu();
+                        RequestUndoChangeMenu();
                 }
                 isInserted[WIIMC_DEVICE_USB] = false;
                 devicesChanged = true;
@@ -215,7 +215,7 @@ static void * devicecallback (void *arg)
                     loadedFile[0] = 0;
                     StopMPlayerFile();
                     if(menuCurrent == MENU_DVD)
-                        UndoChangeMenu();
+                        RequestUndoChangeMenu();
                 }
                 devicesChanged = true;
             }

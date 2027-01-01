@@ -27,7 +27,7 @@ extern "C" {
 static int *shuffleList = NULL;
 static int shuffleIndex = -1;
 
-BROWSERENTRY *MusicPlaylistGetNextShuffle()
+LISTENTRY *MusicPlaylistGetNextShuffle()
 {
     if(shuffleIndex == -1 || shuffleIndex >= browserMusic.numEntries)
     {
@@ -54,7 +54,7 @@ BROWSERENTRY *MusicPlaylistGetNextShuffle()
         shuffleIndex = 0;
     }
 
-    BROWSERENTRY *s = browserMusic.first;
+    LISTENTRY *s = browserMusic.first;
     for(int i=0; i < shuffleList[shuffleIndex]; i++)
         s = s->next;
     shuffleIndex++;
@@ -93,7 +93,6 @@ int MusicPlaylistLoad()
         DeleteEntryFiles(f_entry);
         return 0;
     }
-    f_entry->length = 0;
     f_entry->icon = ICON_FOLDER;
 
     char ext[7];
@@ -104,7 +103,7 @@ int MusicPlaylistLoad()
     else
         f_entry->type = TYPE_FOLDER;
 
-    BROWSERENTRY *i = browserMusic.first;
+    LISTENTRY *i = browserMusic.first;
     while(i)
     {
         f_entry = AddEntryFiles();
@@ -126,18 +125,17 @@ int MusicPlaylistLoad()
                 break;
             }
         }
-        f_entry->length = 0;
         f_entry->type = TYPE_FILE;
         f_entry->icon = ICON_FILE_CHECKED;
         i = i->next;
     }
-    browser.selIndex = browser.first;
+    browser.selIndex = 0;
     return browser.numEntries;
 }
 
-BROWSERENTRY * MusicPlaylistFindIndex(char * fullpath)
+LISTENTRY * MusicPlaylistFindIndex(char * fullpath)
 {
-    BROWSERENTRY *i = browserMusic.first;
+    LISTENTRY *i = browserMusic.first;
 
     while(i)
     {
@@ -226,7 +224,7 @@ static int EnqueueFile(char * path)
             if(MusicPlaylistFindIndex(file))
                 continue;
 
-            BROWSERENTRY *m_entry = AddEntryMusic();
+            LISTENTRY *m_entry = AddEntryMusic();
             if(!m_entry) // add failed
             {
                 pt_iter_destroy(&pt_iter);
@@ -297,7 +295,7 @@ static int EnqueueFile(char * path)
     }
     else
     {
-        BROWSERENTRY *m_entry = AddEntryMusic();
+        LISTENTRY *m_entry = AddEntryMusic();
         if(!m_entry) // add failed
             return -1;
 
@@ -340,12 +338,12 @@ static int MusicSortEnd;
 
 static int MusicSortCallback(const void *f1, const void *f2)
 {
-    if ((((BROWSERENTRY *)f1)->pos < MusicSortStart) || (((BROWSERENTRY *)f1)->pos > MusicSortEnd)
-        || (((BROWSERENTRY *)f2)->pos < MusicSortStart) || (((BROWSERENTRY *)f2)->pos > MusicSortEnd))
+    if ((((LISTENTRY *)f1)->pos < MusicSortStart) || (((LISTENTRY *)f1)->pos > MusicSortEnd)
+        || (((LISTENTRY *)f2)->pos < MusicSortStart) || (((LISTENTRY *)f2)->pos > MusicSortEnd))
     {
         return 0;
     }
-    return strcasecmp(((BROWSERENTRY *)f1)->display, ((BROWSERENTRY *)f2)->display);
+    return strcasecmp(((LISTENTRY *)f1)->display, ((LISTENTRY *)f2)->display);
 }
 
 /****************************************************************************
@@ -422,7 +420,7 @@ static bool EnqueueFolder(char * path)
     {
         MusicSortStart = start;
         MusicSortEnd = browserMusic.numEntries - 1;
-        SortBrowser(&browserMusic, MusicSortCallback);
+        SortEntryList(&browserMusic, MusicSortCallback);
     }
 
     mem2_free(filepath, MEM2_BROWSER);
@@ -462,37 +460,10 @@ bool MusicPlaylistEnqueue(BROWSERENTRY *index)
     return false;
 }
 
-static void Remove(BROWSERENTRY *i)
+static void Remove(LISTENTRY *i)
 {
-    if(!i)
-        return;
-
-    BROWSERENTRY *n = i->next;
-    BROWSERENTRY *p = i->prior;
-
-    if(browserMusic.first == i) browserMusic.first = n;
-    if(browserMusic.last == i) browserMusic.last = p;
-
-    if(n) n->prior = p;
-    if(p) p->next = n;
-
-    if(browserMusic.selIndex == i)
-        browserMusic.selIndex = NULL;
-
     shuffleIndex = -1; // reset shuffle
-
-    if(browserMusic.numEntries > 0)
-        browserMusic.numEntries--;
-
-    mem2_free(i->file, MEM2_BROWSER);
-    mem2_free(i->url, MEM2_BROWSER);
-    mem2_free(i->display, MEM2_BROWSER);
-    mem2_free(i->xml, MEM2_BROWSER);
-    mem2_free(i->year, MEM2_BROWSER);
-    mem2_free(i->desc, MEM2_BROWSER);
-    mem2_free(i->image, MEM2_BROWSER);
-    mem2_free(i->tunein, MEM2_BROWSER);
-    mem2_free(i, MEM2_BROWSER);
+    DeleteEntryMusic(i);
 }
 
 void MusicPlaylistDequeue(BROWSERENTRY *index)
@@ -548,7 +519,7 @@ void MusicPlaylistDequeue(BROWSERENTRY *index)
             if(file[0] == 0)
                 continue;
 
-            BROWSERENTRY *m_entry = browserMusic.first;
+            LISTENTRY *m_entry = browserMusic.first;
             while(m_entry)
             {
                 if(strcmp(file, m_entry->file) == 0)
@@ -564,8 +535,8 @@ void MusicPlaylistDequeue(BROWSERENTRY *index)
         return;
     }
 
-    BROWSERENTRY *m_entry = browserMusic.first;
-    BROWSERENTRY *aux;
+    LISTENTRY *m_entry = browserMusic.first;
+    LISTENTRY *aux;
     while(m_entry)
     {
         if(m_entry->file && strncmp(fullpath, m_entry->file, len) == 0)

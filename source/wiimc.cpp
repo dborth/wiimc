@@ -288,7 +288,7 @@ static int *shuffleList_vid = NULL;
 static int shuffleIndex_vid = -1;
 //extern int find_prob;
 
-BROWSERENTRY *VideoPlaylistGetNextShuffle()
+LISTENTRY *VideoPlaylistGetNextShuffle()
 {
     if(shuffleIndex_vid == -1 || shuffleIndex_vid >= browserVideos.numEntries)
     {
@@ -315,7 +315,7 @@ BROWSERENTRY *VideoPlaylistGetNextShuffle()
         shuffleIndex_vid = 0;
     }
 
-    BROWSERENTRY *s = browserVideos.first;
+    LISTENTRY *s = browserVideos.first;
     for(int i=0; i < shuffleList_vid[shuffleIndex_vid]; i++)
         s = s->next;
     shuffleIndex_vid++;
@@ -334,9 +334,10 @@ extern "C" bool FindNextFile(bool load)
         // go and highlight the file
         selectLoadedFile = true;
         // clear any play icons
-        BROWSERENTRY *i = browser.first;
-        while(i)
+        for(int n=0; n < browser.numEntries; n++)
         {
+            BROWSERENTRY *i = &browserList[n];
+
             if(i->icon == ICON_PLAY)
             {
                 if(MusicPlaylistFind(i))
@@ -344,7 +345,6 @@ extern "C" bool FindNextFile(bool load)
                 else
                     i->icon = ICON_FILE;
             }
-            i = i->next;
         }
         findLoadedFile = 2; // trigger file browser update
     }
@@ -627,7 +627,7 @@ void LoadMPlayerFile()
     StopDeviceChecking();
 
     if(!WiiSettings.subtitleVisibility)
-        SuspendParseThread();
+        HaltParseThread();
 
     settingsSet = false;
     nowPlayingSet = false;
@@ -756,7 +756,7 @@ void ResumeMPlayerFile()
 {
     DisableRumble();
     StopDeviceChecking();
-    SuspendParseThread();
+    HaltParseThread();
     settingsSet = false;
     nowPlayingSet = false;
     controlledbygui = 0;
@@ -1074,11 +1074,7 @@ int main(int argc, char *argv[])
 
     GX_AllocTextureMemory();
 
-    BrowserInit(&browser);
-    BrowserInit(&browserSubs);
-    BrowserInit(&browserVideos);
-    BrowserInit(&browserMusic);
-    BrowserInit(&browserOnlineMedia);
+    InitBrowser();
 
     InitVideo2();
     SetupPads();
@@ -1110,9 +1106,9 @@ int main(int argc, char *argv[])
     }
 
     // application exiting
+    HaltParseThread();
     StopWorkerThread();
     StopDeviceChecking();
-    SuspendParseThread();
     StopGX();
     platform->getAudio()->stopMediaAudio();
 

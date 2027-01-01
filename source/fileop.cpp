@@ -43,12 +43,12 @@ extern "C" {
 #include "drivers/Platform.h"
 #include "drivers/FileSystemDriver.h"
 #include "drivers/Thread.h"
+#include "drivers/Mutex.h"
 #include "drivers/Time.h"
 #include "drivers/ogc/wii/WiiUsbMulti.h"
 
-#define PARSESTACK (32*1024)
-
-static u8 parsestack[PARSESTACK] ATTRIBUTE_ALIGN (32);
+#define PARSE_FIRST_BATCH   20
+#define PARSE_BATCH_SIZE    100
 
 extern "C" u32 __di_check_ahbprot(void);
 
@@ -57,11 +57,11 @@ extern "C" u32 __di_check_ahbprot(void);
 u64 dvdLastUsed = 0;
 static bool dvdInserted = false; // as last seen by the device thread
 
-// folder parsing thread
-static lwp_t parsethread = LWP_THREAD_NULL;
-static int parseHalt = 0;
+// folder parsing, finished off by the worker thread
+static Mutex & ParseLock() { static Mutex m; return m; }
 static DIR *dirHandle = NULL;
-static bool ParseDirEntries();
+static volatile bool parseHalt = true;
+static bool parseBackground = false; // protected by ParseLock() - the worker is finishing a scan ParseDirectory() started
 int findLoadedFile = 0;
 bool selectLoadedFile = false;
 bool foundArt = false;
@@ -185,7 +185,7 @@ static void * devicecallback(void *)
 
         if(removedCount > 0)
         {
-            parseHalt = 1; // abort any in-progress dir parse if a device it's using just disappeared
+            parseHalt = true; // abort any in-progress dir parse if a device it's using just disappeared
 
             for(int i = 0; i < removedCount; i++)
             {
@@ -243,70 +243,22 @@ bool DVDInserted()
     return dvdInserted;
 }
 
-static void * parsecallback (void *arg)
-{
-    while (1)
-    {
-        LWP_SuspendThread(parsethread);
-
-        if(parseHalt == 2)
-            break;
-
-        while(ParseDirEntries())
-            usleep(THREAD_SLEEP);
-    }
-    return NULL;
-}
-
 /****************************************************************************
- * ResumeParseThread
+ * HaltParseThread
  *
- * Signals the parse thread to start
- ***************************************************************************/
-void ResumeParseThread()
-{
-    parseHalt = 0;
-
-    if(parsethread == LWP_THREAD_NULL)
-        LWP_CreateThread (&parsethread, parsecallback, NULL, parsestack, PARSESTACK, 40);
-    else
-        LWP_ResumeThread(parsethread);
-}
-
-/****************************************************************************
- * SuspendParseThread
+ * Stops the background scan of a directory (the worker finishing a listing
+ * that ParseDirectory() started) and returns once the worker is not in the
+ * middle of a batch, so the caller may go on to reset or refill the browser.
  *
- * Signals the parse thread to stop
+ * ParseLock() is only ever held for a batch or a short step of
+ * ParseDirectory(), never while waiting for the user or the GUI.
  ***************************************************************************/
-void SuspendParseThread()
+void HaltParseThread()
 {
-    parseHalt = 1;
+    MutexLock guard(ParseLock());
 
-    if(parsethread == LWP_THREAD_NULL)
-        return;
-
-    while(!LWP_ThreadIsSuspended(parsethread))
-        GuiFrame();
-}
-
-/****************************************************************************
- * StopParseThread
- *
- * Signals the parse thread to stop
- ***************************************************************************/
-void StopParseThread()
-{
-    parseHalt = 2;
-
-    if(parsethread == LWP_THREAD_NULL)
-        return;
-
-    if(LWP_ThreadIsSuspended(parsethread))
-        LWP_ResumeThread(parsethread);
-
-    // wait for thread to finish
-    LWP_JoinThread(parsethread, NULL);
-    parsethread = LWP_THREAD_NULL;
+    if(parseBackground)
+        parseHalt = true;
 }
 
 extern "C" {
@@ -377,7 +329,7 @@ bool IsOnlineMediaPath(char *path)
     if(dirLen < 2 || path[dirLen-1] != '/')
         return false;
 
-    BROWSERENTRY *i;
+    LISTENTRY *i;
     i=browserOnlineMedia.first;
     while(i!=NULL)
     {
@@ -969,47 +921,43 @@ bool IsInternetStream(char *file)
     return false;
 }
 
+// page the listing so that entry index is on it
+static void ShowPageOf(int index)
+{
+    int pagesize = 11;
+
+    if(menuCurrent == MENU_BROWSE_MUSIC || (menuCurrent == MENU_BROWSE_ONLINEMEDIA && wiiAudioOnly()))
+        pagesize = 8;
+
+    int newIndex = 0;
+
+    if(index >= pagesize)
+    {
+        newIndex = (index / pagesize) * pagesize;
+
+        if(newIndex + pagesize > browser.numEntries)
+            newIndex = browser.numEntries - pagesize;
+
+        if(newIndex < 0)
+            newIndex = 0;
+    }
+    browser.pageIndex = newIndex;
+}
+
 void FindDirectory()
 {
-    int indexFound = -1;
-
-    BROWSERENTRY *i;
-    i=browser.first;
-    while(i!=NULL)
+    // move to the last directory
+    for(int i=1; i < browser.numEntries; i++)
     {
-        if(i->file && strcmp(i->file, browser.lastdir) == 0)
+        if(browserList[i].file && strcmp(browserList[i].file, browser.lastdir) == 0)
         {
-            indexFound = i->pos;
+            ShowPageOf(i);
+            browser.selIndex = i;
+            findLoadedFile = 2;
             break;
         }
-        i=i->next;
-    }
-
-    // move to this file
-    if(indexFound > 0)
-    {
-        int pagesize = 11;
-
-        if(menuCurrent == MENU_BROWSE_MUSIC || (menuCurrent == MENU_BROWSE_ONLINEMEDIA && wiiAudioOnly()))
-            pagesize = 8;
-
-        if(indexFound >= pagesize)
-        {
-            int newIndex = (floor(indexFound/(float)pagesize)) * pagesize;
-
-            if(newIndex + pagesize > browser.numEntries)
-                newIndex = browser.numEntries - pagesize;
-
-            if(newIndex < 0)
-                newIndex = 0;
-
-            browser.pageIndex = newIndex;
-        }
-        browser.selIndex = i;
-        findLoadedFile = 2;
     }
     browser.lastdir[0] = 0; // only try to select the directory once
-
 }
 
 void FindFile()
@@ -1025,62 +973,37 @@ void FindFile()
     int indexFound = -1;
     char file[MAXPATHLEN];
 
-    BROWSERENTRY *entry;
-    entry = browser.first;
-    while(entry != NULL)
+    for(int i=0; i < browser.numEntries; i++)
     {
-        GetFullPath(entry, file);
+        GetFullPath(&browserList[i], file);
         if(strcmp(file, loadedFile) == 0)
         {
-            indexFound = entry->pos;
+            indexFound = i;
             break;
         }
-        entry = entry->next;
     }
 
     // move to this file
     if(indexFound > 0)
     {
         if(wiiIsPlaying())
-            entry->icon = ICON_PLAY;
+            browserList[indexFound].icon = ICON_PLAY;
         foundArt = true;
 
         if(!selectLoadedFile) // only move to the file when first returning from the video
             return;
-        //else if(selectLoadedFile && findLoadedFile != 3 && menuCurrent == MENU_BROWSE_ONLINEMEDIA)
-            //return;
 
-        int pagesize = 11;
-
-        if(menuCurrent == MENU_BROWSE_MUSIC || (menuCurrent == MENU_BROWSE_ONLINEMEDIA && wiiAudioOnly()))
-            pagesize = 8;
-
-        if(indexFound >= pagesize)
-        {
-            int newIndex = (floor(indexFound/(float)pagesize)) * pagesize;
-
-            if(newIndex + pagesize > browser.numEntries)
-                newIndex = browser.numEntries - pagesize;
-
-            if(newIndex < 0)
-                newIndex = 0;
-
-            browser.pageIndex = newIndex;
-        } else
-            browser.pageIndex = 0; // fixes music going back.
-        browser.selIndex = entry;
+        ShowPageOf(indexFound); // page 0 fixes music going back
+        browser.selIndex = indexFound;
         findLoadedFile = 2;
-        foundArt = true;
     }
     selectLoadedFile = false; // only try to select loaded file once
 }
 
 bool ParseDone()
 {
-    if(parsethread == LWP_THREAD_NULL || LWP_ThreadIsSuspended(parsethread))
-        return true;
-
-    return false;
+    MutexLock guard(ParseLock());
+    return !parseBackground;
 }
 
 int ParseJPEG()
@@ -1107,55 +1030,71 @@ int ParseJPEG()
     return count;
 }
 
-//int tesy_num = 0;
-//char tesy_cha[50] = { 0 };
+/****************************************************************************
+ * SortBrowserList
+ *
+ * Sorts the first count entries of browserList and makes them the listing.
+ * The selection stays on its entry wherever that moves to.
+ ***************************************************************************/
+static void SortBrowserList(int count)
+{
+    char *selected = browser.selIndex < browser.numEntries ? browserList[browser.selIndex].file : NULL;
 
-static bool ParseDirEntries()
+    qsort(browserList, count, sizeof(BROWSERENTRY), FileSortCallback);
+
+    for(int i=0; selected && i < count; i++)
+    {
+        if(browserList[i].file == selected)
+        {
+            browser.selIndex = i;
+            break;
+        }
+    }
+    browser.numEntries = count;
+}
+
+// The caller holds ParseLock(). *overflow is set if the list ran out of room -
+// the caller tells the user once the lock is released
+static bool ParseDirEntries(int batchSize, bool * overflow)
 {
     if(!dirHandle)
+    {
+        parseBackground = false;
         return false;
+    }
 
     char ext[7];
-    char tmp[MAXJOLIET+1];
+    char path[MAXPATHLEN];
     struct dirent *entry = NULL;
-    struct stat filestat;
+    bool listFull = false;
+    int added = 0;
 
-    int i = 0;
-    while(i < 20 && !parseHalt)
+    while(added < batchSize && !parseHalt)
     {
         entry = readdir(dirHandle);
 
         if(entry == NULL)
             break;
 
-        if(strcmp(entry->d_name, "..") == 0 || entry->d_name[0] == '.' || entry->d_name[0] == '$')
-        {
+        if(entry->d_name[0] == '.' || entry->d_name[0] == '$')
             continue;
-        }
 
-        #ifdef _DIRENT_HAVE_D_TYPE
-        if(entry->d_type==DT_DIR)
-            filestat.st_mode = S_IFDIR;
-        else
-            filestat.st_mode = S_IFREG;
-
-        #endif
+        bool isdir = (entry->d_type == DT_DIR);
 
         // skip this file if it's not an allowed extension
-        if(!S_ISDIR(filestat.st_mode))
+        if(!isdir)
         {
             GetExt(entry->d_name, ext);
 
             if(menuCurrent == MENU_BROWSE_VIDEOS && IsSubtitleExt(ext))
             {
-                BROWSERENTRY *s_entry = AddEntrySubs();
+                LISTENTRY *s_entry = AddEntrySubs();
                 if(s_entry)
                     s_entry->file = mem2_strdup(entry->d_name, MEM2_BROWSER);
-                if(!s_entry->file) // no mem
+                if(!s_entry || !s_entry->file) // no mem
                 {
                     DeleteEntrySubs(s_entry);
-                    InfoPrompt("Warning", "This directory contains more entries than the maximum allowed. Not all entries will be visible.");
-                    entry = NULL;
+                    listFull = true;
                     break;
                 }
             }
@@ -1164,98 +1103,80 @@ static bool ParseDirEntries()
                 continue;
         }
 
-        // add the entry
-        BROWSERENTRY *f_entry = AddEntryFiles();
-        if(f_entry)
+        // not counted in numEntries until it has been sorted into place
+        BROWSERENTRY *f_entry = NewBrowserEntry(browser.numEntries + added);
+
+        if(!f_entry)
         {
-            f_entry->file = mem2_strdup(entry->d_name, MEM2_BROWSER);
-            if(!f_entry->file) // no mem
-            {
-                DeleteEntryFiles(f_entry);
-                goto nomemParseDirEntries;
-            }
-            f_entry->length = 0; // readdir() gives no size
+            listFull = true;
+            break;
+        }
 
-            /* Video mode thumbnails */
-            if(f_entry && WiiSettings.artwork && (menuCurrent == MENU_BROWSE_VIDEOS || menuCurrent == MENU_BROWSE_MUSIC)) {
-                GetFullPath(f_entry, entry->d_name);
-            //  sprintf(art_disp, entry->d_name); // Copy display name
-            //  GetDisplay(f_entry, art_disp, 256);
-                /* Remove the extension. */
-                StripExt(entry->d_name);
-                //NOTE: A folder will be assumed to have an extension if a period is detected.
-                //An exception could be made, but more stuff in menu.cpp would need to be changed
-                //so for now it's best to adjust folder names to avoid this issue.
+        f_entry->file = mem2_strdup(entry->d_name, MEM2_BROWSER);
 
-                /* Add .thumb extension */
-                strcat(entry->d_name, ".jpg");
+        if(!f_entry->file || (isdir && !(f_entry->display = mem2_strdup(entry->d_name, MEM2_BROWSER)))) // no mem
+        {
+            FreeBrowserEntry(f_entry);
+            listFull = true;
+            break;
+        }
 
-                f_entry->xml = mem2_strdup(entry->d_name, MEM2_BROWSER);
-                f_entry->image = mem2_strdup(entry->d_name, MEM2_BROWSER);
-                //memset(locate_paths,0,strlen(locate_paths));
-                //memset(actual_path,0,strlen(actual_path));
-                //memset(art_disp,0,strlen(art_disp));
-            }
+        /* Video mode thumbnails */
+        if(WiiSettings.artwork && (menuCurrent == MENU_BROWSE_VIDEOS || menuCurrent == MENU_BROWSE_MUSIC))
+        {
+            GetFullPath(f_entry, path);
+            /* Remove the extension. */
+            //NOTE: A folder will be assumed to have an extension if a period is detected.
+            //An exception could be made, but more stuff in menu.cpp would need to be changed
+            //so for now it's best to adjust folder names to avoid this issue.
+            StripExt(path);
+            strlcat(path, ".jpg", sizeof(path));
 
-            if(S_ISDIR(filestat.st_mode))
-            {
-                f_entry->type = TYPE_FOLDER;
+            f_entry->xml = mem2_strdup(path, MEM2_BROWSER);
+            f_entry->image = mem2_strdup(path, MEM2_BROWSER);
+        }
 
-                if(strcmp(entry->d_name, "..") == 0)
-                    sprintf(tmp, "%s (%s)", gettext(" .."), GetParentDir());
-                else
-                    snprintf(tmp, MAXJOLIET, "%s", f_entry->file);
-
-                f_entry->display = mem2_strdup(tmp, MEM2_BROWSER);
-                if(!f_entry->display) //no mem
-                {
-                    DeleteEntryFiles(f_entry);
-                    goto nomemParseDirEntries;
-                }
-                f_entry->icon = ICON_FOLDER;
-            }
-            else
-            {
-                if(IsPlaylistExt(ext))
-                    f_entry->type = TYPE_PLAYLIST;
-
-                f_entry->icon = ICON_NONE;
-
-                if(menuCurrent == MENU_BROWSE_VIDEOS)
-                {
-                    // check if this file was watched
-                    GetFullPath(f_entry, entry->d_name);
-                    char *partitionlabel = GetPartitionLabel(entry->d_name);
-                    if(wiiFindRestorePoint(entry->d_name, partitionlabel))
-                        f_entry->icon = ICON_CHECK;
-                }
-                else if(menuCurrent == MENU_BROWSE_MUSIC)
-                {
-                    // check if this file is in the playlist
-                    if(MusicPlaylistFind(f_entry))
-                        f_entry->icon = ICON_FILE_CHECKED;
-                    else
-                        f_entry->icon = ICON_FILE;
-                }
-            }
-            i++;
+        if(isdir)
+        {
+            f_entry->type = TYPE_FOLDER;
+            f_entry->icon = ICON_FOLDER;
         }
         else
         {
-nomemParseDirEntries:
-            InfoPrompt("Warning", "This directory contains more entries than the maximum allowed. Not all entries will be visible.");
-            entry = NULL;
-            break;
+            if(IsPlaylistExt(ext))
+                f_entry->type = TYPE_PLAYLIST;
+
+            f_entry->icon = ICON_NONE;
+
+            if(menuCurrent == MENU_BROWSE_VIDEOS)
+            {
+                // check if this file was watched
+                GetFullPath(f_entry, path);
+                char *partitionlabel = GetPartitionLabel(path);
+                if(wiiFindRestorePoint(path, partitionlabel))
+                    f_entry->icon = ICON_CHECK;
+            }
+            else if(menuCurrent == MENU_BROWSE_MUSIC)
+            {
+                // check if this file is in the playlist
+                if(MusicPlaylistFind(f_entry))
+                    f_entry->icon = ICON_FILE_CHECKED;
+                else
+                    f_entry->icon = ICON_FILE;
+            }
         }
+        added++;
     }
 
-    // Sort the file list
-    if(i > 0)
-        SortBrowser(&browser, FileSortCallback);
+    if(added > 0)
+        SortBrowserList(browser.numEntries + added);
 
-    if(entry == NULL || parseHalt)
+    if(listFull)
+        *overflow = true;
+
+    if(entry == NULL || parseHalt || listFull)
     {
-        if(parseHalt == 0)
+        if(!parseHalt)
         {
             if(browser.lastdir[0] != 0)
                 FindDirectory(); // try to find and select the last directory
@@ -1268,10 +1189,41 @@ nomemParseDirEntries:
 
         closedir(dirHandle); // close directory
         dirHandle = NULL;
+        parseBackground = false;
         return false; // no more entries
     }
     UpdateBrowser();
     return true; // more entries
+}
+
+static void WarnListFull()
+{
+    InfoPrompt("Warning", "This directory contains more entries than the maximum allowed. Not all entries will be visible.");
+}
+
+/****************************************************************************
+ * ContinueParseTask
+ *
+ * Queued on the worker thread, indexing a directory PARSE_BATCH_SIZE
+ * entries at a time
+ ***************************************************************************/
+static void ContinueParseTask(void *)
+{
+    bool more;
+    bool overflow = false;
+    {
+        MutexLock guard(ParseLock());
+        more = ParseDirEntries(PARSE_BATCH_SIZE, &overflow);
+    }
+
+    if(overflow)
+        WarnListFull(); // from this thread, shown by the menu later
+
+    if(more)
+    {
+        usleep(THREAD_SLEEP); // let the menu run between batches
+        QueueBackgroundTask(ContinueParseTask, NULL);
+    }
 }
 
 /***************************************************************************
@@ -1280,20 +1232,35 @@ nomemParseDirEntries:
  * Browse subdirectories
  **************************************************************************/
 int
-ParseDirectory(bool waitParse)
+ParseDirectory()
 {
     char msg[1024];
     int retry = 1;
 
-    SuspendParseThread();
-    ResetFiles(); // reset browser
-
-    // open the directory
-    while(dirHandle == NULL && retry == 1)
     {
-        RunWithGuiUpdates([]() { dirHandle = opendir(browser.dir); });
+        // The worker may be part-way through an earlier scan. From here on it
+        // finds no directory to read, and the browser is ours alone to reset
+        MutexLock guard(ParseLock());
 
-        if(dirHandle == NULL)
+        parseBackground = false;
+
+        if(dirHandle)
+        {
+            closedir(dirHandle);
+            dirHandle = NULL;
+        }
+
+        ResetFiles(); // reset browser
+    }
+
+    DIR *d = NULL;
+
+    // open the directory - this and asking the user can wait on the GUI, so no lock is held
+    while(d == NULL && retry == 1)
+    {
+        RunWithGuiUpdates([&]() { d = opendir(browser.dir); });
+
+        if(d == NULL)
         {
             snprintf(msg, sizeof(msg), "%s %s", gettext("Error opening"), browser.dir);
             retry = ErrorPromptRetry(msg);
@@ -1316,9 +1283,9 @@ ParseDirectory(bool waitParse)
     }
 
     // if we can't open the dir, try higher levels
-    if (dirHandle == NULL)
+    if (d == NULL)
     {
-        RunWithGuiUpdates([]()
+        RunWithGuiUpdates([&]()
         {
             char * devEnd = strrchr(browser.dir, '/');
 
@@ -1331,50 +1298,52 @@ ParseDirectory(bool waitParse)
                     break;
 
                 devEnd[1] = 0; // strip remaining file listing
-                dirHandle = opendir(browser.dir);
-                if (dirHandle)
+                d = opendir(browser.dir);
+                if (d)
                     break;
             }
         });
     }
 
-    if(dirHandle == NULL)
+    if(d == NULL)
         return -1;
 
-    // add Up One Level
-    BROWSERENTRY *f_entry = AddEntryFiles();
+    bool overflow = false;
 
-    if(!f_entry)
-        return 0;
-
-    f_entry->file = mem2_strdup("..", MEM2_BROWSER);
-    if(!f_entry->file) // no mem
+    RunWithGuiUpdates([&]()
     {
-        DeleteEntryFiles(f_entry);
-        return 0;
-    }
-    f_entry->display = mem2_strdup(gettext(" .."), MEM2_BROWSER);
-    if(!f_entry->display) // no mem
-    {
-        DeleteEntryFiles(f_entry);
-        return 0;
-    }
-    f_entry->length = 0;
-    f_entry->type = TYPE_FOLDER; // flag this as a dir
-    f_entry->icon = ICON_FOLDER;
+        MutexLock guard(ParseLock());
 
-    // start parsing
-    parseHalt = 0;
-    findLoadedFile = 1;
-    RunWithGuiUpdates([]() { ParseDirEntries(); }); // index first 20 entries
-    ResumeParseThread(); // index remaining entries
+        // add Up One Level
+        BROWSERENTRY *f_entry = AddEntryFiles();
 
-    if(waitParse) // wait for complete parsing
-    {
-        ShowAction("Loading...");
-        while(!LWP_ThreadIsSuspended(parsethread)) GuiFrame();
-        CancelAction();
-    }
+        if(f_entry)
+        {
+            f_entry->file = mem2_strdup("..", MEM2_BROWSER);
+            f_entry->display = mem2_strdup(gettext(" .."), MEM2_BROWSER);
+        }
+
+        if(!f_entry || !f_entry->file || !f_entry->display) // no mem
+        {
+            DeleteEntryFiles(f_entry);
+            closedir(d);
+            return;
+        }
+
+        f_entry->type = TYPE_FOLDER; // flag this as a dir
+        f_entry->icon = ICON_FOLDER;
+
+        dirHandle = d;
+        parseHalt = false;
+        findLoadedFile = 1;
+
+        // show the first small batch right away, then finish in the background
+        if(ParseDirEntries(PARSE_FIRST_BATCH, &overflow))
+            parseBackground = QueueBackgroundTask(ContinueParseTask, NULL); // can't start until this task returns
+    });
+
+    if(overflow)
+        WarnListFull();
 
     return browser.numEntries;
 }
@@ -1412,7 +1381,7 @@ static int ParsePLXPlaylist()
     if(size == 0)
     {
         mem2_free(buffer, MEM2_OTHER);
-        if(browser.numEntries > 0 && browser.selIndex->type == TYPE_SEARCH)
+        if(browser.numEntries > 0 && browserList[browser.selIndex].type == TYPE_SEARCH)
             return -4;
         return 0;
     }
@@ -1531,7 +1500,7 @@ static int ParsePLXPlaylist()
         free(list);
         mem2_free(buffer, MEM2_OTHER);
 
-        if(plxFile && browser.selIndex->type == TYPE_SEARCH)
+        if(plxFile && browserList[browser.selIndex].type == TYPE_SEARCH)
             return -5;
         else
             return -2;
@@ -1568,7 +1537,6 @@ static int ParsePLXPlaylist()
         mem2_free(buffer, MEM2_OTHER);
         return -1;
     }
-    f_entry->length = 0;
     f_entry->icon = ICON_FOLDER;
 
     if(IsPlaylistExt(ext) || IsHttpUrl(root))
@@ -1794,7 +1762,6 @@ int ParsePlaylistFile()
                 DeleteEntryFiles(f_entry);
                 break;
             }
-            f_entry->length = 0;
             f_entry->icon = ICON_FOLDER;
 
         }
@@ -1902,7 +1869,8 @@ int ParseOnlineMedia()
     if(browserOnlineMedia.first == NULL)
         return 0;
 
-    BROWSERENTRY *f_entry, *om_entry;
+    BROWSERENTRY *f_entry;
+    LISTENTRY *om_entry;
 
     if(browser.dir[0] != 0)
     {
@@ -1923,7 +1891,6 @@ int ParseOnlineMedia()
             DeleteEntryFiles(f_entry);
             return 0;
         }
-        f_entry->length = 0;
         f_entry->type = TYPE_FOLDER;
         f_entry->icon = ICON_FOLDER;
     }
@@ -1998,7 +1965,6 @@ int ParseOnlineMedia()
                     break;
                 }
             }
-            f_entry->length = 0;
             f_entry->type = om_entry->type;
             // the YouTube screen opens like a folder, so it looks like one
             f_entry->icon = om_entry->type == TYPE_YOUTUBE ? ICON_FOLDER : ICON_NONE;
@@ -2013,15 +1979,13 @@ int ParseOnlineMedia()
 
             // check if this folder was already added
             bool matchFound = false;
-            f_entry = browser.first;
-            while(f_entry)
+            for(int i=0; i < browser.numEntries; i++)
             {
-                if(f_entry->file && strcmp(f_entry->file, folder) == 0)
+                if(browserList[i].file && strcmp(browserList[i].file, folder) == 0)
                 {
                     matchFound = true;
                     break;
                 }
-                f_entry = f_entry->next;
             }
 
             if(!matchFound)
@@ -2044,7 +2008,6 @@ int ParseOnlineMedia()
                     DeleteEntryFiles(f_entry);
                     break;
                 }
-                f_entry->length = 0;
                 f_entry->type = TYPE_FOLDER;
                 f_entry->icon = ICON_FOLDER;
             }
@@ -2053,7 +2016,7 @@ int ParseOnlineMedia()
     }
 
     // Sort the file list
-    SortBrowser(&browser, FileSortCallback);
+    SortBrowserList(browser.numEntries);
 
     if(browser.lastdir[0] != 0)
         FindDirectory(); // try to find and select the last directory
@@ -2085,8 +2048,7 @@ size_t LoadFile (char * buffer, size_t buffersize, char *filepath, bool silent)
     FILE * file;
     cancelFileLoad = false;
 
-    // halt parsing
-    SuspendParseThread();
+    HaltParseThread();
 
     loadOffset = 0;
 
@@ -2173,8 +2135,7 @@ size_t SaveFile (char * buffer, char *filepath, size_t datasize, bool silent)
 
     ShowAction("Saving...");
 
-    // halt parsing
-    SuspendParseThread();
+    HaltParseThread();
 
     while(!written && retry)
     {

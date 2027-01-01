@@ -1222,9 +1222,9 @@ static void StopLoadedFile(bool keepPlace = false)
         loadedFileDisplay[0] = 0;
     }
 
-    for(BROWSERENTRY *i = browser.first; keepPlace && i; i = i->next)
-        if(i->icon == ICON_PLAY)
-            i->icon = ICON_NONE;
+    for(int i = 0; keepPlace && i < browser.numEntries; i++)
+        if(browserList[i].icon == ICON_PLAY)
+            browserList[i].icon = ICON_NONE;
 
     for(int i = 1; i < 4; i++)
         audiobarNowPlaying[i]->setText(NULL);
@@ -3071,8 +3071,8 @@ static void *ThumbThread (void *arg)
                         int read = 0;
                         yggNoUpdate = false;
 
-                        read = browser.selIndex->tunein != NULL ?
-                            http_request(browser.selIndex->tunein, NULL, upArt, 1024*8, SILENT) : 0;
+                        read = browserList[browser.selIndex].tunein != NULL ?
+                            http_request(browserList[browser.selIndex].tunein, NULL, upArt, 1024*8, SILENT) : 0;
                             //http_request("https://yggdrasilradio.net/api/", NULL, upArt, 1024*8, SILENT) : 0;
                         char *pCh = NULL;
 
@@ -3260,8 +3260,8 @@ static void *ThumbThread (void *arg)
                         //printf("give me info: %s", finalArt);
                         //artFailed = false;
                         if(artFailed) {
-                            if(browser.selIndex->image)
-                                sprintf(finalArt, "%s", browser.selIndex->image);
+                            if(browserList[browser.selIndex].image)
+                                sprintf(finalArt, "%s", browserList[browser.selIndex].image);
                             //else
                                 //finalArt[0] = '\0';
                             artFailed = false;
@@ -3298,7 +3298,7 @@ static void *ThumbThread (void *arg)
                 BROWSERENTRY *loadIndex = thumbIndex;
                 int read = 0;
                 //if(!bannerSSactive && loadIndex->image && strncmp(loadIndex->image, "http:", 5) == 0) {
-                if(!bannerSSactive && loadIndex->image && IsHttpUrl(browser.selIndex->file)) {
+                if(!bannerSSactive && loadIndex->image && IsHttpUrl(browserList[browser.selIndex].file)) {
                     //read = http_request(loadIndex->image, NULL, thumbBuffer, 200*1024, SILENT);
                     //read = http_request("https://cdn-albums.tunein.com/gn/B3XTN3P0BRg.jpg", NULL, thumbBuffer, 200*1024, SILENT);
 
@@ -3336,6 +3336,8 @@ static void *ThumbThread (void *arg)
                 } else if(!bannerSSactive && loadIndex->image && strncmp(loadIndex->image, "smb", 3) == 0) // SMB crashes
                     read = 0;
                 else if(!bannerSSactive) {
+                    // a scan still running would move the entry while it is changed
+                    HaltParseThread();
                     StripExt(loadIndex->image);
                     StripExt(loadIndex->xml);
                     sprintf(art_disp, loadIndex->image); // Copy regular path
@@ -3577,9 +3579,10 @@ static int LoadNewFile()
     // we are playing audio
 
     // clear any play icons
-    BROWSERENTRY *i = browser.first;
-    while(i)
+    for(int n = 0; n < browser.numEntries; n++)
     {
+        BROWSERENTRY *i = &browserList[n];
+
         if(i->icon == ICON_PLAY)
         {
             if(menuCurrent == MENU_BROWSE_ONLINEMEDIA)
@@ -3589,7 +3592,6 @@ static int LoadNewFile()
             else
                 i->icon = ICON_FILE;
         }
-        i = i->next;
     }
 
     FindFile(); // try to find this file
@@ -3744,7 +3746,9 @@ static void MenuBrowse(int menu)
     playlistResetBtn.setTrigger(&trigMinus);
     playlistResetBtn.setSelectable(false);
 
-    BROWSERENTRY *currentIndex = NULL;
+    // what the artwork was last loaded for
+    int currentListing = -1;
+    int currentIndex = -1;
 
     if(menu == MENU_BROWSE_ONLINEMEDIA)
     {
@@ -3962,7 +3966,7 @@ static void MenuBrowse(int menu)
             upOneLevelBtn.resetState();
 
             // at the top there's no folder to load, so no wait to show
-            if(browser.dir[0] != 0 && browser.selIndex && browser.selIndex->file && IsHttpUrl(browser.selIndex->file))
+            if(browser.dir[0] != 0 && browser.numEntries > 0 && browserList[browser.selIndex].file && IsHttpUrl(browserList[browser.selIndex].file))
             {
                 mainWindow->append(disabled);
                 mainWindow->setState(STATE::DISABLED);
@@ -3971,7 +3975,7 @@ static void MenuBrowse(int menu)
             if(browser.dir[0] != 0)
             {
                 fileBrowser->setState(STATE::DISABLED);
-                browser.selIndex = browser.first;
+                browser.selIndex = 0;
                 if(!BrowserChangeFolder())
                 {
                     CancelAction();
@@ -3995,7 +3999,7 @@ static void MenuBrowse(int menu)
                 fileBrowser->fileList[i]->resetState();
 
                 // check corresponding browser entry
-                if(!browser.selIndex || !browser.selIndex->file || browser.selIndex->type == TYPE_FOLDER)
+                if(browser.numEntries == 0 || !browserList[browser.selIndex].file || browserList[browser.selIndex].type == TYPE_FOLDER)
                 {
                     fileBrowser->setState(STATE::DISABLED);
 
@@ -4006,14 +4010,14 @@ static void MenuBrowse(int menu)
                     continue;
                 }
 
-                if(browser.selIndex->type == TYPE_YOUTUBE)
+                if(browserList[browser.selIndex].type == TYPE_YOUTUBE)
                 {
                     if(BrowseYouTube() == 1)
                         goto done;
                     continue;
                 }
 
-                if(browser.selIndex->type == TYPE_SEARCH)
+                if(browserList[browser.selIndex].type == TYPE_SEARCH)
                 {
                     char query[100] = {0};
                     char escquery[100*3+1];
@@ -4022,17 +4026,17 @@ static void MenuBrowse(int menu)
                     if(query[0] == 0)
                         continue;
 
-                    strcpy(origname, browser.selIndex->file); // save original URL
+                    strcpy(origname, browserList[browser.selIndex].file); // save original URL
                     url_escape_string(escquery, query); // escape the string for use in a URL
 
                     //check original url for first asterisk, wildcard
                     bool wild = false;
-                    char *dCh = strstr(browser.selIndex->file, "*");
+                    char *dCh = strstr(browserList[browser.selIndex].file, "*");
                     if(dCh != NULL)
                         wild = true; // append query replacing asterisk
                     if(wild) {
                         char* loc_ast;
-                        loc_ast = strrchr(browser.selIndex->file,'*');
+                        loc_ast = strrchr(browserList[browser.selIndex].file,'*');
                         if (loc_ast != NULL)
                         *loc_ast = 0;
                     }
@@ -4040,19 +4044,19 @@ static void MenuBrowse(int menu)
                     // append query to search URL
                     char tmp[1024];
                     if(wild)
-                        snprintf(tmp, 1024, "%s%s%s", browser.selIndex->file, escquery, dCh+1);
+                        snprintf(tmp, 1024, "%s%s%s", browserList[browser.selIndex].file, escquery, dCh+1);
                     else
-                        snprintf(tmp, 1024, "%s%s", browser.selIndex->file, escquery);
-                    mem2_free(browser.selIndex->file, MEM2_BROWSER);
-                    browser.selIndex->file = mem2_strdup(tmp, MEM2_BROWSER);
+                        snprintf(tmp, 1024, "%s%s", browserList[browser.selIndex].file, escquery);
+                    mem2_free(browserList[browser.selIndex].file, MEM2_BROWSER);
+                    browserList[browser.selIndex].file = mem2_strdup(tmp, MEM2_BROWSER);
                 }
 
                 // this is a file
                 char ext[7];
-                GetExt(browser.selIndex->file, ext);
+                GetExt(browserList[browser.selIndex].file, ext);
                 int numItems = 0;
 
-                /*if(strncmp(browser.selIndex->file, "http://www.youtube.", 19) == 0)
+                /*if(strncmp(browserList[browser.selIndex].file, "http://www.youtube.", 19) == 0)
                 {
                     if(!mainWindow->find(disabled))
                         mainWindow->append(disabled);
@@ -4061,12 +4065,12 @@ static void MenuBrowse(int menu)
 
                     char url[MAXPATHLEN + 1];
 
-                    if(LoadYouTubeFile(browser.selIndex->file, url))
+                    if(LoadYouTubeFile(browserList[browser.selIndex].file, url))
                     {
-                        snprintf(loadedFileDisplay, 128, "%s", browser.selIndex->display);
+                        snprintf(loadedFileDisplay, 128, "%s", browserList[browser.selIndex].display);
                         strcpy(loadedFile, url);
                         int res = LoadNewFile();
-                        strcpy(loadedFile, browser.selIndex->file);
+                        strcpy(loadedFile, browserList[browser.selIndex].file);
                         CancelAction();
 
                         if(res == 1) // loaded a video file
@@ -4082,13 +4086,13 @@ static void MenuBrowse(int menu)
                 // identified as a playlist, or file is an unrecognized audio or video extension or allowed protocol
                 // parse as a playlist
                 if(!IsAllowedExt(ext) &&
-                    (browser.selIndex->type == TYPE_PLAYLIST ||
+                    (browserList[browser.selIndex].type == TYPE_PLAYLIST ||
                     IsPlaylistExt(ext) ||
-                    !IsAllowedProtocol(browser.selIndex->file) ||
-                    (IsHttpUrl(browser.selIndex->file) && !IsInternetStream(browser.selIndex->file)))
+                    !IsAllowedProtocol(browserList[browser.selIndex].file) ||
+                    (IsHttpUrl(browserList[browser.selIndex].file) && !IsInternetStream(browserList[browser.selIndex].file)))
                     )
                 {
-                    if(IsHttpUrl(browser.selIndex->file))
+                    if(IsHttpUrl(browserList[browser.selIndex].file))
                     {
                         mainWindow->append(disabled);
                         mainWindow->setState(STATE::DISABLED);
@@ -4101,15 +4105,13 @@ static void MenuBrowse(int menu)
                     if(numItems > 1)
                     {
                         char ext2[7];
-                        GetExt(browser.first->next->file, ext2);
+                        GetExt(browserList[1].file, ext2);
                         // let's load this one file
                         if(numItems == 2 && IsPlaylistExt(ext) && !IsPlaylistExt(ext2))
                         {
-                            sprintf(loadedFile, browser.first->next->file);
-                            GetDisplay(browser.first->next, loadedFileDisplay, 128);
-                            // go up one level
-                            browser.selIndex = 0;
-                            BrowserChangeFolder();
+                            sprintf(loadedFile, browserList[1].file);
+                            GetDisplay(&browserList[1], loadedFileDisplay, 128);
+                            BrowserChangeFolder(false);
                             fileBrowser->resetState();
                         }
                         else
@@ -4121,15 +4123,15 @@ static void MenuBrowse(int menu)
                             continue;
                         }
                     }
-                    else if(browser.selIndex->type != TYPE_FILE)
+                    else if(browserList[browser.selIndex].type != TYPE_FILE)
                     {
                         CancelAction();
                         mainWindow->remove(disabled);
                         mainWindow->setState(STATE::DEFAULT);
 
-                        if(browser.selIndex->type == TYPE_SEARCH)
+                        if(browserList[browser.selIndex].type == TYPE_SEARCH)
                         {
-                            strcpy(browser.selIndex->file, origname); // restore original URL
+                            strcpy(browserList[browser.selIndex].file, origname); // restore original URL
                             InfoPrompt("No Results Found", "Your search did not match any media files.");
                         }
                         fileBrowser->resetState();
@@ -4142,7 +4144,7 @@ static void MenuBrowse(int menu)
                     if(menuCurrent == MENU_BROWSE_VIDEOS)
                     {
                         char aux[1024];
-                        GetFullPath(browser.selIndex, aux);
+                        GetFullPath(&browserList[browser.selIndex], aux);
                         if(wiiIsPlaying() && strcmp(loadedFile, aux) == 0)
                         {
                             ResumeMPlayerFile();
@@ -4154,8 +4156,8 @@ static void MenuBrowse(int menu)
                         }
                     }
 
-                    GetFullPath(browser.selIndex, loadedFile);
-                    GetDisplay(browser.selIndex, loadedFileDisplay, 128);
+                    GetFullPath(&browserList[browser.selIndex], loadedFile);
+                    GetDisplay(&browserList[browser.selIndex], loadedFileDisplay, 128);
                 }
 
                 browserMusic.selIndex = MusicPlaylistFindIndex(loadedFile);
@@ -4197,10 +4199,11 @@ static void MenuBrowse(int menu)
                 }
             }
 
-            if((menu == MENU_BROWSE_ONLINEMEDIA && update_art) || (menu == MENU_BROWSE_ONLINEMEDIA && browser.selIndex != currentIndex)
-                || ((WiiSettings.artwork && (menu == MENU_BROWSE_VIDEOS || menu == MENU_BROWSE_MUSIC)) && browser.selIndex != currentIndex))
+            if((menu == MENU_BROWSE_ONLINEMEDIA && update_art) || (menu == MENU_BROWSE_ONLINEMEDIA && (browser.selIndex != currentIndex || browser.listing != currentListing))
+                || ((WiiSettings.artwork && (menu == MENU_BROWSE_VIDEOS || menu == MENU_BROWSE_MUSIC)) && (browser.selIndex != currentIndex || browser.listing != currentListing)))
             {
                 currentIndex = browser.selIndex;
+                currentListing = browser.listing;
                 thumbIndex = NULL;
                 // Tunein dynamic art
                 if(!update_art) {
@@ -4226,11 +4229,11 @@ static void MenuBrowse(int menu)
             //  ShowAreaInfo(MEM2_DESC);
                 //ClearMem2Area(MEM2_DESC);
 
-                if(currentIndex && currentIndex->image)
+                if(browser.numEntries > 0 && browserList[currentIndex].image)
                 {
                     char ext[7];
-                    GetExt(currentIndex->image, ext);
-                    if(IsImageExt(ext)) thumbIndex = browser.selIndex;
+                    GetExt(browserList[currentIndex].image, ext);
+                    if(IsImageExt(ext)) thumbIndex = &browserList[currentIndex];
                 }
                 thumbLoad = true;
                 update_art = false;
@@ -4242,10 +4245,10 @@ static void MenuBrowse(int menu)
         if(playlistAddBtn.getState() == STATE::CLICKED)
         {
             playlistAddBtn.resetState();
-            BROWSERENTRY *addIndex = browser.selIndex;
-
-            if(addIndex && addIndex != browser.first)
+            if(browser.numEntries > 0 && browser.selIndex > 0)
             {
+                BROWSERENTRY *addIndex = &browserList[browser.selIndex];
+
                 if(addIndex->icon == ICON_FILE_CHECKED ||
                     addIndex->icon == ICON_FOLDER_CHECKED)
                 {
@@ -4268,10 +4271,10 @@ static void MenuBrowse(int menu)
             ResetMusic();
 
             if ((browser.dir[0] != 0)
-                && (strcmp(browser.first->display, "Exit Playlist") == 0))
+                && (strcmp(browserList[0].display, "Exit Playlist") == 0))
             {
                 fileBrowser->setState(STATE::DISABLED);
-                browser.selIndex = browser.first;
+                browser.selIndex = 0;
                 if(!BrowserChangeFolder())
                 {
                     CancelAction();
@@ -4398,7 +4401,7 @@ static void MenuBrowse(int menu)
         if(audiobarPlaylistBtn->getState() == STATE::CLICKED)
         {
             audiobarPlaylistBtn->resetState();
-            SuspendParseThread();
+            HaltParseThread();
             MusicPlaylistLoad();
             FindFile();
             fileBrowser->triggerUpdate();
@@ -4510,7 +4513,7 @@ static void MenuBrowse(int menu)
         }
     }
 done:
-    SuspendParseThread(); // halt parsing
+    HaltParseThread(); // halt parsing
     if(menu == MENU_BROWSE_ONLINEMEDIA || (WiiSettings.artwork && (menu == MENU_BROWSE_VIDEOS || menu == MENU_BROWSE_MUSIC)))
     {
         thumbThreadHalt = 1;
@@ -7907,8 +7910,8 @@ static void AudioNowPlayingCallback(void *ptr)
         if(isTunein || isYggdrasil || isAnisonFM || isCVGM) {
             isUpdateArt = true;
             //artTimer = 0;
-        //} else if(browser.selIndex->icon == ICON_PLAY && browser.selIndex->image != NULL) {
-        } else if(strstr(browser.selIndex->file, loadedFile) != NULL && browser.selIndex->image != NULL) {
+        //} else if(browserList[browser.selIndex].icon == ICON_PLAY && browserList[browser.selIndex].image != NULL) {
+        } else if(strstr(browserList[browser.selIndex].file, loadedFile) != NULL && browserList[browser.selIndex].image != NULL) {
             //streamtitle_changed = 1;
             //++thishow;
             //printf("how many: %d", thishow);
@@ -7917,7 +7920,7 @@ static void AudioNowPlayingCallback(void *ptr)
                         isYggdrasil = true;
                     else
                         isYggdrasil = false;
-                    if(WiiSettings.artwork && browser.selIndex->tunein != NULL)
+                    if(WiiSettings.artwork && browserList[browser.selIndex].tunein != NULL)
                         isTunein = true;
                     else
                         isTunein = false;
@@ -7962,13 +7965,13 @@ static void AudioNowPlayingCallback(void *ptr)
                 {
                     artTimer = 0;
                     // Avoid showing art on other (not playing) entries.
-                    if(strstr(browser.selIndex->file, loadedFile) != NULL && browser.selIndex->image != NULL) {
+                    if(strstr(browserList[browser.selIndex].file, loadedFile) != NULL && browserList[browser.selIndex].image != NULL) {
 
                     if(WiiSettings.artwork && streamname[0] == 0x59 && streamname[1] == 0x67) // Yg
                         isYggdrasil = true;
                     else
                         isYggdrasil = false;
-                    if(WiiSettings.artwork && browser.selIndex->tunein != NULL)
+                    if(WiiSettings.artwork && browserList[browser.selIndex].tunein != NULL)
                         isTunein = true;
                     else
                         isTunein = false;
@@ -8889,7 +8892,7 @@ void WiiMenu()
 
             LoadNewFile();
 
-            SuspendParseThread();
+            HaltParseThread();
         }
         VIDEO_SetBlack(FALSE);
     }
@@ -8898,7 +8901,6 @@ void WiiMenu()
     guiShown = true;
 
     ArmDeviceChecking();
-    ResumeParseThread();
 
     usleep(500);
 
@@ -8989,7 +8991,6 @@ void WiiMenu()
     DisableRumble();
     mainWindow = NULL;
     StopDeviceChecking();
-    StopParseThread();
 
     if(ExitRequested)
         SaveSettings(SILENT);

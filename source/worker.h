@@ -15,7 +15,16 @@ void StartWorkerThread(); // call from the main thread
 void StopWorkerThread();
 bool IsMainThread(); // true once StartWorkerThread() has run there
 
-void RunWithGuiUpdates(void (*task)(void *), void *arg);
+typedef void (*BgTaskFn)(void *arg);
+
+// false, with nothing run, if the worker already has a task that is waited on
+bool RunOnWorkerThread(BgTaskFn fn, void *arg);
+bool IsWorkerThreadFinished();
+
+// Fire-and-forget tasks, run in turn while nothing is being waited on
+bool QueueBackgroundTask(BgTaskFn fn, void *arg);
+
+void RunWithGuiUpdates(BgTaskFn task, void *arg);
 
 /****************************************************************************
  * RunWithGuiUpdates

@@ -30,64 +30,68 @@ using namespace std;
 
 bool browserDeviceListChanged = false;
 volatile uint32_t removedDeviceMask = 0;
-BROWSER browser;
-BROWSER browserSubs;
-BROWSER browserVideos;
-BROWSER browserMusic;
-BROWSER browserOnlineMedia;
+BROWSERINFO browser;
+BROWSERENTRY *browserList = NULL; // MAX_BROWSER_SIZE entries
+ENTRYLIST browserSubs;
+ENTRYLIST browserVideos;
+ENTRYLIST browserMusic;
+ENTRYLIST browserOnlineMedia;
 
 static std::vector<std::string> browserHistory; // browser.dir history - for nested playlists
 
-void BrowserInit(BROWSER *info)
+bool InitBrowser()
 {
-    info->first=info->last=info->selIndex=NULL;
-    info->numEntries=0;
-    info->pageIndex=0;
-    info->dir[0]='\0';
-    info->lastdir[0]='\0';
+    browserList = (BROWSERENTRY *)mem2_calloc(MAX_BROWSER_SIZE, sizeof(BROWSERENTRY), MEM2_BROWSER);
+    return browserList != NULL;
 }
 
+void FreeBrowserEntry(BROWSERENTRY *entry)
+{
+    mem2_free(entry->file, MEM2_BROWSER);
+    mem2_free(entry->display, MEM2_BROWSER);
+    mem2_free(entry->xml, MEM2_BROWSER);
+    mem2_free(entry->image, MEM2_BROWSER);
+    mem2_free(entry->tunein, MEM2_BROWSER);
+    memset(entry, 0, sizeof(BROWSERENTRY));
+}
+
+static void FreeListEntry(LISTENTRY *entry)
+{
+    mem2_free(entry->file, MEM2_BROWSER);
+    mem2_free(entry->url, MEM2_BROWSER);
+    mem2_free(entry->display, MEM2_BROWSER);
+    mem2_free(entry->image, MEM2_BROWSER);
+    mem2_free(entry->tunein, MEM2_BROWSER);
+    mem2_free(entry, MEM2_BROWSER);
+}
 
 /****************************************************************************
- * Reset()
- * Clears the browser memory
+ * ResetList
+ * Frees a list
  ***************************************************************************/
-static void Reset(BROWSER *info)
+static void ResetList(ENTRYLIST *list)
 {
-    BROWSERENTRY *i,*n;
-    i=info->first;
-    while(i!=NULL)
-    {
-        mem2_free(i->file, MEM2_BROWSER);
-        mem2_free(i->url, MEM2_BROWSER);
-        mem2_free(i->display, MEM2_BROWSER);
-        mem2_free(i->xml, MEM2_BROWSER);
-        mem2_free(i->year, MEM2_BROWSER);
-        mem2_free(i->desc, MEM2_BROWSER);
-        mem2_free(i->image, MEM2_BROWSER);
-        mem2_free(i->tunein, MEM2_BROWSER);
-        n=i->next;
-        mem2_free(i, MEM2_BROWSER);
-        i=n;
-    }
+    LISTENTRY *i = list->first;
 
-    info->numEntries = 0;
-    info->selIndex = NULL;
-    info->pageIndex = 0;
-    info->first = NULL;
-    info->last = NULL;
+    while(i)
+    {
+        LISTENTRY *n = i->next;
+        FreeListEntry(i);
+        i = n;
+    }
+    memset(list, 0, sizeof(ENTRYLIST));
 }
 
-void SortBrowser(BROWSER *_browser, int ( * comparator ) ( const void *, const void * ) )
+void SortEntryList(ENTRYLIST *list, int ( * comparator ) ( const void *, const void * ) )
 {
     /* preform a bubble sort on the list */
-    BROWSERENTRY *a = NULL;
-    BROWSERENTRY *b = NULL;
-    BROWSERENTRY *e = NULL;
-    BROWSERENTRY *tmp = NULL;
-    BROWSERENTRY *tmp2 = NULL;
-    BROWSERENTRY *head = _browser->first;
-    BROWSERENTRY *tail = _browser->last;
+    LISTENTRY *a = NULL;
+    LISTENTRY *b = NULL;
+    LISTENTRY *e = NULL;
+    LISTENTRY *tmp = NULL;
+    LISTENTRY *tmp2 = NULL;
+    LISTENTRY *head = list->first;
+    LISTENTRY *tail = list->last;
     int pos;
     if(!head) return;
     /*  tmp2 <-> a <-> b <-> tmp */
@@ -121,119 +125,120 @@ void SortBrowser(BROWSER *_browser, int ( * comparator ) ( const void *, const v
             if(b == e) e = a;
         }
     }
-    _browser->first = head;
-    _browser->last = tail;
+    list->first = head;
+    list->last = tail;
 }
 
-static void ResetSubs() { Reset(&browserSubs); }
-void ResetFiles() { ResetSubs(); Reset(&browser); }
-void ResetVideos() { Reset(&browserVideos); }
-void ResetMusic() { Reset(&browserMusic); }
-void ResetOnlineMedia() { Reset(&browserOnlineMedia); }
+void ResetFiles()
+{
+    ResetList(&browserSubs);
 
-static BROWSERENTRY *AddEntry(BROWSER *info)
+    for(int i=0; i < browser.numEntries; i++)
+        FreeBrowserEntry(&browserList[i]);
+
+    browser.numEntries = 0;
+    browser.selIndex = 0;
+    browser.pageIndex = 0;
+    browser.listing++;
+}
+
+void ResetVideos() { ResetList(&browserVideos); }
+void ResetMusic() { ResetList(&browserMusic); }
+void ResetOnlineMedia() { ResetList(&browserOnlineMedia); }
+
+/****************************************************************************
+ * NewBrowserEntry
+ *
+ * Returns the cleared entry at index, without counting it in numEntries, or
+ * NULL when there is no room for it
+ ***************************************************************************/
+BROWSERENTRY *NewBrowserEntry(int index)
+{
+    if(index >= MAX_BROWSER_SIZE || mem2_size(MEM2_BROWSER) < 8192)
+        return NULL;
+
+    memset(&browserList[index], 0, sizeof(BROWSERENTRY));
+    return &browserList[index];
+}
+
+BROWSERENTRY *AddEntryFiles()
+{
+    BROWSERENTRY *entry = NewBrowserEntry(browser.numEntries);
+
+    if(entry)
+        browser.numEntries++;
+
+    return entry;
+}
+
+static LISTENTRY *AddEntry(ENTRYLIST *list)
 {
     if(mem2_size(MEM2_BROWSER) < 8192)
         return NULL;
 
-    BROWSERENTRY *last_entry, *new_entry;
+    LISTENTRY *entry = (LISTENTRY *)mem2_calloc(1, sizeof(LISTENTRY), MEM2_BROWSER);
 
-    last_entry = info->last;
-    new_entry = (BROWSERENTRY *)mem2_calloc(1, sizeof(BROWSERENTRY), MEM2_BROWSER);
-
-    if(!new_entry)
+    if(!entry)
         return NULL;
 
-    if(last_entry==NULL)
-        info->first = new_entry;
+    if(list->last == NULL)
+        list->first = entry;
     else
-        last_entry->next = new_entry;
+        list->last->next = entry;
 
-    new_entry->prior = last_entry;
-    info->last = new_entry;
-    new_entry->pos=info->numEntries;
-    info->numEntries++;
-    return new_entry;
-}
-
-BROWSERENTRY * AddEntryFiles() { return AddEntry(&browser); }
-BROWSERENTRY * AddEntrySubs() { return AddEntry(&browserSubs); }
-BROWSERENTRY * AddEntryVideos() { return AddEntry(&browserVideos); }
-BROWSERENTRY * AddEntryMusic() { return AddEntry(&browserMusic); }
-BROWSERENTRY * AddEntryOnlineMedia() { return AddEntry(&browserOnlineMedia); }
-
-bool DeleteEntry(BROWSER *info, BROWSERENTRY *entry)
-{
-    BROWSERENTRY *i,*p,*n;
-    if(!entry) return false;
-    i = info->first;
-    while(i)
-    {
-        if (i == entry)
-        {
-            p=i->prior;
-            n=i->next;
-            if(!p) //first
-                info->first = n;
-            else
-                p->next=n;
-            if(!n) //last
-                info->last =p;
-            else
-                n->prior=p;
-
-            mem2_free(i->file, MEM2_BROWSER);
-            mem2_free(i->url, MEM2_BROWSER);
-            mem2_free(i->display, MEM2_BROWSER);
-            mem2_free(i->xml, MEM2_BROWSER);
-            mem2_free(i->year, MEM2_BROWSER);
-            mem2_free(i->desc, MEM2_BROWSER);
-            mem2_free(i->image, MEM2_BROWSER);
-            mem2_free(i->tunein, MEM2_BROWSER);
-            mem2_free(i, MEM2_BROWSER);
-
-            return true;
-        }
-        i=i->next;
-    }
-    return false;
-}
-
-bool DeleteEntryFiles(BROWSERENTRY *entry) { return DeleteEntry(&browser, entry); }
-bool DeleteEntrySubs(BROWSERENTRY *entry) { return DeleteEntry(&browserSubs, entry); }
-bool DeleteEntryVideos(BROWSERENTRY *entry) { return DeleteEntry(&browserVideos, entry); }
-bool DeleteEntryMusic(BROWSERENTRY *entry) { return DeleteEntry(&browserMusic, entry); }
-bool DeleteEntryOnlineMedia(BROWSERENTRY *entry) { return DeleteEntry(&browserOnlineMedia, entry); }
-
-int EntryDistance(BROWSERENTRY * p1,BROWSERENTRY * p2)
-{
-    int pos;
-    if(!p1 || !p2) return 0;
-    pos= p1->pos - p2->pos;
-    if(pos<0) return -pos;
-    return pos;
-}
-
-int EntryPosition(BROWSER *info, BROWSERENTRY * i)
-{
-    if(!i)
-        return -1;
-    return i->pos;
-}
-
-BROWSERENTRY * PositionToEntry(BROWSER *info, int pos)
-{
-    BROWSERENTRY *entry;
-    if(!info) return NULL;
-    entry=info->first;
-    for(int j=0;entry && j<pos;j++)
-    {
-        entry = entry->next;
-    }
+    entry->prior = list->last;
+    list->last = entry;
+    entry->pos = list->numEntries;
+    list->numEntries++;
     return entry;
 }
 
-static BROWSERENTRY *sub_list;
+LISTENTRY * AddEntrySubs() { return AddEntry(&browserSubs); }
+LISTENTRY * AddEntryVideos() { return AddEntry(&browserVideos); }
+LISTENTRY * AddEntryMusic() { return AddEntry(&browserMusic); }
+LISTENTRY * AddEntryOnlineMedia() { return AddEntry(&browserOnlineMedia); }
+
+void DeleteEntryFiles(BROWSERENTRY *entry)
+{
+    if(!entry)
+        return;
+
+    int index = entry - browserList;
+
+    FreeBrowserEntry(entry);
+    browser.numEntries--;
+    memmove(entry, entry + 1, (browser.numEntries - index) * sizeof(BROWSERENTRY));
+    memset(&browserList[browser.numEntries], 0, sizeof(BROWSERENTRY));
+}
+
+static void DeleteEntry(ENTRYLIST *list, LISTENTRY *entry)
+{
+    if(!entry)
+        return;
+
+    if(entry->prior)
+        entry->prior->next = entry->next;
+    else
+        list->first = entry->next;
+
+    if(entry->next)
+        entry->next->prior = entry->prior;
+    else
+        list->last = entry->prior;
+
+    if(list->selIndex == entry)
+        list->selIndex = NULL;
+
+    list->numEntries--;
+    FreeListEntry(entry);
+}
+
+void DeleteEntrySubs(LISTENTRY *entry) { DeleteEntry(&browserSubs, entry); }
+void DeleteEntryVideos(LISTENTRY *entry) { DeleteEntry(&browserVideos, entry); }
+void DeleteEntryMusic(LISTENTRY *entry) { DeleteEntry(&browserMusic, entry); }
+void DeleteEntryOnlineMedia(LISTENTRY *entry) { DeleteEntry(&browserOnlineMedia, entry); }
+
+static LISTENTRY *sub_list;
 
 extern "C" {
 
@@ -258,7 +263,7 @@ int BrowserFindSub(char *path)
     if(!path || path[0] == 0)
         return 0;
 
-    BROWSERENTRY *i;
+    LISTENTRY *i;
     i = browserSubs.first;
     while(i)
     {
@@ -309,17 +314,14 @@ void PopulateVideoPlaylist()
 
     char tmp[MAXPATHLEN];
 
-    BROWSERENTRY *i;
-    i=browser.first;
-    while(i!=NULL)
+    for(int n=0; n < browser.numEntries; n++)
     {
-        if(!i->file || i->type != TYPE_FILE) //|| strncmp(i->file, "http://www.youtube.com", 22) == 0)
-        {
-            i=i->next;
-            continue;
-        }
+        BROWSERENTRY *i = &browserList[n];
 
-        BROWSERENTRY *entry = AddEntryVideos();
+        if(!i->file || i->type != TYPE_FILE) //|| strncmp(i->file, "http://www.youtube.com", 22) == 0)
+            continue;
+
+        LISTENTRY *entry = AddEntryVideos();
         if(!entry)
             break;
 
@@ -330,8 +332,7 @@ void PopulateVideoPlaylist()
             DeleteEntryVideos(entry);
             break;
         }
-        if(browser.selIndex == i) browserVideos.selIndex = entry;
-        i=i->next;
+        if(browser.selIndex == n) browserVideos.selIndex = entry;
     }
     if(browserVideos.selIndex) browserVideos.selIndex = browserVideos.selIndex->next;
 }
@@ -342,11 +343,13 @@ void PopulateVideoPlaylist()
  ***************************************************************************/
 static int UpdateDirName()
 {
-    if(!browser.first || !browser.selIndex)
+    if(browser.numEntries == 0)
         return 1;
 
+    BROWSERENTRY *selected = &browserList[browser.selIndex];
+
     // we are in a playlist, and have nowhere to go back to but the device listing
-    if(browser.selIndex == browser.first && (!browser.selIndex->file || strlen(browser.selIndex->file) == 0))
+    if(browser.selIndex == 0 && (!selected->file || strlen(selected->file) == 0))
     {
         browser.dir[0] = 0;
         BrowserHistoryClear();
@@ -354,16 +357,16 @@ static int UpdateDirName()
     }
 
     // exiting a playlist - return to specified location
-    if(browser.selIndex == browser.first && browser.selIndex->file[0] != '.' && browser.dir[0] != 0)
+    if(browser.selIndex == 0 && selected->file[0] != '.' && browser.dir[0] != 0)
     {
         strcpy(browser.lastdir, browser.dir);
-        strcpy(browser.dir, browser.selIndex->file);
+        strcpy(browser.dir, selected->file);
         BrowserHistoryDiscard();
         return 1;
     }
 
     // something went wrong, let's reset everything
-    if(!browser.selIndex->file)
+    if(!selected->file)
     {
         browser.dir[0] = 0;
         BrowserHistoryClear();
@@ -371,21 +374,21 @@ static int UpdateDirName()
     }
 
     // entering a playlist - this is handled when the playlist is parsed
-    if(browser.selIndex->type == TYPE_PLAYLIST ||
-        IsHttpUrl(browser.selIndex->file))
+    if(selected->type == TYPE_PLAYLIST ||
+        IsHttpUrl(selected->file))
     {
         BrowserHistoryStore(browser.dir);
-        GetFullPath(browser.selIndex, browser.dir);
+        GetFullPath(selected, browser.dir);
         return 1;
     }
 
     // current directory doesn't change
-    if (strcmp(browser.selIndex->file,".") == 0)
+    if (strcmp(selected->file,".") == 0)
     {
         return 0;
     }
     // go up to parent directory
-    else if (strcmp(browser.selIndex->file,"..") == 0)
+    else if (strcmp(selected->file,"..") == 0)
     {
         // already at the top level
         if(IsDeviceRoot(browser.dir))
@@ -418,20 +421,20 @@ static int UpdateDirName()
     if(menuCurrent != MENU_BROWSE_ONLINEMEDIA && browser.dir[0] == 0)
     {
         // try to switch to device
-        if(!ChangeInterface(browser.selIndex->file, NOTSILENT))
+        if(!ChangeInterface(selected->file, NOTSILENT))
             return -1;
     }
 
     // Open directory
 
     // test new directory namelength
-    if ((strlen(browser.dir)+1+strlen(browser.selIndex->file)) < MAXPATHLEN)
+    if ((strlen(browser.dir)+1+strlen(selected->file)) < MAXPATHLEN)
     {
-        if(browser.selIndex->type != TYPE_PLAYLIST)
+        if(selected->type != TYPE_PLAYLIST)
         {
             // update current directory name
             size_t len = strlen(browser.dir);
-            snprintf(browser.dir + len, MAXPATHLEN - len, "%s/", browser.selIndex->file);
+            snprintf(browser.dir + len, MAXPATHLEN - len, "%s/", selected->file);
         }
         return 1;
     }
@@ -440,22 +443,6 @@ static int UpdateDirName()
         ErrorPrompt("Directory name is too long!");
         return -1;
     }
-}
-
-static char parentdir[1024];
-
-char *GetParentDir()
-{
-    int size = strlen(browser.dir);
-    strcpy(parentdir, browser.dir);
-    parentdir[--size] = 0;
-    char *test = strrchr(parentdir,'/');
-
-    if(test == NULL)
-        return (char *)"";
-
-    *test = 0; // remove last subdirectory name
-    return parentdir;
 }
 
 /****************************************************************************
@@ -507,7 +494,6 @@ static void AddDeviceListing()
             snprintf(tmp, sizeof(tmp), "%s", gettext(dev.name));
 
         entry->display = mem2_strdup(tmp, MEM2_BROWSER);
-        entry->length = 0;
         entry->type = TYPE_FOLDER; // flag this as a dir
         entry->icon = icon;
     }
@@ -518,7 +504,7 @@ static void AddDeviceListing()
  *
  * Update current directory and set new entry list if directory has changed
  ***************************************************************************/
-int BrowserChangeFolder(bool updateDir, bool waitParse)
+int BrowserChangeFolder(bool updateDir)
 {
     if(updateDir && !UpdateDirName())
         return -1;
@@ -526,7 +512,7 @@ int BrowserChangeFolder(bool updateDir, bool waitParse)
     if(!(menuCurrent == MENU_BROWSE_ONLINEMEDIA && IsOnlineMediaPath(browser.dir)))
         CleanupPath(browser.dir);
 
-    SuspendParseThread(); // halt parsing
+    HaltParseThread();
 
     bool isPlaylist = false;
 
@@ -572,7 +558,7 @@ int BrowserChangeFolder(bool updateDir, bool waitParse)
         return ParseOnlineMedia();
 
     if(browser.dir[0] != 0)
-        ParseDirectory(waitParse);
+        ParseDirectory();
 
     if(browser.numEntries > 0)
     {
@@ -593,6 +579,8 @@ int BrowserChangeFolder(bool updateDir, bool waitParse)
         {
             BROWSERENTRY *entry;
             entry=AddEntryFiles();
+            if(!entry)
+                break;
 
             snprintf(tmp, sizeof(tmp), "smb%d:", i+1);
             entry->file = mem2_strdup(tmp, MEM2_BROWSER);
@@ -603,7 +591,6 @@ int BrowserChangeFolder(bool updateDir, bool waitParse)
                 snprintf(tmp, sizeof(tmp), "%s", WiiSettings.smbConf[i].share);
 
             entry->display = mem2_strdup(tmp, MEM2_BROWSER);
-            entry->length = 0;
             entry->type = TYPE_FOLDER; // flag this as a dir
             entry->icon = ICON_SMB;
         }
@@ -615,6 +602,8 @@ int BrowserChangeFolder(bool updateDir, bool waitParse)
         {
             BROWSERENTRY *entry;
             entry=AddEntryFiles();
+            if(!entry)
+                break;
 
             snprintf(tmp, sizeof(tmp), "ftp%d:", i+1);
             entry->file = mem2_strdup(tmp, MEM2_BROWSER);
@@ -625,7 +614,6 @@ int BrowserChangeFolder(bool updateDir, bool waitParse)
                 snprintf(tmp, sizeof(tmp), "%s@%s/%s", WiiSettings.ftpConf[i].user, WiiSettings.ftpConf[i].ip, WiiSettings.ftpConf[i].folder);
 
             entry->display = mem2_strdup(tmp, MEM2_BROWSER);
-            entry->length = 0;
             entry->type = TYPE_FOLDER; // flag this as a dir
             entry->icon = ICON_FTP;
         }

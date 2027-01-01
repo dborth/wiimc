@@ -528,7 +528,7 @@ static void RecurseOnlineMedia(mxml_node_t * top, char * path)
 
         if(name && addr) // this is a link
         {
-            BROWSERENTRY *o_entry = AddEntryOnlineMedia();
+            LISTENTRY *o_entry = AddEntryOnlineMedia();
             if(!o_entry)
                 break;
 

@@ -11,11 +11,11 @@
 #define _MUSICPLAYLIST_H_
 
 // Better move this later
-BROWSERENTRY * VideoPlaylistGetNextShuffle();
+LISTENTRY * VideoPlaylistGetNextShuffle();
 
-BROWSERENTRY * MusicPlaylistGetNextShuffle();
+LISTENTRY * MusicPlaylistGetNextShuffle();
 int MusicPlaylistLoad();
-BROWSERENTRY * MusicPlaylistFindIndex(char *path);
+LISTENTRY * MusicPlaylistFindIndex(char *path);
 bool MusicPlaylistFind(BROWSERENTRY *index);
 bool MusicPlaylistEnqueue(BROWSERENTRY *index);
 void MusicPlaylistDequeue(BROWSERENTRY *index);

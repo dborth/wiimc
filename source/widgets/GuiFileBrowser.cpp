@@ -258,9 +258,9 @@ void GuiFileBrowser::resetState()
 
 void GuiFileBrowser::triggerUpdate()
 {
-    if(browser.selIndex)
+    if(browser.numEntries > 0)
     {
-        int pos = browser.selIndex->pos - browser.pageIndex;
+        int pos = browser.selIndex - browser.pageIndex;
 
         if(pos >= 0 && pos < size)
             selectedItem = pos;
@@ -493,11 +493,13 @@ void GuiFileBrowser::update(InputController * c)
         }
     }
 
-    BROWSERENTRY *entry = PositionToEntry(&browser, browser.pageIndex);
     char disp[255];
 
     for(int i=0; i<size ; ++i)
     {
+        int index = browser.pageIndex + i;
+        BROWSERENTRY *entry = index < browser.numEntries ? &browserList[index] : NULL;
+
         if(listChanged)
         {
             if(entry)
@@ -591,14 +593,13 @@ void GuiFileBrowser::update(InputController * c)
         if(fileList[i]->getState() == STATE::SELECTED)
         {
             selectedItem = i;
-            if(entry) browser.selIndex = entry;
+            if(entry) browser.selIndex = index;
         }
 
         if(selectedItem == i)
             fileListText[i]->setScroll(SCROLL::HORIZONTAL);
         else
             fileListText[i]->setScroll(SCROLL::NONE);
-        if(entry) entry = entry->next;
     }
 
     // update the location of the scroll box based on the position in the file list

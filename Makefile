@@ -23,7 +23,7 @@ TARGETDIR	:=	executables
 BUILD		:=	build
 SOURCES		:=	source source/libgui source/widgets source/drivers source/drivers/ogc source/drivers/ogc/wii \
 				source/utils source/utils/unzip
-DATA		:=	source/images source/lang source/fonts
+DATA		:=	data/images data/lang data/fonts
 INCLUDES	:=	source source/mplayer
 
 #---------------------------------------------------------------------------------

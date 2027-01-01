@@ -35,7 +35,7 @@ jobs:
       if: ${{ matrix.image == 'Wii' }}
       run: |
         mkdir -p dist/WiiMC/apps/wiimc
-        cp hbc/* dist/WiiMC/apps/wiimc/
+        cp data/hbc/* dist/WiiMC/apps/wiimc/
         cp executables/wiimc.dol dist/WiiMC/apps/wiimc/boot.dol
 
     - name: Upload Wii artifacts

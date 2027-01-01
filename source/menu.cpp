@@ -471,6 +471,36 @@ static void ChangeMenuSettings(void *ptr) { ChangeMenu(ptr, MENU_SETTINGS); }
 static bool UpdateGui();
 
 /****************************************************************************
+ * HandleRemovedDevices
+ *
+ * Stops what was playing from a device the device thread saw removed
+ ***************************************************************************/
+static void HandleRemovedDevices()
+{
+    uint32_t removed = __atomic_exchange_n(&removedDeviceMask, 0, __ATOMIC_RELAXED);
+
+    if(!removed || strlen(loadedFile) < 4)
+        return;
+
+    int device = -1;
+
+    // DVD playback is dvd:// or dvdnav://
+    if(strncmp(loadedFile, "dvd", 3) == 0)
+        device = DEVICE_DVD;
+    else if(!FindDevice(loadedFile, &device))
+        return;
+
+    if(device >= DEVICE_LENGTH || !(removed & (1u << device)))
+        return;
+
+    loadedFile[0] = 0;
+    StopMPlayerFile();
+
+    if(menuCurrent == MENU_DVD)
+        RequestUndoChangeMenu();
+}
+
+/****************************************************************************
  * GuiFrame
  *
  * Called on each pass of a loop that waits. On the main thread, while the
@@ -491,6 +521,8 @@ bool GuiFrame()
         else if(guiShown)
         {
             inFrame = true;
+            UpdateDeviceCheckingArm();
+            HandleRemovedDevices();
             UpdateGui();
             inFrame = false;
         }
@@ -3518,7 +3550,7 @@ static int LoadNewFile()
     }
 
     // failed or we are playing audio
-    ResumeDeviceThread();
+    ArmDeviceChecking();
 
     if(!wiiAudioFileLoaded())
     {
@@ -3909,9 +3941,9 @@ static void MenuBrowse(int menu)
         }
 
         // devices were inserted or removed - update the filebrowser!
-        if(devicesChanged)
+        if(browserDeviceListChanged)
         {
-            devicesChanged = false;
+            browserDeviceListChanged = false;
 
             if(!ChangeInterface(browser.dir, SILENT))
             {
@@ -4565,21 +4597,7 @@ static void MenuDVD()
             return;
     }
 
-    int device = -1;
-
-    if(USBStorage_IsDVD())
-    {
-        if (ChangeInterface(WIIMC_DEVICE_DVD, -1, SILENT))
-            device = WIIMC_DEVICE_DVD;
-        else
-            device = WIIMC_DEVICE_USB;
-    }
-    else if (ChangeInterface(WIIMC_DEVICE_DVD, -1, NOTSILENT))
-    {
-        device = WIIMC_DEVICE_DVD;
-    }
-
-    if (device == -1)
+    if(!ChangeInterface(DEVICE_DVD, NOTSILENT))
     {
         if(menuPrevious == MENU_DVD)
             menuPrevious = MENU_BROWSE_VIDEOS;
@@ -4592,10 +4610,7 @@ static void MenuDVD()
     else
         sprintf(loadedFile, "dvd://"); // e.g. 2|start-end, not working.
 
-    if (device == WIIMC_DEVICE_DVD)
-        sprintf(loadedDevice, "/dev/di");
-    else
-        sprintf(loadedDevice, "/dev/usb");
+    sprintf(loadedDevice, "/dev/di");
 
     sprintf(loadedFileDisplay, "DVD");
     mainWindow->setState(STATE::DISABLED);
@@ -4618,6 +4633,7 @@ static void MenuDVD()
         mainWindow->remove(disabled);
         mainWindow->setState(STATE::DEFAULT);
         ErrorPrompt("Unrecognized DVD format!");
+        ArmDeviceChecking();
     }
     else
         played = true;
@@ -8881,7 +8897,7 @@ void WiiMenu()
     usleep(500);
     guiShown = true;
 
-    ResumeDeviceThread();
+    ArmDeviceChecking();
     ResumeParseThread();
 
     usleep(500);
@@ -8972,7 +8988,7 @@ void WiiMenu()
     StopGui();
     DisableRumble();
     mainWindow = NULL;
-    StopDeviceThread();
+    StopDeviceChecking();
     StopParseThread();
 
     if(ExitRequested)
@@ -9109,12 +9125,12 @@ void MPlayerMenu()
             continue;
         CheckSleepTimer();
 
-        if(isInserted[WIIMC_DEVICE_DVD] && dvdLastUsed && wiiIsPaused() &&
+        if(dvdLastUsed && wiiIsPaused() &&
             diff_sec(dvdLastUsed, gettime()) > 60)
         {
             DI_StopMotor();
             dvdLastUsed = 0;
-            ISO9660_Unmount("dvd:");
+            platform->getFileSystem()->invalidateStorageDevice(DEVICE_DVD);
         }
     }
 

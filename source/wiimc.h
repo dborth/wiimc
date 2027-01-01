@@ -14,15 +14,6 @@
 #define APPVERSION      "4.0.0"
 #define APPFOLDER       "wiimc"
 
-enum {
-    WIIMC_DEVICE_SD,
-    WIIMC_DEVICE_USB,
-    WIIMC_DEVICE_DVD,
-    WIIMC_DEVICE_SMB,
-    WIIMC_DEVICE_FTP,
-    WIIMC_DEVICE_INTERNET
-};
-
 #define NOTSILENT 0
 #define SILENT 1
 

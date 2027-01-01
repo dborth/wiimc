@@ -16,36 +16,34 @@
 #include <ogcsys.h>
 #include <unistd.h>
 #include "filebrowser.h"
+#include "drivers/FileSystemDriver.h"
 
-
-#define MAX_DEVICES 10
-
-typedef struct
+// WiiMC's own device types, after the driver's
+enum
 {
-    char name[50];
-    char mount[10];
-    int type;
-    DISC_INTERFACE* interface;
-    sec_t sector;
-} DEVICE_STRUCT;
+    DEVICE_FTP = DEVICE_LENGTH,
+    DEVICE_INTERNET
+};
 
-void ResumeDeviceThread();
-void SuspendDeviceThread();
-void StopDeviceThread();
+
+void ArmDeviceChecking();
+void UpdateDeviceCheckingArm();
+void RequestStopDeviceChecking();
+void StopDeviceChecking();
 void ResumeParseThread();
 void SuspendParseThread();
 void StopParseThread();
 void CancelFileOp();
-bool FindDevice(char * filepath, int * device, int * devnum);
+bool FindDevice(char * filepath, int * device);
+int ShareNumber(const char * path);
 bool IsDeviceRoot(char * path);
 bool IsOnlineMediaPath(char *path);
 void CleanupPath(char * path);
 char *GetPartitionLabel(char *path);
 void GetFullPath(BROWSERENTRY *entry, char *path);
 void FindAppPath();
-void UnmountAllDevices();
-bool CheckMount(int device, int devnum);
-bool ChangeInterface(int device, int devnum, bool silent);
+bool DVDInserted();
+bool ChangeInterface(int device, bool silent);
 bool ChangeInterface(char * filepath, bool silent);
 void CreateLoadPath(char * origpath);
 void StripExt(char* string);
@@ -67,10 +65,6 @@ int ParseOnlineMedia();
 size_t LoadFile (char * buffer, size_t buffersize, char *filepath, bool silent);
 size_t SaveFile (char * buffer, char *filepath, size_t datasize, bool silent);
 
-extern DEVICE_STRUCT part[2][MAX_DEVICES];
-
-extern bool devicesChanged;
-extern bool isInserted[];
 extern u64 dvdLastUsed;
 extern int findLoadedFile;
 extern bool selectLoadedFile;
@@ -78,5 +72,6 @@ extern bool foundArt;
 extern size_t loadOffset, loadSize;
 
 int ParseJPEG();
+extern "C" void UpdateDeviceName(char *path);
 
 #endif

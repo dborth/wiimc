@@ -30,10 +30,6 @@ INCLUDES	:=	source source/mplayer
 # options for code generation
 #---------------------------------------------------------------------------------
 
-# Compile settings, NTFS = 191KB, EXT2 = 91KB, Full = 282KB
-ENABLE_NTFS                   = 1
-ENABLE_EXT2                   = 0
-
 # __FILE__ names sources relative to the repository, not the build machine
 export PREFIXMAP	:=	-ffile-prefix-map=$(if $(filter build,$(notdir $(CURDIR))),$(patsubst %/build,%,$(CURDIR)),$(CURDIR))/=
 
@@ -57,17 +53,6 @@ LIBS    := -lmplayerwii -lavformat -lavcodec -lswscale -lswresample -lavutil \
                         -lmbedtls -lmbedx509 -lmbedcrypto -lnetcompat \
                         -ljpeg -ldi -liso9660 -liconv -lpng -lz -lmxml $(FREETYPE_LIBS) -lsmb2 \
                         -lfat -lwiikeyboard -lwiiuse -lbte -logc -ltinysmb
-
-ifeq ($(ENABLE_NTFS), 1)
-CFLAGS += -DWANT_NTFS
-# ahead of libfat and libogc, which it uses
-LIBS := $(subst -lfat,-lntfs -lfat,$(LIBS))
-endif
-
-ifeq ($(ENABLE_EXT2), 1)
-CFLAGS += -DWANT_EXT2
-LIBS += -lext2fs
-endif
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing

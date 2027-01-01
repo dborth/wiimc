@@ -18,7 +18,7 @@ extern void __exception_setreload(int t);
 // Drivers are switched on as the WiiMC code they replace is removed
 static constexpr bool kUseInput = true;       // controllers, keyboard and mouse
 static constexpr bool kUseAudio = true;
-static constexpr bool kUseFileSystem = false;
+static constexpr bool kUseFileSystem = true;
 
 /****************************************************************************
  * Shutdown/reset

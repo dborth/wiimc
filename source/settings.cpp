@@ -19,6 +19,7 @@
 #include "theme.h"
 #include "fileop.h"
 #include "filebrowser.h"
+#include "drivers/Platform.h"
 #include "input.h"
 #include "settings.h"
 #include "utils/gettext.h"
@@ -1091,15 +1092,13 @@ SaveSettings (bool silent)
     else
     {
         // populate list of potential paths
-        if(CheckMount(WIIMC_DEVICE_SD, 1))
-            sprintf(path[d++], "sd1:/apps/%s", APPFOLDER);
+        static const int devices[] = { DEVICE_SD, DEVICE_USB, DEVICE_USB2, DEVICE_USB3 };
+        FileSystemDriver *fs = platform->getFileSystem();
 
-        for(int m=1; m<6; m++)
+        for(int i=0; i < 4; i++)
         {
-            if(!CheckMount(WIIMC_DEVICE_USB, m))
-                break;
-
-            sprintf(path[d++], "usb%d:/apps/%s", m, APPFOLDER);
+            if(fs->isDevicePresent(devices[i]))
+                sprintf(path[d++], "%sapps/%s", fs->getMountPath(devices[i]), APPFOLDER);
         }
 
         // no devices found
@@ -1126,13 +1125,10 @@ SaveSettings (bool silent)
         // existing path not found - try to create path
         if(filepath[0] == 0)
         {
-            if(CheckMount(WIIMC_DEVICE_SD, 1))
-                strcpy(filepath, "sd1:");
-            else
-                strcpy(filepath, "usb1:");
+            strcpy(filepath, FindFirstMountedPath(fs, devices, 4));
 
             // ensure the necessary folders exists for saving
-            strcat(filepath, "/apps");
+            strcat(filepath, "apps");
             dir = opendir(filepath);
             if (!dir)
             {

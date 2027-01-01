@@ -179,6 +179,7 @@ const char *wiiDVDLanguage(void);
 bool StartDVDMotor();
 void SetLastDVDMotorTime();
 bool WakeupUSB();
+void UpdateDeviceName(char *path);
 void ResumeCacheThread();
 bool CacheThreadSuspended();
 
@@ -6727,6 +6728,7 @@ void wiiLoadRestorePoints(char *buffer, int size)
                     // malformed restore point
                     continue;
                 }
+                UpdateDeviceName(restore_points[i].filename);
                 i++;
         }
         if(line) free(line);

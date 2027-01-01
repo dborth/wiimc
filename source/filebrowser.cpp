@@ -25,7 +25,11 @@ using namespace std;
 #include "settings.h"
 #include "utils/mem2_manager.h"
 #include "utils/gettext.h"
+#include "drivers/Platform.h"
+#include "drivers/FileSystemDriver.h"
 
+bool browserDeviceListChanged = false;
+volatile uint32_t removedDeviceMask = 0;
 BROWSER browser;
 BROWSER browserSubs;
 BROWSER browserVideos;
@@ -455,6 +459,61 @@ char *GetParentDir()
 }
 
 /****************************************************************************
+ * AddDeviceListing
+ *
+ * The storage devices of the "choose a device" listing, from the platform's
+ * FileSystemDriver.
+ ***************************************************************************/
+static void AddDeviceListing()
+{
+    StorageDevice devices[MAX_STORAGE_DEVICES];
+    int count = platform->getFileSystem()->enumerateStorageDevices(devices);
+
+    for(int d = 0; d < count; d++)
+    {
+        StorageDevice & dev = devices[d];
+        int icon = ICON_USB;
+        const char *kind = "USB";
+
+        if(dev.id == DEVICE_SMB)
+            continue; // WiiMC lists its own sites
+        else if(dev.id == DEVICE_DVD)
+        {
+            if(WiiSettings.dvdDisabled || !DVDInserted())
+                continue;
+            icon = ICON_DVD;
+        }
+        else if(!platform->getFileSystem()->isDevicePresent(dev.id))
+            continue;
+        else if(dev.id == DEVICE_SD)
+        {
+            icon = ICON_SD;
+            kind = "SD";
+        }
+
+        BROWSERENTRY *entry = AddEntryFiles();
+        if(!entry)
+            break;
+
+        char tmp[64];
+
+        snprintf(tmp, sizeof(tmp), "%s", dev.prefix);
+        tmp[strlen(tmp)-1] = 0; // the browser adds the '/' on entry
+        entry->file = mem2_strdup(tmp, MEM2_BROWSER);
+
+        if(dev.volumeLabel[0] != 0)
+            snprintf(tmp, sizeof(tmp), "%s - %s", gettext(kind), dev.volumeLabel);
+        else
+            snprintf(tmp, sizeof(tmp), "%s", gettext(dev.name));
+
+        entry->display = mem2_strdup(tmp, MEM2_BROWSER);
+        entry->length = 0;
+        entry->type = TYPE_FOLDER; // flag this as a dir
+        entry->icon = icon;
+    }
+}
+
+/****************************************************************************
  * BrowserChangeFolder
  *
  * Update current directory and set new entry list if directory has changed
@@ -526,71 +585,7 @@ int BrowserChangeFolder(bool updateDir, bool waitParse)
     int i;
     char tmp[200];
 
-    if(isInserted[WIIMC_DEVICE_SD])
-    {
-        for(i=0; i < MAX_DEVICES; i++)
-        {
-            if(part[WIIMC_DEVICE_SD][i].type > 0)
-            {
-                BROWSERENTRY *entry;
-                entry=AddEntryFiles();
-
-                snprintf(tmp, sizeof(tmp), "%s:", part[WIIMC_DEVICE_SD][i].mount);
-                entry->file = mem2_strdup(tmp, MEM2_BROWSER);
-
-                if(strlen(part[WIIMC_DEVICE_SD][i].name) > 0)
-                    snprintf(tmp, sizeof(tmp), "%s - %s", gettext("SD"), part[WIIMC_DEVICE_SD][i].name);
-                else if(i == 0 && part[WIIMC_DEVICE_SD][1].type == 0) // only one SD partition
-                    snprintf(tmp, sizeof(tmp), "SD Card");
-                else
-                    snprintf(tmp, sizeof(tmp), "%s (%d)", gettext("SD Card"), i+1);
-
-                entry->display = mem2_strdup(tmp, MEM2_BROWSER);
-                entry->length = 0;
-                entry->type = TYPE_FOLDER; // flag this as a dir
-                entry->icon = ICON_SD;
-            }
-        }
-    }
-
-    if(isInserted[WIIMC_DEVICE_USB])
-    {
-        for(i=0; i < MAX_DEVICES; i++)
-        {
-            if(part[WIIMC_DEVICE_USB][i].type > 0)
-            {
-                BROWSERENTRY *entry;
-                entry=AddEntryFiles();
-
-                snprintf(tmp, sizeof(tmp), "%s:", part[WIIMC_DEVICE_USB][i].mount);
-                entry->file = mem2_strdup(tmp, MEM2_BROWSER);
-
-                if(strlen(part[WIIMC_DEVICE_USB][i].name) > 0)
-                    snprintf(tmp, sizeof(tmp), "%s - %s", gettext("USB"), part[WIIMC_DEVICE_USB][i].name);
-                else if(i == 0 && part[WIIMC_DEVICE_USB][1].type == 0) // only one USB partition
-                    snprintf(tmp, sizeof(tmp), "USB Mass Storage");
-                else
-                    snprintf(tmp, sizeof(tmp), "%s (%d)", gettext("USB Mass Storage"), i+1);
-
-                entry->display = mem2_strdup(tmp, MEM2_BROWSER);
-                entry->length = 0;
-                entry->type = TYPE_FOLDER; // flag this as a dir
-                entry->icon = ICON_USB;
-            }
-        }
-    }
-
-    if(!WiiSettings.dvdDisabled && isInserted[WIIMC_DEVICE_DVD])
-    {
-        BROWSERENTRY *entry;
-        entry=AddEntryFiles();
-
-        entry->file = mem2_strdup("dvd:", MEM2_BROWSER);
-        entry->display = mem2_strdup("Data DVD", MEM2_BROWSER);
-        entry->length = 0;
-        entry->type = TYPE_FOLDER;
-        entry->icon = ICON_DVD;
-    }
+    AddDeviceListing();
 
     for(i=0; i < MAX_SHARES; i++)
     {

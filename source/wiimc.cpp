@@ -14,8 +14,6 @@
 #include <dirent.h>
 #include <sys/iosupport.h>
 #include <di/di.h>
-#include <fat.h>
-#include <sdcard/wiisd_io.h>
 #include <time.h>
 
 #include "drivers/ogc/wii/WiiPlatform.h"
@@ -35,6 +33,7 @@
 #include "settings.h"
 #include "youtube.h"
 #include "worker.h"
+#include "drivers/FileSystemDriver.h"
 
 char MPLAYER_DATADIR[512];
 char MPLAYER_CONFDIR[512];
@@ -173,13 +172,12 @@ static void SaveLogToSD()
 {
     char _file[128];
     FILE *fp;
-    DISC_INTERFACE* sd = &__io_wiisd;
 
     if(WiiSettings.debug != 1) return;
 
-    sd->startup(sd);
+    const char *sd = platform->getFileSystem()->getMountPath(DEVICE_SD);
 
-    if(!fatMount("sdlog",sd,0,2,64)) return;
+    if(sd[0] == 0) return;
 
     char s[50];
     struct tm tim;
@@ -188,7 +186,7 @@ static void SaveLogToSD()
     tim = *(localtime(&now));
     strftime(s,49,"%Y%m%d_%k%M%S",&tim);
 
-    sprintf(_file,"sdlog:/wiimc_log_%s.txt",s);
+    snprintf(_file,sizeof(_file),"%swiimc_log_%s.txt",sd,s);
     fp=fopen(_file,"wb");
 
     if(fp)
@@ -204,7 +202,6 @@ static void SaveLogToSD()
         fwrite(gecko_buf_ptr, 1, GECKO_BUFFER_SIZE, fp);
         fclose(fp);
     }
-    fatUnmount("sdlog");
 }
 
 static ssize_t __out_write(struct _reent *r, void* fd, const char *ptr, size_t len)
@@ -627,7 +624,7 @@ bool InitMPlayer()
 
 void LoadMPlayerFile()
 {
-    SuspendDeviceThread();
+    StopDeviceChecking();
 
     if(!WiiSettings.subtitleVisibility)
         SuspendParseThread();
@@ -758,7 +755,7 @@ void LoadMPlayerFile()
 void ResumeMPlayerFile()
 {
     DisableRumble();
-    SuspendDeviceThread();
+    StopDeviceChecking();
     SuspendParseThread();
     settingsSet = false;
     nowPlayingSet = false;
@@ -1046,6 +1043,8 @@ int main(int argc, char *argv[])
         }
     }
 
+    UpdateDeviceName(loadedFile);
+
     wiiPlatform = new WiiPlatform();
     platform = wiiPlatform;
     wiiPlatform->setExitHandler(ExitHandler);
@@ -1055,9 +1054,6 @@ int main(int argc, char *argv[])
     SYS_SetResetCallback(ResetCB);
 
     InitVideo();
-
-    DI_Init();
-    USBStorage_Initialize(); // to set aside MEM2 area
 
     FindAppPath(); // Initialize SD and USB devices and look for apps/wiimc
 
@@ -1115,11 +1111,9 @@ int main(int argc, char *argv[])
 
     // application exiting
     StopWorkerThread();
-    SuspendDeviceThread();
+    StopDeviceChecking();
     SuspendParseThread();
     StopGX();
-    UnmountAllDevices();
-
     platform->getAudio()->stopMediaAudio();
 
     SaveLogToSD();

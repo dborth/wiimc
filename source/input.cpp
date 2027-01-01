@@ -248,9 +248,6 @@ void UpdatePads(bool playing)
  ***************************************************************************/
 void SetupPads()
 {
-    // here because WiiMC has brought up USB by now
-    static_cast<WiiPlatform *>(platform)->initUsbInput();
-
     WPAD_SetIdleTimeout(60);
     WPAD_SetVRes(WPAD_CHAN_ALL, screenwidth, screenheight);
 }

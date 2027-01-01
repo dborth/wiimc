@@ -207,7 +207,9 @@ static int EnqueueFile(char * path)
             if(!i->files || strlen(i->files[0]) >= MAXPATHLEN)
                 continue;
 
-            if(!FindDevice(i->files[0], NULL, NULL))
+            int device;
+
+            if(!FindDevice(i->files[0], &device))
                 continue;
 
             GetExt(i->files[0], ext);
@@ -530,7 +532,9 @@ void MusicPlaylistDequeue(BROWSERENTRY *index)
             if(!i->files || strlen(i->files[0]) >= MAXPATHLEN)
                 continue;
 
-            if(!FindDevice(i->files[0], NULL, NULL))
+            int device;
+
+            if(!FindDevice(i->files[0], &device))
                 continue;
 
             GetExt(i->files[0], ext);

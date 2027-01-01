@@ -166,7 +166,7 @@ static int add_face(void *fc_priv, ASS_Font *font, uint32_t ch)
     /*  unsigned *fnt_buf = (unsigned *) malloc(1*1024*1024);
         //unsigned *fnt_buffer = (unsigned *) mem2_malloc(1*1024*1024, MEM2_OTHER);
 
-        FILE *ft = fopen("sd1:/apps/wiimc/monospace.ttf", "rb");
+        FILE *ft = fopen("sd:/apps/wiimc/monospace.ttf", "rb");
         if (ft == NULL)
             return -1;
         fseeko(ft, 0, SEEK_END);

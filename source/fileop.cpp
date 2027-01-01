@@ -17,19 +17,8 @@
 #include <sys/stat.h>
 #include <errno.h>
 
-#ifdef WANT_NTFS
-#include <ntfs.h>
-#endif
-
-#ifdef WANT_EXT2
-#include <ext2.h>
-#endif
-
-#include <fat.h>
 #include <di/di.h>
-#include <iso9660.h>
-#include <sdcard/wiisd_io.h>
-#include <ogc/usbstorage.h>
+#include <ogc/disc_io.h>
 #include <ogc/machine/processor.h>
 
 extern "C" {
@@ -51,27 +40,22 @@ extern "C" {
 #include "utils/http.h"
 #include "utils/gettext.h"
 #include "worker.h"
+#include "drivers/Platform.h"
+#include "drivers/FileSystemDriver.h"
+#include "drivers/Thread.h"
+#include "drivers/Time.h"
+#include "drivers/ogc/wii/WiiUsbMulti.h"
 
 #define PARSESTACK (32*1024)
-#define DEVICESTACK (32*1024)
 
 static u8 parsestack[PARSESTACK] ATTRIBUTE_ALIGN (32);
-static u8 devicestack[DEVICESTACK] ATTRIBUTE_ALIGN (32);
 
 extern "C" u32 __di_check_ahbprot(void);
 
 #define THREAD_SLEEP 100
 
-bool isInserted[3] = { false, false, false };
-bool devicesChanged = false;
 u64 dvdLastUsed = 0;
-dvdcss_t dvdcss = NULL;
-
-static char prefix[2][4] = { "sd", "usb" };
-
-static DISC_INTERFACE* sd = &__io_wiisd;
-static DISC_INTERFACE* usb = &__io_usbstorage;
-static DISC_INTERFACE* dvd = &__io_wiidvd;
+static bool dvdInserted = false; // as last seen by the device thread
 
 // folder parsing thread
 static lwp_t parsethread = LWP_THREAD_NULL;
@@ -82,175 +66,181 @@ int findLoadedFile = 0;
 bool selectLoadedFile = false;
 bool foundArt = false;
 
-// device thread
-static lwp_t devicethread = LWP_THREAD_NULL;
-static int deviceHalt = 0;
+static Thread deviceThread;
+static bool deviceCheckingArmed = false;    // ArmDeviceChecking() called, StopDeviceChecking() not yet
+static bool deviceCheckingRunning = false;  // the thread has actually been started
+static bool deviceCheckingAbandoned = false; // StopDeviceChecking() gave up waiting: the thread is stuck in the OS and exits on its own - see ReapDeviceThread()
+static volatile bool deviceThreadExited = false; // set by devicecallback as its very last act; accessed with __atomic_*
+static Ticks deviceCheckingArmedAt = 0;
+#define DEVICE_CHECK_ARM_DELAY_MS 5000 // let the browser's own boot work (mount/parse/preview) go first
+#define DEVICE_THREAD_STOP_TIMEOUT_MS 1000 // longest StopDeviceChecking() waits for the thread
+
+#define DEVICE_THREAD_STACKSIZE (8 * 1024)
+static void * devicecallback(void *);
+
+/****************************************************************************
+ * ArmDeviceChecking / UpdateDeviceCheckingArm / StopDeviceChecking
+ ***************************************************************************/
+void ArmDeviceChecking()
+{
+    deviceCheckingArmed = true;
+    deviceCheckingArmedAt = SystemTime::now();
+}
+
+/****************************************************************************
+ * ReapDeviceThread
+ *
+ * Collects a device thread that an earlier StopDeviceChecking() gave up on,
+ * once it has finally finished
+ ***************************************************************************/
+static void ReapDeviceThread()
+{
+    if(deviceCheckingAbandoned && __atomic_load_n(&deviceThreadExited, __ATOMIC_ACQUIRE))
+    {
+        deviceThread.join(); // returns at once - the thread has exited
+        deviceCheckingRunning = false;
+        deviceCheckingAbandoned = false;
+    }
+}
+
+void UpdateDeviceCheckingArm()
+{
+    ReapDeviceThread();
+
+    if(!deviceCheckingArmed || deviceCheckingRunning)
+        return;
+
+    if(SystemTime::diffMillisecs(deviceCheckingArmedAt, SystemTime::now()) < DEVICE_CHECK_ARM_DELAY_MS)
+        return;
+
+    if(platform->getFileSystem()->hasRemovableStorageDevices())
+    {
+        __atomic_store_n(&deviceThreadExited, false, __ATOMIC_RELEASE);
+        deviceThread.start(devicecallback, nullptr, DEVICE_THREAD_STACKSIZE, ThreadPriority::Low);
+        deviceCheckingRunning = true;
+    }
+
+    deviceCheckingArmed = false; // armed once per StopDeviceChecking(); either started above, or nothing to check
+}
+
+/****************************************************************************
+ * RequestStopDeviceChecking
+ *
+ * First half of leaving the screen: asks the device thread to stop and returns at once, so it
+ * can finish whatever poll it is in the middle of (a USB mount can take seconds) while the
+ * caller does its own leaving work. StopDeviceChecking() is the second half, and by then the
+ * thread has normally already exited. Safe to call more than once, and when nothing is running.
+ ***************************************************************************/
+void RequestStopDeviceChecking()
+{
+    deviceCheckingArmed = false; // and don't start another one meanwhile
+
+    if(deviceCheckingRunning)
+        deviceThread.requestStop();
+}
+
+void StopDeviceChecking()
+{
+    deviceCheckingArmed = false;
+
+    ReapDeviceThread();
+
+    if(!deviceCheckingRunning)
+        return;
+
+    deviceThread.requestStop();
+
+    // A poll can get stuck inside the OS (USB). Normally the thread notices the stop within a poll or one
+    // 100 ms nap - but leaving the screen must never wait on it forever.
+    for(unsigned waited = 0; waited < DEVICE_THREAD_STOP_TIMEOUT_MS && !__atomic_load_n(&deviceThreadExited, __ATOMIC_ACQUIRE); waited += 5)
+        usleep(5000);
+
+    if(__atomic_load_n(&deviceThreadExited, __ATOMIC_ACQUIRE))
+    {
+        deviceThread.join();
+        deviceCheckingRunning = false;
+    }
+    else
+    {
+        deviceCheckingAbandoned = true; // still running: no new thread is started until ReapDeviceThread() collects this one
+    }
+}
+
+static void PollDVD();
 
 /****************************************************************************
  * devicecallback
  *
- * This checks our devices for changes (SD/USB/DVD)
+ * This checks our devices for changes (SD/USB/DVD removed).
  ***************************************************************************/
-static int devsleep;
-static bool MountPartitions(int device, int silent);
-static void UnmountPartitions(int device);
+static void * devicecallback(void *)
+{
+    while (!deviceThread.stopRequested())
+    {
+        int removed[MAX_STORAGE_DEVICES];
+        int removedCount = 0;
+        bool deviceListChanged = false;
+
+        platform->getFileSystem()->pollStorageDevices(removed, removedCount, deviceListChanged);
+
+        if(removedCount > 0)
+        {
+            parseHalt = 1; // abort any in-progress dir parse if a device it's using just disappeared
+
+            for(int i = 0; i < removedCount; i++)
+            {
+                if(removed[i] >= 0 && removed[i] < 32)
+                    __atomic_fetch_or(&removedDeviceMask, (1u << removed[i]), __ATOMIC_RELAXED);
+            }
+        }
+
+        PollDVD();
+
+        if(deviceListChanged)
+            browserDeviceListChanged = true; // signal the menu loop to refresh the device listing if it's on screen
+
+        // 3 sec between checks (in 100ms steps, so a stop request is still noticed quickly)
+        for(int i = 0; i < 30 && !deviceThread.stopRequested(); i++)
+            usleep(100000);
+    }
+    __atomic_store_n(&deviceThreadExited, true, __ATOMIC_RELEASE);
+    return nullptr;
+}
 
 /****************************************************************************
- * usbwakecallback
+ * PollDVD
  *
- * The Homebrew Channel reloads IOS before it starts an app, which resets the
- * USB bus, and some drives then take seconds to answer their first command.
- * This thread sends that command as soon as WiiMC starts, so the wait overlaps
- * startup and stays out of the device thread, which file loads wait for.
+ * The driver leaves the drive alone until something mounts it, so the device
+ * thread watches for a disc going in or out, and stops an idle motor.
  ***************************************************************************/
-#define USBWAKESTACK (16*1024)
-static u8 usbwakestack[USBWAKESTACK] ATTRIBUTE_ALIGN (32);
-static lwp_t usbwakethread = LWP_THREAD_NULL;
-static volatile bool usbWaking = false;
-
-static void * usbwakecallback (void *arg)
+static void PollDVD()
 {
-    u64 start = gettime();
+    FileSystemDriver *fs = platform->getFileSystem();
+    bool inserted = !WiiSettings.dvdDisabled && __io_wiidvd.isInserted(&__io_wiidvd);
 
-    // the drive can take a moment to show up again after the reset
-    while(diff_sec(start, gettime()) < 5)
+    if(inserted != dvdInserted)
     {
-        if(usb->startup(usb) && usb->isInserted(usb))
-            break;
-        usleep(250000); // 1/4 sec
+        dvdInserted = inserted;
+
+        if(!inserted)
+        {
+            dvdLastUsed = 0;
+            fs->invalidateStorageDevice(DEVICE_DVD);
+            __atomic_fetch_or(&removedDeviceMask, (1u << DEVICE_DVD), __ATOMIC_RELAXED);
+        }
+        browserDeviceListChanged = true;
     }
-    usbWaking = false;
-    devsleep = 0; // let the device thread mount it now
-    return NULL;
+    else if(inserted && dvdLastUsed && diff_sec(dvdLastUsed, gettime()) > 60)
+    {
+        DI_StopMotor();
+        dvdLastUsed = 0;
+        fs->invalidateStorageDevice(DEVICE_DVD); // mounted again when needed
+    }
 }
 
-static void StartUSBWake()
+bool DVDInserted()
 {
-    usbWaking = true;
-
-    if(LWP_CreateThread(&usbwakethread, usbwakecallback, NULL, usbwakestack, USBWAKESTACK, 40) < 0)
-        usbWaking = false;
-}
-
-static void WaitUSBWake()
-{
-    while(usbWaking)
-        GuiFrame();
-}
-
-static void * devicecallback (void *arg)
-{
-    devsleep = 200*1000;
-
-    while(devsleep > 0)
-    {
-        if(deviceHalt == 1)
-            LWP_SuspendThread(devicethread);
-
-        usleep(THREAD_SLEEP);
-        devsleep -= THREAD_SLEEP;
-    }
-
-    while (1)
-    {
-        if(isInserted[WIIMC_DEVICE_SD])
-        {
-            if(!sd->isInserted(sd)) // device was removed
-            {
-                UnmountPartitions(WIIMC_DEVICE_SD);
-                sd->shutdown(sd);
-
-                if(strlen(loadedFile) > 2 && strncmp(loadedFile, "sd", 2) == 0)
-                {
-                    loadedFile[0] = 0;
-                    StopMPlayerFile();
-                }
-                isInserted[WIIMC_DEVICE_SD] = false;
-                devicesChanged = true;
-            }
-        }
-        else if(sd->startup(sd) && sd->isInserted(sd)) // device was inserted
-        {
-            MountPartitions(WIIMC_DEVICE_SD, SILENT);
-            isInserted[WIIMC_DEVICE_SD] = true;
-            devicesChanged = true;
-        }
-
-        if(isInserted[WIIMC_DEVICE_USB])
-        {
-            if(!usb->isInserted(usb)) // device was removed
-            {
-                UnmountPartitions(WIIMC_DEVICE_USB);
-                usb->shutdown(usb);
-
-                if(strlen(loadedFile) > 3 && (strncmp(loadedFile, "usb", 3) == 0 ||
-                    (strncmp(loadedFile, "dvd", 3) == 0 && strcmp(loadedDevice, "/dev/usb") == 0)))
-                {
-                    loadedFile[0] = 0;
-                    StopMPlayerFile();
-                    if(menuCurrent == MENU_DVD)
-                        RequestUndoChangeMenu();
-                }
-                isInserted[WIIMC_DEVICE_USB] = false;
-                devicesChanged = true;
-            }
-        }
-        else if(!usbWaking && usb->startup(usb) && usb->isInserted(usb)) // device was inserted
-        {
-            MountPartitions(WIIMC_DEVICE_USB, SILENT);
-            isInserted[WIIMC_DEVICE_USB] = true;
-            devicesChanged = true;
-        }
-
-        if(isInserted[WIIMC_DEVICE_DVD])
-        {
-            if(!dvd->isInserted(dvd))
-            {
-                dvdLastUsed = 0;
-                isInserted[WIIMC_DEVICE_DVD] = false;
-                ISO9660_Unmount("dvd:");
-
-                if(strlen(loadedFile) > 3 && strncmp(loadedFile, "dvd", 3) == 0 && strcmp(loadedDevice,"/dev/di") == 0)
-                {
-                    loadedFile[0] = 0;
-                    StopMPlayerFile();
-                    if(menuCurrent == MENU_DVD)
-                        RequestUndoChangeMenu();
-                }
-                devicesChanged = true;
-            }
-            else if(dvdLastUsed)
-            {
-                if(diff_sec(dvdLastUsed, gettime()) > 60)
-                {
-                    DI_StopMotor();
-                    dvdLastUsed = 0;
-                    ISO9660_Unmount("dvd:");
-                }
-            }
-        }
-        else if(!WiiSettings.dvdDisabled && dvd->isInserted(dvd))
-        {
-            isInserted[WIIMC_DEVICE_DVD] = true;
-            devicesChanged = true;
-        }
-
-        devsleep = 1000*1000*2; // 2 sec
-
-        while(devsleep > 0)
-        {
-            if(deviceHalt == 1)
-                LWP_SuspendThread(devicethread);
-
-            if(deviceHalt == 2)
-                return NULL;
-
-            usleep(THREAD_SLEEP);
-            devsleep -= THREAD_SLEEP;
-        }
-
-    }
-    return NULL;
+    return dvdInserted;
 }
 
 static void * parsecallback (void *arg)
@@ -266,58 +256,6 @@ static void * parsecallback (void *arg)
             usleep(THREAD_SLEEP);
     }
     return NULL;
-}
-
-/****************************************************************************
- * ResumeDeviceThread
- *
- * Signals the device thread to start, and resumes the thread
- ***************************************************************************/
-void ResumeDeviceThread()
-{
-    deviceHalt = 0;
-
-    if(devicethread == LWP_THREAD_NULL)
-        LWP_CreateThread (&devicethread, devicecallback, NULL, devicestack, DEVICESTACK, 40);
-    else
-        LWP_ResumeThread(devicethread);
-}
-
-/****************************************************************************
- * SuspendDeviceThread
- *
- * Signals the device thread to stop
- ***************************************************************************/
-void SuspendDeviceThread()
-{
-    deviceHalt = 1;
-
-    if(devicethread == LWP_THREAD_NULL)
-        return;
-
-    // wait for thread to finish
-    while(!LWP_ThreadIsSuspended(devicethread))
-        GuiFrame();
-}
-
-/****************************************************************************
- * StopDeviceThread
- *
- * Signals the device thread to stop
- ***************************************************************************/
-void StopDeviceThread()
-{
-    deviceHalt = 2;
-
-    if(devicethread == LWP_THREAD_NULL)
-        return;
-
-    if(LWP_ThreadIsSuspended(devicethread))
-        LWP_ResumeThread(devicethread);
-
-    // wait for thread to finish
-    LWP_JoinThread(devicethread, NULL);
-    devicethread = LWP_THREAD_NULL;
 }
 
 /****************************************************************************
@@ -371,837 +309,6 @@ void StopParseThread()
     parsethread = LWP_THREAD_NULL;
 }
 
-/****************************************************************************
- * FindPartitions
- *
- * Finds all partitions on the specified device
- ***************************************************************************/
-
-#define le32_to_cpu(x) bswap32(x)
-
-#define BYTES_PER_SECTOR 4096
-
-#define PARTITION_TYPE_EMPTY                0x00 /* Empty */
-#define PARTITION_TYPE_DOS33_EXTENDED       0x05 /* DOS 3.3+ extended partition */
-#define PARTITION_TYPE_NTFS                 0x07 /* Windows NT NTFS */
-#define PARTITION_TYPE_WIN95_EXTENDED       0x0F /* Windows 95 extended partition */
-#define PARTITION_TYPE_LINUX                0x83 /* EXT2/3/4 */
-#define PARTITION_TYPE_GPT                  0xEE /* Stands in for a GUID partition table */
-
-#define PARTITION_STATUS_NONBOOTABLE        0x00 /* Non-bootable */
-#define PARTITION_STATUS_BOOTABLE           0x80 /* Bootable (active) */
-
-#define MBR_SIGNATURE                       (0x55AA)
-#define EBR_SIGNATURE                       (0x55AA)
-
-#define BPB_FAT16_fileSysType  0x36
-#define BPB_FAT32_fileSysType  0x52
-
-#define T_FAT       1
-#define T_NTFS      2
-#ifdef WANT_EXT2
-#define T_EXT2      3
-#define T_ISO9660   4
-#else
-#define T_ISO9660   3
-#endif
-
-static const char FAT_SIG[3] = {'F', 'A', 'T'};
-
-/**
- * PRIMARY_PARTITION - Block device partition record
- */
-typedef struct _PARTITION_RECORD {
-    u8 status;                              /* Partition status; see above */
-    u8 chs_start[3];                        /* Cylinder-head-sector address to first block of partition */
-    u8 type;                                /* Partition type; see above */
-    u8 chs_end[3];                          /* Cylinder-head-sector address to last block of partition */
-    u32 lba_start;                          /* Local block address to first sector of partition */
-    u32 block_count;                        /* Number of blocks in partition */
-} __attribute__((__packed__)) PARTITION_RECORD;
-
-/**
- * MASTER_BOOT_RECORD - Block device master boot record
- */
-typedef struct _MASTER_BOOT_RECORD {
-    u8 code_area[446];                      /* Code area; normally empty */
-    PARTITION_RECORD partitions[4];         /* 4 primary partitions */
-    u16 signature;                          /* MBR signature; 0xAA55 */
-} __attribute__((__packed__)) MASTER_BOOT_RECORD;
-
-/**
- * EXTENDED_PARTITION - Block device extended boot record
- */
-typedef struct _EXTENDED_BOOT_RECORD {
-    u8 code_area[446];                      /* Code area; normally empty */
-    PARTITION_RECORD partition;             /* Primary partition */
-    PARTITION_RECORD next_ebr;              /* Next extended boot record in the chain */
-    u8 reserved[32];                        /* Normally empty */
-    u16 signature;                          /* EBR signature; 0xAA55 */
-} __attribute__((__packed__)) EXTENDED_BOOT_RECORD;
-
-//#define DEBUG_MOUNTALL
-
-#ifdef DEBUG_MOUNTALL
-#define debug_printf(fmt, args...) \
-    fprintf(stderr, "%s:%d:" fmt, __FUNCTION__, __LINE__, ##args)
-#else
-#define debug_printf(fmt, args...)
-#endif
-
-DEVICE_STRUCT part[2][MAX_DEVICES];
-
-static u32 le16(const u8 *p) { return p[0] | (p[1] << 8); }
-static u32 le32(const u8 *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((u32)p[3] << 24); }
-
-// The label of a FAT or exFAT partition mounted as mount. FAT keeps it in
-// the root folder or, failing that, in the boot sector, and is read here.
-static void GetFATVolumeLabel(const char *mount, DISC_INTERFACE *disc, sec_t start, char *label)
-{
-    u8 buf[BYTES_PER_SECTOR] ATTRIBUTE_ALIGN (32);
-    char bpblabel[12];
-    sec_t root;
-    u32 rootsecs;
-    bool found = false;
-
-    label[0] = 0;
-
-    if(!disc->readSectors(disc, start, 1, buf))
-        return;
-
-    // exFAT keeps it in an entry of its own, which libdvm finds
-    if(memcmp(buf + 3, "EXFAT   ", 8) == 0)
-    {
-        char volume[12];
-        snprintf(volume, sizeof(volume), "%s:", mount);
-        fatGetVolumeLabel(volume, label);
-        return;
-    }
-
-    u32 bps = le16(buf + 11);
-    u32 spc = buf[13];
-    u32 fatsz = le16(buf + 22);
-
-    if(bps < 512 || bps > BYTES_PER_SECTOR || spc == 0)
-        return;
-
-    root = start + le16(buf + 14) + buf[16] * (fatsz ? fatsz : le32(buf + 36));
-
-    if(fatsz == 0) // FAT32
-    {
-        memcpy(bpblabel, buf + 71, 11);
-        root += (le32(buf + 44) - 2) * spc;
-        rootsecs = spc;
-    }
-    else
-    {
-        memcpy(bpblabel, buf + 43, 11);
-        rootsecs = (le16(buf + 17) * 32 + bps - 1) / bps;
-    }
-    bpblabel[11] = 0;
-
-    for(u32 s = 0; s < rootsecs && !found; s++)
-    {
-        if(!disc->readSectors(disc, root + s, 1, buf))
-            break;
-
-        for(u32 e = 0; e < bps; e += 32)
-        {
-            if(buf[e] == 0) // end of directory
-            {
-                s = rootsecs;
-                break;
-            }
-            if(buf[e] != 0xE5 && buf[e + 11] == 0x08) // volume label entry
-            {
-                memcpy(label, buf + e, 11);
-                label[11] = 0;
-                found = true;
-                break;
-            }
-        }
-    }
-
-    if(!found)
-        strcpy(label, bpblabel);
-
-    if(strncmp(label, "NO NAME", 7) == 0)
-        label[0] = 0;
-}
-
-static void AddPartition(sec_t sector, int device, int type, int *devnum)
-{
-    int i;
-
-    if (*devnum >= MAX_DEVICES)
-        return;
-
-    for(i=0; i < *devnum; i++)
-        if(part[device][i].sector == sector) return; // to avoid mount same partition again
-
-    DISC_INTERFACE *disc = sd;
-
-    if(device == WIIMC_DEVICE_USB)
-        disc = usb;
-
-    char mount[10];
-    snprintf(mount, sizeof(mount), "%s%i", prefix[device], *devnum+1);
-    char *name;
-
-    switch(type)
-    {
-        case T_FAT:
-            if(!fatMount(mount, disc, sector, 2, 64))
-                return;
-            GetFATVolumeLabel(mount, disc, sector, part[device][*devnum].name);
-            break;
-#ifdef WANT_NTFS
-        case T_NTFS:
-            if(!ntfsMount(mount, disc, sector, 2, 64, NTFS_DEFAULT | NTFS_RECOVER))
-                return;
-
-            name = (char *)ntfsGetVolumeName(mount);
-
-            if(name && name[0])
-                snprintf(part[device][*devnum].name, sizeof(part[device][*devnum].name), "%s", name);
-            else
-                part[device][*devnum].name[0] = 0;
-            break;
-#endif
-#ifdef WANT_EXT2
-        case T_EXT2:
-            if(!ext2Mount(mount, disc, sector, 2, 128, EXT2_FLAG_DEFAULT))
-                return;
-
-            name = (char *)ext2GetVolumeName(mount);
-
-            if(name && name[0])
-                snprintf(part[device][*devnum].name, sizeof(part[device][*devnum].name), "%s", name);
-            else
-                part[device][*devnum].name[0] = 0;
-            break;
-#endif
-        case T_ISO9660:
-            if (device == WIIMC_DEVICE_USB)
-            {
-                char device[] = "/dev/usb";
-                dvdcss = dvdcss_open(device);
-            }
-
-            if (!ISO9660_Mount(mount, disc))
-                return;
-
-            name = (char *)ISO9660_GetVolumeLabel(mount);
-
-            if(name && name[0])
-                snprintf(part[device][*devnum].name, sizeof(part[device][*devnum].name), "%s", name);
-            else
-                strcpy(part[device][*devnum].name, "DVD");
-            break;
-    }
-
-    int c=strlen(part[device][*devnum].name)-1;
-
-    while (c >= 0 && part[device][*devnum].name[c]==' ')
-        part[device][*devnum].name[c--] = 0;
-
-    strcpy(part[device][*devnum].mount, mount);
-    part[device][*devnum].interface = disc;
-    part[device][*devnum].sector = sector;
-    part[device][*devnum].type = type;
-    ++*devnum;
-}
-
-static u64 le64(const u8 *p) { return le32(p) | ((u64)le32(p + 4) << 32); }
-
-// what the first sector of a partition says it holds: T_NTFS, T_FAT (for
-// FAT and exFAT), or 0
-static int BootSectorType(const u8 *buf)
-{
-    if(memcmp(buf + 3, "NTFS    ", 8) == 0)
-        return T_NTFS;
-
-    if(memcmp(buf + 3, "EXFAT   ", 8) == 0)
-        return T_FAT;
-
-    if(memcmp(buf + BPB_FAT16_fileSysType, FAT_SIG, sizeof(FAT_SIG)) == 0 ||
-        memcmp(buf + BPB_FAT32_fileSysType, FAT_SIG, sizeof(FAT_SIG)) == 0)
-        return T_FAT;
-
-    return 0;
-}
-
-static bool ReadGPT(DISC_INTERFACE *disc, int device, int *devnum, u8 *buf, u8 *boot)
-{
-    static const u8 unused[16] = { 0 };
-    // an EFI system partition holds what a PC starts from, not media
-    static const u8 efiSystem[16] = { 0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11,
-        0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B };
-
-    // The table counts in the drive's own sectors, and nothing here says how
-    // large those are. One sector read over a known pattern shows it.
-    memset(buf, 0xA5, BYTES_PER_SECTOR);
-
-    if(!disc->readSectors(disc, 1, 1, buf) || memcmp(buf, "EFI PART", 8) != 0)
-        return false;
-
-    u32 secsize = BYTES_PER_SECTOR;
-
-    for(u32 size = 512; size < BYTES_PER_SECTOR; size <<= 1)
-    {
-        u32 i = size;
-        while(i < BYTES_PER_SECTOR && buf[i] == 0xA5)
-            i++;
-
-        if(i == BYTES_PER_SECTOR)
-        {
-            secsize = size;
-            break;
-        }
-    }
-
-    u64 entries = le64(buf + 72); // the sector the list of partitions starts at
-    u32 count = le32(buf + 80);
-    u32 entrySize = le32(buf + 84);
-
-    if(entries < 2 || entries > 0xFFFFFF00ULL || count == 0 ||
-        entrySize < 128 || entrySize > secsize || secsize % entrySize != 0)
-        return false;
-
-    if(count > 128)
-        count = 128;
-
-    u32 perSector = secsize / entrySize;
-
-    for(u32 i = 0; i < count; i++)
-    {
-        if(i % perSector == 0 && !disc->readSectors(disc, (sec_t)entries + i / perSector, 1, buf))
-            break;
-
-        const u8 *entry = buf + (i % perSector) * entrySize;
-
-        if(memcmp(entry, unused, 16) == 0 || memcmp(entry, efiSystem, 16) == 0)
-            continue;
-
-        u64 first = le64(entry + 32);
-        u64 last = le64(entry + 40);
-
-        // Sectors are counted in 32 bits here. A partition that reaches past
-        // that can't be read to its end, so it's left out whole.
-        if(first < 2 || last < first || last > 0xFFFFFFFFULL)
-            continue;
-
-        if(!disc->readSectors(disc, (sec_t)first, 1, boot))
-            continue;
-
-        int type = BootSectorType(boot);
-
-        if(type)
-            AddPartition((sec_t)first, device, type, devnum);
-    }
-    return true;
-}
-
-/****************************************************************************
- * FindGPTPartitions
- *
- * Adds the partitions of a GUID partition table. Drives over 2 TB have one,
- * and so do drives set up by a current PC or Mac. The four entries in the
- * first sector then hold only a stand-in. Returns false when the drive has
- * no such table.
- ***************************************************************************/
-static bool FindGPTPartitions(DISC_INTERFACE *disc, int device, int *devnum)
-{
-    // off the stack, which is the device thread's and already holds a sector
-    u8 *buf = (u8 *)memalign(32, BYTES_PER_SECTOR * 2);
-
-    if(!buf)
-        return false;
-
-    bool found = ReadGPT(disc, device, devnum, buf, buf + BYTES_PER_SECTOR);
-    free(buf);
-    return found;
-}
-
-static int FindPartitions(int device)
-{
-    int i;
-    int devnum = 0;
-
-    // clear list
-    for(i=0; i < MAX_DEVICES; i++)
-    {
-        part[device][i].name[0] = 0;
-        part[device][i].mount[0] = 0;
-        part[device][i].sector = 0;
-        part[device][i].interface = NULL;
-        part[device][i].type = 0;
-    }
-
-    DISC_INTERFACE *interface;
-
-    if(device == WIIMC_DEVICE_SD)
-        interface = sd;
-    else
-        interface = usb;
-
-    MASTER_BOOT_RECORD mbr;
-    PARTITION_RECORD *partition = NULL;
-    bool gpt = false;
-    devnum = 0;
-    sec_t part_lba = 0;
-
-    union
-    {
-        u8 buffer[BYTES_PER_SECTOR];
-        MASTER_BOOT_RECORD mbr;
-        EXTENDED_BOOT_RECORD ebr;
-    } sector ATTRIBUTE_ALIGN (32);
-
-    if (device == WIIMC_DEVICE_USB && USBStorage_IsDVD())
-    {
-        AddPartition(0, device, T_ISO9660, &devnum);
-        return devnum;
-    }
-
-    // Read the first sector on the device
-    if (!interface->readSectors(interface, 0, 1, &sector.buffer))
-    {
-        errno = EIO;
-        return -1;
-    }
-
-    // If this is the devices master boot record
-    debug_printf("0x%x\n", sector.mbr.signature);
-    if (sector.mbr.signature == MBR_SIGNATURE)
-    {
-        memcpy(&mbr, &sector, sizeof(MASTER_BOOT_RECORD));
-        debug_printf("Valid Master Boot Record found\n");
-
-        // Search the partition table for all partitions (max. 4 primary partitions)
-        for (i = 0; i < 4; i++)
-        {
-            partition = &mbr.partitions[i];
-            part_lba = le32_to_cpu(mbr.partitions[i].lba_start);
-
-            debug_printf(
-                    "Partition %i: %s, sector %u, type 0x%x\n",
-                    i + 1,
-                    partition->status == PARTITION_STATUS_BOOTABLE ? "bootable (active)"
-                            : "non-bootable", part_lba, partition->type);
-
-            // Figure out what type of partition this is
-            switch (partition->type)
-            {
-                // NTFS or exFAT partition
-                case PARTITION_TYPE_NTFS:
-                {
-                    debug_printf("Partition %i: Claims to be NTFS or exFAT\n", i + 1);
-
-                    // Read the boot sector, which tells them apart
-                    if (interface->readSectors(interface, part_lba, 1, &sector))
-                    {
-                        int type = BootSectorType(sector.buffer);
-
-                        if (type)
-                            AddPartition(part_lba, device, type, &devnum);
-                    }
-                    break;
-                }
-                // the real list of partitions follows this sector
-                case PARTITION_TYPE_GPT:
-                {
-                    debug_printf("Partition %i: Claims to be a GUID partition table\n", i + 1);
-                    if(FindGPTPartitions(interface, device, &devnum))
-                        gpt = true;
-                    break;
-                }
-                // DOS 3.3+ or Windows 95 extended partition
-                case PARTITION_TYPE_DOS33_EXTENDED:
-                case PARTITION_TYPE_WIN95_EXTENDED:
-                {
-                    debug_printf("Partition %i: Claims to be Extended\n", i + 1);
-
-                    // Walk the extended partition chain, finding all NTFS partitions within it
-                    sec_t ebr_lba = part_lba;
-                    sec_t next_erb_lba = 0;
-                    do
-                    {
-                        // Read and validate the extended boot record
-                        if (interface->readSectors(interface, ebr_lba + next_erb_lba, 1, &sector))
-                        {
-                            if (sector.ebr.signature == EBR_SIGNATURE)
-                            {
-                                debug_printf(
-                                        "Logical Partition @ %d: %s type 0x%x\n",
-                                        ebr_lba + next_erb_lba,
-                                        sector.ebr.partition.status
-                                                == PARTITION_STATUS_BOOTABLE ? "bootable (active)"
-                                                : "non-bootable",
-                                        sector.ebr.partition.type);
-
-                                // Get the start sector of the current partition
-                                // and the next extended boot record in the chain
-                                part_lba = ebr_lba + next_erb_lba
-                                        + le32_to_cpu(
-                                                sector.ebr.partition.lba_start);
-                                next_erb_lba = le32_to_cpu(
-                                        sector.ebr.next_ebr.lba_start);
-#ifdef WANT_EXT2
-                                if(sector.ebr.partition.type==PARTITION_TYPE_LINUX)
-                                {
-                                    debug_printf("Partition : type ext2/3/4 found\n");
-                                    AddPartition(part_lba, device, T_EXT2, &devnum);
-                                }
-                                // Check if this partition has a valid NTFS boot record
-                                else if (interface->readSectors(interface, part_lba, 1, &sector))
-#else
-                                if (interface->readSectors(interface, part_lba, 1, &sector))
-#endif
-                                {
-                                    int type = BootSectorType(sector.buffer);
-
-                                    debug_printf("Logical Partition @ %d: type %d\n", part_lba, type);
-                                    if (type)
-                                        AddPartition(part_lba, device, type, &devnum);
-                                }
-                            }
-                            else
-                            {
-                                next_erb_lba = 0;
-                            }
-                        }
-                    } while (next_erb_lba);
-                    break;
-                }
-#ifdef WANT_EXT2
-                case PARTITION_TYPE_LINUX:
-                {
-                    debug_printf("Partition %i: Claims to be LINUX\n", i + 1);
-
-                    // Read and validate the EXT2 partition
-                    AddPartition(part_lba, device, T_EXT2, &devnum);
-                    break;
-                }
-#endif
-                // Ignore empty partitions
-                case PARTITION_TYPE_EMPTY:
-                    debug_printf("Partition %i: Claims to be empty\n", i + 1);
-                // Unknown or unsupported partition type
-                default:
-                {
-                    // Check the boot sector anyway, as a lazy partition editor
-                    // might have given the wrong type
-                    if (interface->readSectors(interface, part_lba, 1, &sector))
-                    {
-                        int type = BootSectorType(sector.buffer);
-
-                        debug_printf("Partition %i: type 0x%x holds %d\n", i + 1, partition->type, type);
-                        if (type)
-                            AddPartition(part_lba, device, type, &devnum);
-#ifdef WANT_EXT2
-                        else
-                        {
-                            debug_printf("Trying : ext partition\n");
-                            AddPartition(part_lba, device, T_EXT2, &devnum);
-                        }
-#endif
-                    }
-                    break;
-                }
-            }
-        }
-    }
-    if(devnum==0 && !gpt) // it is assumed this device has no master boot record or no partitions found
-    {
-        debug_printf("No Master Boot Record was found or no partitions found!\n");
-
-        // As a last-ditched effort, search the first 64 sectors of the device for stray NTFS/FAT partitions
-        for (i = 0; i < 64; i++)
-        {
-            if (interface->readSectors(interface, i, 1, &sector))
-            {
-                int type = BootSectorType(sector.buffer);
-
-                if (type)
-                {
-                    debug_printf("Boot sector of type %d found at sector %d\n", type, i);
-                    AddPartition(i, device, type, &devnum);
-                    break;
-                }
-#ifdef WANT_EXT2
-                else
-                {
-                    debug_printf("Trying : ext partition\n");
-                    AddPartition(part_lba, device, T_EXT2, &devnum);
-                }
-#endif
-            }
-        }
-    }
-    return devnum;
-}
-
-static void UnmountPartitions(int device)
-{
-    char mount[11];
-
-    for(int i=0; i < MAX_DEVICES; i++)
-    {
-        switch(part[device][i].type)
-        {
-            case T_FAT:
-                part[device][i].type = 0;
-                sprintf(mount, "%s:", part[device][i].mount);
-                fatUnmount(mount);
-                break;
-#ifdef WANT_NTFS
-            case T_NTFS:
-                part[device][i].type = 0;
-                ntfsUnmount(part[device][i].mount, false);
-                break;
-#endif
-#ifdef WANT_EXT2
-            case T_EXT2:
-                part[device][i].type = 0;
-                ext2Unmount(part[device][i].mount);
-                break;
-#endif
-            case T_ISO9660:
-                part[device][i].type = 0;
-                sprintf(mount, "%s:", part[device][i].mount);
-                ISO9660_Unmount(mount);
-                if (dvdcss)
-                {
-                    dvdcss_close(dvdcss);
-                    dvdcss = NULL;
-                }
-                break;
-        }
-        part[device][i].name[0] = 0;
-        part[device][i].mount[0] = 0;
-        part[device][i].sector = 0;
-        part[device][i].interface = NULL;
-    }
-}
-
-void UnmountAllDevices()
-{
-    WaitUSBWake();
-    UnmountPartitions(WIIMC_DEVICE_SD);
-    UnmountPartitions(WIIMC_DEVICE_USB);
-}
-
-/****************************************************************************
- * MountPartitions
- * Attempts to mount all partitions on the specified device
- ***************************************************************************/
-
-static bool MountPartitions(int device, int silent)
-{
-    bool mounted = false;
-    int retry = 1;
-
-    if(device != WIIMC_DEVICE_SD && device != WIIMC_DEVICE_USB)
-        return false; // unknown device
-
-    while(retry)
-    {
-        RunWithGuiUpdates([&]()
-        {
-            if(FindPartitions(device) > 0)
-                mounted = true;
-        });
-
-        if(mounted || silent)
-            break;
-
-        if(device == WIIMC_DEVICE_SD)
-            retry = ErrorPromptRetry("SD card not found!");
-        else
-            retry = ErrorPromptRetry("USB drive not found!");
-    }
-    return mounted;
-}
-
-static bool Remount(int device, int silent)
-{
-    DISC_INTERFACE *disc = NULL;
-
-    if(device == WIIMC_DEVICE_SD)
-        disc = sd;
-    else if(device == WIIMC_DEVICE_USB)
-        disc = usb;
-    else
-        return false;
-
-    SuspendDeviceThread();
-
-    if(device == WIIMC_DEVICE_USB)
-        WaitUSBWake();
-
-    // unmount
-    if(isInserted[device])
-    {
-        RunWithGuiUpdates([&]()
-        {
-            UnmountPartitions(device);
-            disc->shutdown(disc);
-        });
-
-        if(strlen(loadedFile) > 3 && strncmp(loadedFile, prefix[device], strlen(prefix[device])) == 0)
-        {
-            loadedFile[0] = 0;
-            StopMPlayerFile();
-        }
-    }
-
-    // try to remount
-    if(!silent)
-        ShowAction("Loading...");
-
-    bool mounted = false;
-
-    RunWithGuiUpdates([&]()
-    {
-        usleep(250000); // 1/4 sec
-
-        if(disc->startup(disc) && disc->isInserted(disc))
-        {
-            mounted = true;
-            MountPartitions(device, SILENT);
-        }
-    });
-
-    if(!silent)
-        CancelAction();
-
-    isInserted[device] = mounted;
-    devicesChanged = true;
-    ResumeDeviceThread();
-    return mounted;
-}
-
-void FindAppPath()
-{
-    char filepath[MAXPATHLEN];
-    DIR *dir;
-
-    StartUSBWake();
-
-    if(sd->startup(sd) && sd->isInserted(sd))
-    {
-        isInserted[WIIMC_DEVICE_SD] = true;
-        MountPartitions(WIIMC_DEVICE_SD, SILENT);
-        if(CheckMount(WIIMC_DEVICE_SD, 1))
-        {
-            sprintf(filepath, "sd1:/apps/%s", APPFOLDER);
-            dir = opendir(filepath);
-            if(dir)
-            {
-                closedir(dir);
-                strcpy(appPath, filepath);
-                return;
-            }
-        }
-    }
-
-    WaitUSBWake();
-
-    if(usb->startup(usb) && usb->isInserted(usb))
-        isInserted[WIIMC_DEVICE_USB] = true;
-
-    if(isInserted[WIIMC_DEVICE_USB])
-    {
-        MountPartitions(WIIMC_DEVICE_USB, SILENT);
-
-        for(int m=1; m<6; m++)
-        {
-            if(CheckMount(WIIMC_DEVICE_USB, m))
-            {
-                sprintf(filepath, "usb%d:/apps/%s", m, APPFOLDER);
-                dir = opendir(filepath);
-                if(dir)
-                {
-                    closedir(dir);
-                    strcpy(appPath, filepath);
-                    return;
-                }
-            }
-        }
-    }
-}
-
-/****************************************************************************
- * MountDVD()
- *
- * Tests if a ISO9660 DVD is inserted and available, and mounts it
- ***************************************************************************/
-static bool MountDVD(bool silent)
-{
-    bool mounted = false;
-    int retry = 1;
-
-    if(dvdLastUsed > 0)
-        return true;
-
-    if(__di_check_ahbprot() != 1)
-    {
-        if(!silent)
-            ErrorPrompt("WiiMC does not have DVD access.");
-        return false;
-    }
-
-    if(!DI_CheckDVDSupport())
-    {
-        if(!silent)
-            ErrorPrompt("DVD playback is not supported on this Wii.");
-        return false;
-    }
-
-    SuspendDeviceThread();
-
-    while(retry)
-    {
-        if(!silent)
-            ShowAction("Loading DVD...");
-
-        bool inserted = false;
-
-        RunWithGuiUpdates([&]()
-        {
-            inserted = dvd->isInserted(dvd);
-            mounted = inserted && ISO9660_Mount("dvd", dvd);
-        });
-
-        if(!inserted)
-        {
-            if(silent)
-                break;
-
-            retry = ErrorPromptRetry("No disc inserted!");
-        }
-        else if(!mounted)
-        {
-            if(silent)
-                break;
-
-            retry = ErrorPromptRetry("Unsupported DVD.");
-        }
-        else
-        {
-            dvdLastUsed = gettime();
-            break;
-        }
-    }
-
-    if(!silent)
-        CancelAction();
-
-    ResumeDeviceThread();
-    return mounted;
-}
-
 extern "C" {
 void SetLastDVDMotorTime()
 {
@@ -1211,15 +318,15 @@ void SetLastDVDMotorTime()
 
 bool StartDVDMotor()
 {
-    if(!dvd->isInserted(dvd))
+    if(!__io_wiidvd.isInserted(&__io_wiidvd))
         return false;
 
     if(dvdLastUsed)
         return true;
 
-    ISO9660_Unmount("dvd:");
+    platform->getFileSystem()->invalidateStorageDevice(DEVICE_DVD);
 
-    if(ISO9660_Mount("dvd", dvd))
+    if(platform->getFileSystem()->mountStorageDevice(DEVICE_DVD) == MountResult::Success)
     {
         dvdLastUsed = gettime();
         return true;
@@ -1227,92 +334,38 @@ bool StartDVDMotor()
     return false;
 }
 
+// keeps USB drives from spinning down; a slot with no drive just fails
 bool WakeupUSB()
 {
-    if(USBStorage_IsDVD())
-        return true;
+    static u8 buf[4096] ATTRIBUTE_ALIGN (32);
+    bool awake = false;
 
-    char buf[BYTES_PER_SECTOR] ATTRIBUTE_ALIGN (32);
-    return usb->readSectors(usb, 0, 1, buf);
+    for(int i=0; i < WII_USB_MAX_DEVICES; i++)
+    {
+        DISC_INTERFACE *disc = WiiUsbMulti::getInterface(i);
+
+        if(disc->readSectors(disc, 0, 1, buf))
+            awake = true;
+    }
+    return awake;
 }
-}
-
-bool FindDevice(char * filepath, int * device, int * devnum)
-{
-    if(!filepath || filepath[0] == 0)
-        return false;
-
-    int tmp = -1;
-
-    if(strncmp(filepath, "dvd:", 4) == 0)
-    {
-        if(device) *device = WIIMC_DEVICE_DVD;
-        return true;
-    }
-
-    if(IsAllowedProtocol(filepath))
-    {
-        if(device) *device = WIIMC_DEVICE_INTERNET;
-        return true;
-    }
-
-    if(strncmp(filepath, "sd", 2) == 0)
-    {
-        tmp = atoi(&filepath[2]);
-
-        if(tmp > 0 && tmp < 10)
-        {
-            if(devnum) *devnum = tmp;
-            if(device) *device = WIIMC_DEVICE_SD;
-            return true;
-        }
-        else
-        {
-            return false;
-        }
-    }
-
-    tmp = atoi(&filepath[3]);
-
-    if(tmp > 0 && tmp < 10)
-    {
-        if(devnum) *devnum = tmp;
-
-        if(strncmp(filepath, "usb", 3) == 0)
-        {
-            if(device) *device = WIIMC_DEVICE_USB;
-            return true;
-        }
-        else if(strncmp(filepath, "smb", 3) == 0)
-        {
-            if(device) *device = WIIMC_DEVICE_SMB;
-            return true;
-        }
-        else if(strncmp(filepath, "ftp", 3) == 0)
-        {
-            if(device) *device = WIIMC_DEVICE_FTP;
-            return true;
-        }
-    }
-    return false;
 }
 
 bool IsDeviceRoot(char * path)
 {
-    if(path == NULL || path[0] == 0)
+    if(path == nullptr || path[0] == 0)
         return false;
 
-    int pathlen = strlen(path);
-
-    if((strncmp(path, "sd", 2) == 0 && pathlen == 5) ||
-        (strncmp(path, "usb", 3) == 0 && pathlen == 6) ||
-        strcmp(path, "dvd:/") == 0 ||
-        (strncmp(path, "smb", 3) == 0 && pathlen == 6) ||
-        (strncmp(path, "ftp", 3) == 0 && pathlen == 6))
-    {
-        return true;
+    for(int device = 0; device < DEVICE_LENGTH; device++) {
+        const char * mountPath = platform->getFileSystem()->getMountPath(device);
+        if(mountPath != nullptr && mountPath[0] != 0 && strcmp(path, mountPath) == 0)
+            return true;
     }
-    return false;
+
+    // "dvd:/" before it is mounted, "smb1:/" and "ftp1:/"
+    return strcmp(path, "dvd:/") == 0 ||
+        (strlen(path) == 6 && ShareNumber(path) > 0 &&
+        (strncmp(path, "smb", 3) == 0 || strncmp(path, "ftp", 3) == 0));
 }
 
 bool IsOnlineMediaPath(char *path)
@@ -1352,12 +405,12 @@ void CleanupPath(char * path)
     if(!path || path[0] == 0)
         return;
 
+    UpdateDeviceName(path);
+
     int device = -1;
-    int devnum = -1;
-    FindDevice(path, &device, &devnum);
 
     // path is invalid - wipe it
-    if(device == -1)
+    if(!FindDevice(path, &device))
     {
         path[0] = 0;
         return;
@@ -1463,16 +516,35 @@ void CleanupPath(char * path)
 
 char *GetPartitionLabel(char *path)
 {
-    int device, devnum;
+    // one per device, as both the parse and MPlayer threads ask
+    static char labels[DEVICE_LENGTH][16];
+    int device;
 
-    if(!FindDevice(path, &device, &devnum))
+    if(!FindDevice(path, &device))
         return NULL;
 
-    if (device != WIIMC_DEVICE_SD && device != WIIMC_DEVICE_USB)
+    if(device != DEVICE_SD && device != DEVICE_USB &&
+        device != DEVICE_USB2 && device != DEVICE_USB3)
         return NULL;
 
-    return part[device][devnum-1].name;
+    StorageDevice devices[MAX_STORAGE_DEVICES];
+    int count = platform->getFileSystem()->enumerateStorageDevices(devices);
 
+    labels[device][0] = 0;
+
+    for(int i=0; i < count; i++)
+    {
+        if(devices[i].id != device)
+            continue;
+
+        snprintf(labels[device], sizeof(labels[device]), "%s", devices[i].volumeLabel);
+
+        int c = strlen(labels[device]) - 1;
+
+        while(c >= 0 && labels[device][c] == ' ')
+            labels[device][c--] = 0;
+    }
+    return labels[device];
 }
 
 void GetFullPath(BROWSERENTRY *entry, char *path)
@@ -1483,65 +555,184 @@ void GetFullPath(BROWSERENTRY *entry, char *path)
         return;
     }
 
-    if(FindDevice(entry->file, NULL, NULL))
+    int device;
+
+    if(FindDevice(entry->file, &device))
         sprintf(path, "%s", entry->file);
     else
         sprintf(path, "%s%s", browser.dir, entry->file);
 }
 
-bool CheckMount(int device, int devnum)
-{
-    if(devnum < 1 || devnum > 9 || (device != WIIMC_DEVICE_SD && device != WIIMC_DEVICE_USB))
-        return false;
-
-    if(isInserted[device] && part[device][devnum-1].type > 0)
-        return true;
-
-    return false;
-}
-
 /****************************************************************************
- * ChangeInterface
- * Attempts to mount/configure the device specified
+ * FindDevice
  ***************************************************************************/
-bool ChangeInterface(int device, int devnum, bool silent)
-{
-    bool mounted = false;
-
-    switch(device)
-    {
-        case WIIMC_DEVICE_SD:
-        case WIIMC_DEVICE_USB:
-            mounted = CheckMount(device, devnum);
-            break;
-        case WIIMC_DEVICE_DVD:
-            mounted = MountDVD(silent);
-            break;
-        case WIIMC_DEVICE_SMB:
-            mounted = ConnectShare(devnum, silent);
-            break;
-        case WIIMC_DEVICE_FTP:
-            mounted = ConnectFTP(devnum, silent);
-            break;
-        case WIIMC_DEVICE_INTERNET:
-            mounted = InitializeNetwork(silent);
-            break;
-    }
-
-    return mounted;
-}
-
-bool ChangeInterface(char * filepath, bool silent)
+bool FindDevice(char * filepath, int * device)
 {
     if(!filepath || filepath[0] == 0)
         return false;
 
-    int device = -1;
-    int devnum = -1;
+    int count = 0;
+    const int * candidates = platform->getFileSystem()->getValidLoadDevices(count);
 
-    if(!FindDevice(filepath, &device, &devnum))
+    for(int i = 0; i < count; i++)
+    {
+        if(candidates[i] == DEVICE_AUTO)
+            continue;
+
+        const char * prefix = platform->getFileSystem()->getDevicePrefix(candidates[i]);
+        size_t len = prefix ? strlen(prefix) : 0; // eg. "sd:/" -> compare against "sd:"
+        if(len > 1 && strncmp(filepath, prefix, len - 1) == 0)
+        {
+            *device = candidates[i];
+            return true;
+        }
+    }
+
+    // WiiMC's own: Internet streams, and numbered SMB and FTP sites
+    if(IsAllowedProtocol(filepath))
+    {
+        *device = DEVICE_INTERNET;
+        return true;
+    }
+
+    if(ShareNumber(filepath) > 0)
+    {
+        if(strncmp(filepath, "smb", 3) == 0)
+        {
+            *device = DEVICE_SMB;
+            return true;
+        }
+        if(strncmp(filepath, "ftp", 3) == 0)
+        {
+            *device = DEVICE_FTP;
+            return true;
+        }
+    }
+    return false;
+}
+
+// 1 to 9 for smb1: and ftp1: style paths, else -1
+int ShareNumber(const char * path)
+{
+    if(strlen(path) < 4)
+        return -1;
+
+    int num = atoi(&path[3]);
+    return (num > 0 && num < 10) ? num : -1;
+}
+
+// settings, playlists and resume points saved by earlier versions say sd1:
+// and usb1:
+void UpdateDeviceName(char * path)
+{
+    if(strncmp(path, "sd1:", 4) == 0)
+        memmove(path + 2, path + 3, strlen(path + 3) + 1);
+    else if(strncmp(path, "usb1:", 5) == 0)
+        memmove(path + 3, path + 4, strlen(path + 4) + 1);
+}
+
+/****************************************************************************
+ * ChangeInterface
+ * Attempts to mount/configure the device specified. Owns the retry/prompt
+ * policy; the platform driver just reports a single mount attempt's result.
+ ***************************************************************************/
+bool ChangeInterface(int device, bool silent)
+{
+    if(device == DEVICE_AUTO)
         return false;
-    return ChangeInterface(device, devnum, silent);
+
+    if(device == DEVICE_INTERNET)
+        return InitializeNetwork(silent);
+
+    if(device == DEVICE_DVD)
+    {
+        const char *error = NULL;
+
+        if(__di_check_ahbprot() != 1)
+            error = "WiiMC does not have DVD access.";
+        else if(!DI_CheckDVDSupport())
+            error = "DVD playback is not supported on this Wii.";
+
+        if(error)
+        {
+            if(!silent)
+                ErrorPrompt(error);
+            return false;
+        }
+
+        if(!silent)
+            ShowAction("Loading DVD...");
+    }
+
+    int retry = 1;
+    MountResult result = MountResult::DeviceNotFound;
+
+    while(retry)
+    {
+        RunWithGuiUpdates([&]() { result = platform->getFileSystem()->mountStorageDevice(device); });
+
+        if(result == MountResult::Success || silent)
+            break;
+
+        retry = ErrorPromptRetry(platform->getFileSystem()->mountResultMessage(device, result));
+    }
+
+    if(device == DEVICE_DVD)
+    {
+        if(!silent)
+            CancelAction();
+
+        if(result == MountResult::Success)
+            dvdLastUsed = gettime();
+    }
+
+    return result == MountResult::Success;
+}
+
+bool ChangeInterface(char * filepath, bool silent)
+{
+    int device = -1;
+
+    if(!filepath || !FindDevice(filepath, &device))
+        return false;
+
+    // SMB and FTP sites are WiiMC's, as it has several of each
+    if(device == DEVICE_SMB)
+        return ConnectShare(ShareNumber(filepath), silent);
+    if(device == DEVICE_FTP)
+        return ConnectFTP(ShareNumber(filepath), silent);
+
+    return ChangeInterface(device, silent);
+}
+
+void FindAppPath()
+{
+    static const int devices[] = { DEVICE_SD, DEVICE_USB, DEVICE_USB2, DEVICE_USB3 };
+    char filepath[MAXPATHLEN];
+    u64 start = gettime();
+
+    for(int i=0; i < 4; i++)
+    {
+        // The Homebrew Channel reloads IOS before it starts an app, which
+        // resets the USB bus, and some drives take seconds to answer
+        while(devices[i] == DEVICE_USB && !ChangeInterface(DEVICE_USB, SILENT) &&
+            diff_sec(start, gettime()) < 5)
+            usleep(250000); // 1/4 sec
+
+        if(!ChangeInterface(devices[i], SILENT))
+            continue;
+
+        sprintf(filepath, "%sapps/%s", platform->getFileSystem()->getMountPath(devices[i]), APPFOLDER);
+
+        DIR *dir = opendir(filepath);
+
+        if(dir)
+        {
+            closedir(dir);
+            strcpy(appPath, filepath);
+            return;
+        }
+    }
 }
 
 /****************************************************************************
@@ -2110,13 +1301,16 @@ ParseDirectory(bool waitParse)
             if(retry)
             {
                 int device = -1;
-                int devnum = -1;
-                FindDevice(browser.dir, &device, &devnum);
+                FindDevice(browser.dir, &device);
 
-                if(device == WIIMC_DEVICE_SD || device == WIIMC_DEVICE_USB)
-                    Remount(device, NOTSILENT);
-                else if(device == WIIMC_DEVICE_SMB)
-                    ReconnectShare(devnum, NOTSILENT);
+                if(device == DEVICE_SMB)
+                    ReconnectShare(ShareNumber(browser.dir), NOTSILENT);
+                else if(device > DEVICE_AUTO && device < DEVICE_LENGTH)
+                {
+                    // mount it again from scratch
+                    platform->getFileSystem()->invalidateStorageDevice(device);
+                    ChangeInterface(device, NOTSILENT);
+                }
             }
         }
     }
@@ -2540,7 +1734,9 @@ int ParsePlaylistFile()
         if(!i->files || strlen(i->files[0]) >= MAXPATHLEN)
             continue;
 
-        if(!FindDevice(i->files[0], NULL, NULL))
+        int device;
+
+        if(!FindDevice(i->files[0], &device))
             continue;
 
         GetExt(i->files[0], ext);
@@ -2889,10 +2085,6 @@ size_t LoadFile (char * buffer, size_t buffersize, char *filepath, bool silent)
     FILE * file;
     cancelFileLoad = false;
 
-    // stop checking if devices were removed/inserted
-    // since we're loading a file
-    SuspendDeviceThread();
-
     // halt parsing
     SuspendParseThread();
 
@@ -2955,8 +2147,6 @@ size_t LoadFile (char * buffer, size_t buffersize, char *filepath, bool silent)
             CancelAction();
     }
 
-    // go back to checking if devices were inserted/removed
-    ResumeDeviceThread();
     if(!silent)
         CancelAction();
 
@@ -2982,10 +2172,6 @@ size_t SaveFile (char * buffer, char *filepath, size_t datasize, bool silent)
         return 0;
 
     ShowAction("Saving...");
-
-    // stop checking if devices were removed/inserted
-    // since we're saving a file
-    SuspendDeviceThread();
 
     // halt parsing
     SuspendParseThread();
@@ -3030,10 +2216,6 @@ size_t SaveFile (char * buffer, char *filepath, size_t datasize, bool silent)
         if(!written)
             retry = ErrorPromptRetry("Error saving file!");
     }
-
-    // go back to checking if devices were inserted/removed
-    if(!ExitRequested)
-        ResumeDeviceThread();
 
     CancelAction();
     return written;

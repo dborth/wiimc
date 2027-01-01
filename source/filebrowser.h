@@ -71,6 +71,9 @@ enum
     ICON_FTP
 };
 
+extern bool browserDeviceListChanged;
+extern volatile uint32_t removedDeviceMask;
+
 extern BROWSER browser;
 extern BROWSER browserSubs;
 extern BROWSER browserVideos;

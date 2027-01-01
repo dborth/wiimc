@@ -62,10 +62,8 @@ u32 getipbyname(char *domain)
 
 #define THREAD_SLEEP    200
 #define GSTACK          (32768)
-#define GUITH_STACK     (32768)
 
 static u8 guistack[GSTACK] ATTRIBUTE_ALIGN (32);
-static u8 screensaverstack[GUITH_STACK] ATTRIBUTE_ALIGN (32);
 
 extern char streamtitle[128]; // ICY data (http.c)
 extern char streamurl[128]; // ICY data (http.c)
@@ -281,10 +279,9 @@ static int netEditIndex = 0; // current index of FTP/SMB share being edited
 
 // threads
 static lwp_t guithread = LWP_THREAD_NULL;
-static lwp_t screensaverthread = LWP_THREAD_NULL;
 static lwp_t thumbthread = LWP_THREAD_NULL;
 
-static int screensaverThreadHalt = 0;
+static int screensaverHalt = 0;
 static bool creditsRequested = false;
 static int thumbThreadHalt = 0;
 
@@ -523,7 +520,6 @@ static int lessPos = 0;
 static bool changeDirection = true;
 bool bannerSSactive = false;
 bool ssIsActive = false; // for tiled rendering in ss
-static bool doneSafe = true;
 //testing overlay
 static void ShowAudioVolumeLevelBar();
 
@@ -532,442 +528,441 @@ bool isAnisonFM = false;
 bool artSettingsChanged = false; // fixes delay when changing settings in real time.
 int thumbHeight = 188;
 
-static void *ScreensaverThread(void *arg)
+/****************************************************************************
+ * Screensaver
+ *
+ * A window that takes over the menu's artwork and "now playing" text once the
+ * controllers have been still for a while. The GUI frame opens it, moves it
+ * about, and closes it when screensaverHalt is set.
+ ***************************************************************************/
+struct Screensaver
 {
-    GuiWindow *oldWindow;
+    GuiImageData logoLarge;
+    GuiImage logoLargeImg;
+    GuiWindow w;
 
-    GuiImageData logoLarge(logo_large_png);
-    GuiImage logoLargeImg(&logoLarge);
-    logoLargeImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
-    static int logoReset;
+    GuiWindow *oldWindow; // the window it was opened over
+    bool open;
+    bool correctss;
+    int logoReset;
+    u64 lastMove;
 
+    Screensaver();
+};
+
+Screensaver::Screensaver() :
+    logoLarge(logo_large_png), logoLargeImg(&logoLarge),
     // This isn't really needed, it also brings a small problem if one changes the style from the gui.
-    //GuiWindow w(WiiSettings.screensaverArt == ART_SIDE ? logoLargeImg.getWidth()-140 : logoLargeImg.getWidth(),
-        //      logoLargeImg.getHeight()+100);
-    //GuiWindow w(logoLargeImg.getWidth()-140, logoLargeImg.getHeight()+100);
-    GuiWindow w(logoLargeImg.getWidth(), logoLargeImg.getHeight()+100);
+    w(logoLargeImg.getWidth(), logoLargeImg.getHeight()+100),
+    oldWindow(NULL), open(false), correctss(false), logoReset(0), lastMove(0)
+{
+    logoLargeImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
+
     if((menuCurrent == MENU_BROWSE_MUSIC && WiiSettings.screensaverArt < ART_FULL) || (menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit == 0))
         w.append(&logoLargeImg);
     w.setPosition(screenwidth/2-w.getWidth()/2, screenheight/2-w.getHeight()/2);
+}
 
-    int threadsleep;
+static Screensaver *screensaver = NULL;
 
-    while(1)
-    {
-        LWP_SuspendThread (screensaverthread);
+static void OpenScreensaver()
+{
+    GuiWindow &w = screensaver->w;
+    GuiImage &logoLargeImg = screensaver->logoLargeImg;
+    bool &correctss = screensaver->correctss;
+    GuiWindow *oldWindow;
 
-        if(screensaverThreadHalt == 2)
-            break;
+    screensaver->oldWindow = oldWindow = mainWindow;
 
-        oldWindow = mainWindow;
+    audiobar->remove(audiobarNowPlayingBtn);
 
-        SuspendGui();
-        audiobar->remove(audiobarNowPlayingBtn);
+    for(int i=1; i < 4; i++)
+        audiobarNowPlaying[i]->setMaxWidth(logoLargeImg.getWidth());
 
-        for(int i=1; i < 4; i++)
-            audiobarNowPlaying[i]->setMaxWidth(logoLargeImg.getWidth());
+    w.append(audiobarNowPlayingBtn);
+    audiobarNowPlayingBtn->setPosition(-8, logoLargeImg.getHeight()+20);
 
-        w.append(audiobarNowPlayingBtn);
-        audiobarNowPlayingBtn->setPosition(-8, logoLargeImg.getHeight()+20);
+    oldWindow->remove(thumbImg);
+    if(thumbImg != NULL && audiobarNowPlayingBtn->isVisible() && WiiSettings.screensaverArt) {
+        selectLoadedFile = true;
+        FindFile();
+        if(foundArt) { // found the file
+            w.append(thumbImg);
+            thumbImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
+            switch(WiiSettings.screensaverArt) {
+                case ART_TOP:
+                    //thumbImg->setPosition(4, -96); // Type Top
+                    thumbImg->setPosition(4, -80);
 
-        static bool correctss;
-        oldWindow->remove(thumbImg);
-        if(thumbImg != NULL && audiobarNowPlayingBtn->isVisible() && WiiSettings.screensaverArt) {
+                    //banner ss
+                    //hide text info
+                    if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
+                        if(audiobarNowPlayingBtn->isVisible())
+                            audiobarNowPlayingBtn->setVisible(false);
+                    }
+                /*  if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
+                        thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+                        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
+                        thumbImg->setScale(448, screenheight-32);
+                        if(audiobarNowPlayingBtn->isVisible())
+                            audiobarNowPlayingBtn->setVisible(false);
+                        if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
+                            w.setPosition(586, 170);
+                        } else
+                        w.setPosition(372, 170);
+                    } */
+                    break;
+                case ART_SIDE:
+                    //thumbImg->setPosition(-189, -16); // Type Side
+                    thumbImg->setPosition(-189, -2);
+
+                    // Only do this once per run?
+                    w.setPosition(208, 170);
+
+                    //banner ss
+                    //hide text info
+                    if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
+                        if(audiobarNowPlayingBtn->isVisible())
+                            audiobarNowPlayingBtn->setVisible(false);
+                    }
+                    break;
+                case ART_FULL:
+                    thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
+                    thumbImg->setScale(448, screenheight-32);
+                    //hide text info
+                    if(audiobarNowPlayingBtn->isVisible())
+                        audiobarNowPlayingBtn->setVisible(false);
+
+                    if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
+                        w.setPosition(586, 170);
+                    } else
+                    w.setPosition(372, 170);
+                    break;
+                case ART_FULL_ALT:
+                    thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
+                    thumbImg->setScale(448, screenheight-32);
+                    //hide text info
+                    if(audiobarNowPlayingBtn->isVisible())
+                        audiobarNowPlayingBtn->setVisible(false);
+
+                    if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
+                        w.setPosition(586, 170);
+                    } else
+                    w.setPosition(372, 170);
+                    break;
+            } // 16:9 messes up width, og 0=T -170=S
+            w.remove(&logoLargeImg);
+            dontdim = true;
+            correctss = true;
+            foundArt = false;
+        } else if(menuCurrent == MENU_BROWSE_ONLINEMEDIA && audiobarNowPlayingBtn->isVisible()) {
             selectLoadedFile = true;
             FindFile();
-            if(foundArt) { // found the file
-                w.append(thumbImg);
-                thumbImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
-                switch(WiiSettings.screensaverArt) {
-                    case ART_TOP:
-                        //thumbImg->setPosition(4, -96); // Type Top
-                        thumbImg->setPosition(4, -80);
-
-                        //banner ss
-                        //hide text info
-                        if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
-                            if(audiobarNowPlayingBtn->isVisible())
-                                audiobarNowPlayingBtn->setVisible(false);
-                        }
-                    /*  if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
-                            thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                            thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                            thumbImg->setScale(448, screenheight-32);
-                            if(audiobarNowPlayingBtn->isVisible())
-                                audiobarNowPlayingBtn->setVisible(false);
-                            if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
-                                w.setPosition(586, 170);
-                            } else
-                            w.setPosition(372, 170);
-                        } */
-                        break;
-                    case ART_SIDE:
-                        //thumbImg->setPosition(-189, -16); // Type Side
-                        thumbImg->setPosition(-189, -2);
-
-                        // Only do this once per run?
-                        w.setPosition(208, 170);
-
-                        //banner ss
-                        //hide text info
-                        if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
-                            if(audiobarNowPlayingBtn->isVisible())
-                                audiobarNowPlayingBtn->setVisible(false);
-                        }
-                        break;
-                    case ART_FULL:
-                        thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                        thumbImg->setScale(448, screenheight-32);
-                        //hide text info
-                        if(audiobarNowPlayingBtn->isVisible())
-                            audiobarNowPlayingBtn->setVisible(false);
-
-                        if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
-                            w.setPosition(586, 170);
-                        } else
-                        w.setPosition(372, 170);
-                        break;
-                    case ART_FULL_ALT:
-                        thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                        thumbImg->setScale(448, screenheight-32);
-                        //hide text info
-                        if(audiobarNowPlayingBtn->isVisible())
-                            audiobarNowPlayingBtn->setVisible(false);
-
-                        if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
-                            w.setPosition(586, 170);
-                        } else
-                        w.setPosition(372, 170);
-                        break;
-                } // 16:9 messes up width, og 0=T -170=S
-                w.remove(&logoLargeImg);
-                dontdim = true;
-                correctss = true;
-                foundArt = false;
-            } else if(menuCurrent == MENU_BROWSE_ONLINEMEDIA && audiobarNowPlayingBtn->isVisible()) {
-                selectLoadedFile = true;
-                FindFile();
-                //This code only hits if the playing file is not highlighted.
-
-                w.append(thumbImg);
-                thumbImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM); // should be bottom, for poster art being of inconsistent size
-                switch(WiiSettings.screensaverArt) {
-                    case ART_TOP:
-                        //thumbImg->setPosition(4, -96); // Type Top
-                        thumbImg->setPosition(4, -80);
-
-                        break;
-                    case ART_SIDE:
-                        //thumbImg->setPosition(-189, -16); // Type Side
-                        thumbImg->setPosition(-189, -2);
-
-                        // Only do this once per run?
-                        w.setPosition(208, 170);
-                        break;
-                    case ART_FULL:
-                        thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                        thumbImg->setScale(448, screenheight-32);
-                        //hide text info
-                        if(audiobarNowPlayingBtn->isVisible())
-                            audiobarNowPlayingBtn->setVisible(false);
-
-                        if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
-                            w.setPosition(586, 170);
-                        } else
-                        w.setPosition(372, 170);
-                        break;
-                    case ART_FULL_ALT:
-                        thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                        thumbImg->setScale(448, screenheight-32);
-                        //hide text info
-                        if(audiobarNowPlayingBtn->isVisible())
-                            audiobarNowPlayingBtn->setVisible(false);
-
-                        if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
-                            w.setPosition(586, 170);
-                        } else
-                        w.setPosition(372, 170);
-                        break;
-                } // 16:9 messes up width, og 0=T -170=S
-                w.remove(&logoLargeImg);
-                dontdim = true;
-                correctss = true;
-                foundArt = false;
-            } else if (menuCurrent != MENU_BROWSE_VIDEOS){
-                w.remove(thumbImg);
-                if(WiiSettings.screensaverArt < ART_FULL)
-                    w.append(&logoLargeImg);
-                correctss = false;
-            }
-        }
-
-        if(thumbImg && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
-            // Prevent file thumbs from appearing in the ss
-            thumbImg->setVisible(false);
-
-            // If you select 'no' for cover art in ss, you'll get the logo stuck in the BG.
-            w.remove(&logoLargeImg);
-
-            // NOTE: when using this variant of the screensaver, it may be best to disable burn-in reduction.
+            //This code only hits if the playing file is not highlighted.
 
             w.append(thumbImg);
-            thumbImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-            thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-            thumbImg->setScale(978, 550);
-            // Hide text info
-            if(audiobarNowPlayingBtn->isVisible())
-                audiobarNowPlayingBtn->setVisible(false);
-        }
+            thumbImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM); // should be bottom, for poster art being of inconsistent size
+            switch(WiiSettings.screensaverArt) {
+                case ART_TOP:
+                    //thumbImg->setPosition(4, -96); // Type Top
+                    thumbImg->setPosition(4, -80);
 
-        if((menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit == 0 && (!thumbImg || !thumbImg->isVisible()) && !audiobarNowPlayingBtn->isVisible() && WiiSettings.screensaverArt < ART_FULL)
-             || !WiiSettings.screensaverArt) {
+                    break;
+                case ART_SIDE:
+                    //thumbImg->setPosition(-189, -16); // Type Side
+                    thumbImg->setPosition(-189, -2);
+
+                    // Only do this once per run?
+                    w.setPosition(208, 170);
+                    break;
+                case ART_FULL:
+                    thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
+                    thumbImg->setScale(448, screenheight-32);
+                    //hide text info
+                    if(audiobarNowPlayingBtn->isVisible())
+                        audiobarNowPlayingBtn->setVisible(false);
+
+                    if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
+                        w.setPosition(586, 170);
+                    } else
+                    w.setPosition(372, 170);
+                    break;
+                case ART_FULL_ALT:
+                    thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
+                    thumbImg->setScale(448, screenheight-32);
+                    //hide text info
+                    if(audiobarNowPlayingBtn->isVisible())
+                        audiobarNowPlayingBtn->setVisible(false);
+
+                    if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
+                        w.setPosition(586, 170);
+                    } else
+                    w.setPosition(372, 170);
+                    break;
+            } // 16:9 messes up width, og 0=T -170=S
+            w.remove(&logoLargeImg);
+            dontdim = true;
+            correctss = true;
+            foundArt = false;
+        } else if (menuCurrent != MENU_BROWSE_VIDEOS){
             w.remove(thumbImg);
-            w.append(&logoLargeImg);
+            if(WiiSettings.screensaverArt < ART_FULL)
+                w.append(&logoLargeImg);
             correctss = false;
         }
-
-        mainWindow = &w;
-        ResumeGui();
-
-        while(1)
-        {
-            //hack for reconnecting audio streams
-        /*  if(waitReload && reloadTimer == 0)
-                reloadTimer = gettime();
-            if(waitReload && loadedFile[0] != 0 && diff_sec(reloadTimer, gettime()) > 6) {
-                waitReload = 0;
-                reloadTimer = 0;
-
-                FindNextFile(true);
-
-                //LoadNewFile();
-                //it keeps crashing but works sometimes.
-
-                //wiiLoadFile(loadedFile, NULL);
-            }*/
-            //if I could just test with a fake button press
-
-
-            threadsleep = 1000*1000*6; // 6 sec
-            if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
-                //VIDEO_WaitVSync();
-            //  threadsleep = 1000*100; //works well, but skippy
-                threadsleep = CONF_GetAspectRatio() == CONF_ASPECT_4_3 ? 1000*56 : 1000*100;
-                //threadsleep = 0;
-            }
-        /*  static vu16* const _vigReg = (vu16*)0xCC002030;
-            if(*_vigReg == 0x120E || *_vigReg == 0x1107) {
-                *_vigReg = 0x1001; //0x1001(30fps), 0x120E(480p60fps) 0x1107(480i60fps)
-            }*/
-        //  thumbImg->draw();
-        //  Menu_Render();
-
-            while(threadsleep > 0)
-            {
-                if(screensaverThreadHalt != 0 && doneSafe)
-                    goto done;
-                usleep(THREAD_SLEEP);
-                threadsleep -= THREAD_SLEEP;
-
-                // For video showcase
-            /*  if(userInput[0].pad.btns_d & PAD_TRIGGER_Z) {
-                    StopMPlayerFile(); // end this song
-                    while(controlledbygui == 2) // wait for song to end
-                        usleep(THREAD_SLEEP);
-                    FindNextFile(true); // find next song
-                } */
-            /*  if(ssUpdateArt) {
-                    streamtitle_changed = 1;
-                    //update_art = true;
-                    ssUpdateArt = false;
-                } */
-            }
-
-        //  for(j=1;j<4;++j)
-            //  audiobarNowPlaying[j]->getTextWidth();
-            int al;
-            int max = 188;
-        /*  for(j=1;j<4;++j) {
-                if(audiobarNowPlaying[j]->getTextWidth() > 185) {
-                    max = audiobarNowPlaying[j]->getTextWidth();
-                    break;
-                } else {
-                    max = 185;
-                    continue;
-                }
-            }*/
-            if(MAX(audiobarNowPlaying[1]->getTextWidth(), audiobarNowPlaying[2]->getTextWidth()) > audiobarNowPlaying[3]->getTextWidth())
-                al = MAX(audiobarNowPlaying[1]->getTextWidth(), audiobarNowPlaying[2]->getTextWidth());
-            else
-                al = audiobarNowPlaying[3]->getTextWidth(); // really grasping at straws here.
-
-            // Detect really long titles/artists/albums
-            for(int j=1;j<4;++j) {
-                if(audiobarNowPlaying[j]->getTextWidth() > 347)
-                    al = 336;
-            }
-            // Current: give me size: 430,507 // Amadeus
-            // Limit:   give me size: 340,347
-
-            if(al > max)
-                max = al;
-
-            int x=0,y=0;
-/*
-            while(x < 30 || x > (screenwidth-w.getWidth()-30))
-                x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
-            while(y < 30 || y > (screenheight-w.getHeight()-30))
-                y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
-*/
-            if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
-                ;
-            } else {
-            if(correctss && WiiSettings.screensaverArt == ART_TOP) {
-                while(x < 30 || x > (screenwidth-max-30))
-                    x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
-                while(y < thumbHeight-72 || y > (screenheight-w.getHeight()-30))
-                    y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
-            } else if(correctss && WiiSettings.screensaverArt == ART_SIDE) {
-                while(x < 210 || x > (screenwidth-max-30))
-                    x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
-                while(y < thumbHeight-172+30 || y > (screenheight-w.getHeight()-30))
-                    y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
-            } else {
-                while(x < 30 || x > (screenwidth-w.getWidth()-30))
-                    x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
-                while(y < 30 || y > (screenheight-w.getHeight()-30))
-                    y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
-            }
-            }
-
-            // Sometimes this happens when it shouldn't, fixit
-            if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit == 0 && !audiobarNowPlayingBtn->isVisible() && WiiSettings.screensaverArt < ART_FULL) {
-                ++logoReset;
-                if(logoReset > 1) {
-                    w.remove(thumbImg);
-                //  if(WiiSettings.screensaverArt != ART_FULL)
-                        w.append(&logoLargeImg);
-                    correctss = false;
-                    logoReset = 0;
-                }
-            } else
-                logoReset = 0; //check if this fixes it.
-
-            if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
-                if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
-                    x = 530;
-                    y = 170;
-                } else {
-                    x = 420;
-                    y = 170;
-                }
-            } else if(WiiSettings.screensaverArt >= ART_FULL && thumbImg != NULL) {
-                x = CONF_GetAspectRatio() == CONF_ASPECT_16_9 ? 586 : 372;
-                y = 170;
-
-                if(WiiSettings.screensaverArt == ART_FULL_ALT)
-                    x = CONF_GetAspectRatio() == CONF_ASPECT_16_9 ? rand() % (750 + 1 - 422) + 422 :
-                            rand() % (440 + 1 - 300) + 300;
-            }
-
-            if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
-                if(!changeDirection)
-                    ++lessPos;
-                else
-                    --lessPos;
-
-                if(audiobarNowPlayingBtn->isVisible())
-                    audiobarNowPlayingBtn->setVisible(false);
-                    //w.remove(audiobarNowPlayingBtn);
-
-                // Hey! This should be a setting
-            //  lessPos = 160;
-
-                //if(lessPos > 2)
-                if(thumbImg)
-                    thumbImg->setVisible(true);
-                w.setPosition(x-lessPos, y);
-            } else
-                w.setPosition(x, y);
-
-            if(WiiSettings.inactivityShutdown > 0 &&
-                !(wiiAudioOnly() && !wiiIsPaused()) &&
-                diff_sec(ssTimer, gettime()) > (u32)(WiiSettings.inactivityShutdown*3600))
-            {
-                ExitRequested = true;
-                ShutdownRequested = true;
-            }
-        }
-done:
-        SuspendGui();
-        w.remove(audiobarNowPlayingBtn);
-
-        //artwork
-        w.remove(thumbImg);
-
-        if(thumbImg) {
-            oldWindow->append(thumbImg);
-            thumbImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
-            thumbImg->setPosition(-33, 91);
-        }
-        dontdim = false;
-        foundArt = false; // doing this in the loop doesn't work right.
-
-        //For video tab ss (banner shift)
-        ssFirst = true;
-        changeDirection = true;
-        lessPos = 0;
-        bannerSSactive = false;
-        ssIsActive = false;
-        if(thumbImg && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
-            thumbImg->setVisible(false);
-        }
-        if(!audiobarNowPlayingBtn->isVisible())
-            audiobarNowPlayingBtn->setVisible(true);
-
-        if(WiiSettings.screensaverArt >= ART_FULL) {
-            if (thumbImg && thumbImg->getWidth() == 256)
-                thumbImg->setScale(256, screenheight-100);
-            else if (thumbImg)
-                thumbImg->setScale(188, screenheight-100);
-
-            if(!audiobarNowPlayingBtn->isVisible() && wiiAudioOnly())
-                audiobarNowPlayingBtn->setVisible(true);
-        }
-
-        // Fixes volume bar covered by artwork.
-        if(menuCurrent == MENU_BROWSE_MUSIC || (menuCurrent == MENU_BROWSE_ONLINEMEDIA &&
-                audiobarNowPlayingBtn->isVisible() && wiiAudioOnly())) {
-            oldWindow->append(audiobar);
-        }
-
-        // Check layer order, dolphin fails disconnecting remote in real-time.
-        //ShowAudioVolumeLevelBar();
-
-        //dynamic themes
-        if(isDynamic) {
-            sprintf(curTheme, "%s", "dynamic");
-            ChangeTheme();
-        }
-
-        if(WiiSettings.screenDim == 1)
-            *HW_VIDIM &= ~1 << 7;
-
-        for(int i=1; i < 4; i++)
-            audiobarNowPlaying[i]->setMaxWidth(screenwidth-460);
-
-        audiobar->append(audiobarNowPlayingBtn);
-        audiobarNowPlayingBtn->setPosition(0, 0);
-        mainWindow = oldWindow;
-        ResumeGui();
-        if(screensaverThreadHalt == 2)
-            break;
     }
-    return NULL;
+
+    if(thumbImg && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
+        // Prevent file thumbs from appearing in the ss
+        thumbImg->setVisible(false);
+
+        // If you select 'no' for cover art in ss, you'll get the logo stuck in the BG.
+        w.remove(&logoLargeImg);
+
+        // NOTE: when using this variant of the screensaver, it may be best to disable burn-in reduction.
+
+        w.append(thumbImg);
+        thumbImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
+        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
+        thumbImg->setScale(978, 550);
+        // Hide text info
+        if(audiobarNowPlayingBtn->isVisible())
+            audiobarNowPlayingBtn->setVisible(false);
+    }
+
+    if((menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit == 0 && (!thumbImg || !thumbImg->isVisible()) && !audiobarNowPlayingBtn->isVisible() && WiiSettings.screensaverArt < ART_FULL)
+         || !WiiSettings.screensaverArt) {
+        w.remove(thumbImg);
+        w.append(&logoLargeImg);
+        correctss = false;
+    }
+
+    mainWindow = &w;
+    screensaver->open = true;
+    screensaver->lastMove = gettime();
+}
+
+// a new place for it, or the banners' next step
+static void MoveScreensaver()
+{
+    GuiWindow &w = screensaver->w;
+    GuiImage &logoLargeImg = screensaver->logoLargeImg;
+    bool &correctss = screensaver->correctss;
+    int &logoReset = screensaver->logoReset;
+
+    //  for(j=1;j<4;++j)
+    //  audiobarNowPlaying[j]->getTextWidth();
+    int al;
+    int max = 188;
+    /*  for(j=1;j<4;++j) {
+        if(audiobarNowPlaying[j]->getTextWidth() > 185) {
+            max = audiobarNowPlaying[j]->getTextWidth();
+            break;
+        } else {
+            max = 185;
+            continue;
+        }
+    }*/
+    if(MAX(audiobarNowPlaying[1]->getTextWidth(), audiobarNowPlaying[2]->getTextWidth()) > audiobarNowPlaying[3]->getTextWidth())
+        al = MAX(audiobarNowPlaying[1]->getTextWidth(), audiobarNowPlaying[2]->getTextWidth());
+    else
+        al = audiobarNowPlaying[3]->getTextWidth(); // really grasping at straws here.
+
+    // Detect really long titles/artists/albums
+    for(int j=1;j<4;++j) {
+        if(audiobarNowPlaying[j]->getTextWidth() > 347)
+            al = 336;
+    }
+    // Current: give me size: 430,507 // Amadeus
+    // Limit:   give me size: 340,347
+
+    if(al > max)
+        max = al;
+
+    int x=0,y=0;
+/*
+    while(x < 30 || x > (screenwidth-w.getWidth()-30))
+        x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
+    while(y < 30 || y > (screenheight-w.getHeight()-30))
+        y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
+*/
+    if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
+        ;
+    } else {
+    if(correctss && WiiSettings.screensaverArt == ART_TOP) {
+        while(x < 30 || x > (screenwidth-max-30))
+            x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
+        while(y < thumbHeight-72 || y > (screenheight-w.getHeight()-30))
+            y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
+    } else if(correctss && WiiSettings.screensaverArt == ART_SIDE) {
+        while(x < 210 || x > (screenwidth-max-30))
+            x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
+        while(y < thumbHeight-172+30 || y > (screenheight-w.getHeight()-30))
+            y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
+    } else {
+        while(x < 30 || x > (screenwidth-w.getWidth()-30))
+            x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
+        while(y < 30 || y > (screenheight-w.getHeight()-30))
+            y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
+    }
+    }
+
+    // Sometimes this happens when it shouldn't, fixit
+    if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit == 0 && !audiobarNowPlayingBtn->isVisible() && WiiSettings.screensaverArt < ART_FULL) {
+        ++logoReset;
+        if(logoReset > 1) {
+            w.remove(thumbImg);
+        //  if(WiiSettings.screensaverArt != ART_FULL)
+                w.append(&logoLargeImg);
+            correctss = false;
+            logoReset = 0;
+        }
+    } else
+        logoReset = 0; //check if this fixes it.
+
+    if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
+        if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
+            x = 530;
+            y = 170;
+        } else {
+            x = 420;
+            y = 170;
+        }
+    } else if(WiiSettings.screensaverArt >= ART_FULL && thumbImg != NULL) {
+        x = CONF_GetAspectRatio() == CONF_ASPECT_16_9 ? 586 : 372;
+        y = 170;
+
+        if(WiiSettings.screensaverArt == ART_FULL_ALT)
+            x = CONF_GetAspectRatio() == CONF_ASPECT_16_9 ? rand() % (750 + 1 - 422) + 422 :
+                    rand() % (440 + 1 - 300) + 300;
+    }
+
+    if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
+        if(!changeDirection)
+            ++lessPos;
+        else
+            --lessPos;
+
+        if(audiobarNowPlayingBtn->isVisible())
+            audiobarNowPlayingBtn->setVisible(false);
+            //w.remove(audiobarNowPlayingBtn);
+
+        // Hey! This should be a setting
+    //  lessPos = 160;
+
+        //if(lessPos > 2)
+        if(thumbImg)
+            thumbImg->setVisible(true);
+        w.setPosition(x-lessPos, y);
+    } else
+        w.setPosition(x, y);
+
+    if(WiiSettings.inactivityShutdown > 0 &&
+        !(wiiAudioOnly() && !wiiIsPaused()) &&
+        diff_sec(ssTimer, gettime()) > (u32)(WiiSettings.inactivityShutdown*3600))
+    {
+        ExitRequested = true;
+        ShutdownRequested = true;
+    }
+}
+
+// only from the GUI's thread, or with it halted
+static void CloseScreensaver()
+{
+    if(!screensaver || !screensaver->open)
+        return;
+
+    screensaver->open = false;
+
+    GuiWindow &w = screensaver->w;
+    GuiWindow *oldWindow = screensaver->oldWindow;
+
+    w.remove(audiobarNowPlayingBtn);
+
+    //artwork
+    w.remove(thumbImg);
+
+    if(thumbImg) {
+        oldWindow->append(thumbImg);
+        thumbImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
+        thumbImg->setPosition(-33, 91);
+    }
+    dontdim = false;
+    foundArt = false; // doing this in the loop doesn't work right.
+
+    //For video tab ss (banner shift)
+    ssFirst = true;
+    changeDirection = true;
+    lessPos = 0;
+    bannerSSactive = false;
+    ssIsActive = false;
+    if(thumbImg && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
+        thumbImg->setVisible(false);
+    }
+    if(!audiobarNowPlayingBtn->isVisible())
+        audiobarNowPlayingBtn->setVisible(true);
+
+    if(WiiSettings.screensaverArt >= ART_FULL) {
+        if (thumbImg && thumbImg->getWidth() == 256)
+            thumbImg->setScale(256, screenheight-100);
+        else if (thumbImg)
+            thumbImg->setScale(188, screenheight-100);
+
+        if(!audiobarNowPlayingBtn->isVisible() && wiiAudioOnly())
+            audiobarNowPlayingBtn->setVisible(true);
+    }
+
+    // Fixes volume bar covered by artwork.
+    if(menuCurrent == MENU_BROWSE_MUSIC || (menuCurrent == MENU_BROWSE_ONLINEMEDIA &&
+            audiobarNowPlayingBtn->isVisible() && wiiAudioOnly())) {
+        oldWindow->append(audiobar);
+    }
+
+    // Check layer order, dolphin fails disconnecting remote in real-time.
+    //ShowAudioVolumeLevelBar();
+
+    //dynamic themes
+    if(isDynamic) {
+        sprintf(curTheme, "%s", "dynamic");
+        ChangeTheme();
+    }
+
+    if(WiiSettings.screenDim == 1)
+        *HW_VIDIM &= ~1 << 7;
+
+    for(int i=1; i < 4; i++)
+        audiobarNowPlaying[i]->setMaxWidth(screenwidth-460);
+
+    audiobar->append(audiobarNowPlayingBtn);
+    audiobarNowPlayingBtn->setPosition(0, 0);
+    mainWindow = oldWindow;
+}
+
+// once a frame
+static void UpdateScreensaver()
+{
+    if(!screensaver || !screensaver->open)
+        return;
+
+    if(screensaverHalt)
+    {
+        CloseScreensaver();
+        return;
+    }
+
+    u32 delay = 1000*1000*6; // 6 sec
+    if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0)
+        delay = CONF_GetAspectRatio() == CONF_ASPECT_4_3 ? 1000*56 : 1000*100;
+
+    if(diff_usec(screensaver->lastMove, gettime()) < delay)
+        return;
+
+    MoveScreensaver();
+    screensaver->lastMove = gettime();
 }
 
 static void DrawRect(int x, int y, int w, int h, PixelColor color)
@@ -983,35 +978,39 @@ static bool isLoadingFile = false;
 
 static void CloseCreditsWindow();
 
-static void ResumeScreensaverThread()
+static void StartScreensaver()
 {
-    if(screensaverthread == LWP_THREAD_NULL || guiShutdown)
+    if(!screensaver || guiShutdown)
         return;
     //else if(menuCurrent > MENU_BROWSE_ONLINEMEDIA)
     //  return;
     else if(isLoadingFile)
         return;
 
-    // quick fade for ss
-    if(screensaverThreadHalt) {
-        for(int i = 0; i <= 255; i += 25)
-        {
-            mainWindow->draw();
-            DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
-            Menu_Render();
-        }
-        // the screensaver takes the menu's widgets, and ends on the menu
-        CloseCreditsWindow();
-        Menu_ClearBuffers();
-        // Solution for screensaverThreadHalt not always being accurate.
-        ssIsActive = true;
-        // Avoid undefined behavior by forcing setting off.
-        if(!WiiSettings.screensaverArt)
-            WiiSettings.bannerLimit = 0;
+    if(screensaver->open)
+    {
+        screensaverHalt = 0;
+        return;
     }
 
-    screensaverThreadHalt = 0;
-    LWP_ResumeThread(screensaverthread);
+    // quick fade for ss
+    for(int i = 0; i <= 255; i += 25)
+    {
+        mainWindow->draw();
+        DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
+        Menu_Render();
+    }
+    // the screensaver takes the menu's widgets, and ends on the menu
+    CloseCreditsWindow();
+    Menu_ClearBuffers();
+    // Solution for screensaverHalt not always being accurate.
+    ssIsActive = true;
+    // Avoid undefined behavior by forcing setting off.
+    if(!WiiSettings.screensaverArt)
+        WiiSettings.bannerLimit = 0;
+
+    screensaverHalt = 0;
+    OpenScreensaver();
 }
 
 static bool videoPaused;
@@ -1266,7 +1265,7 @@ static void TabBarInput()
         int menu = NextTab(CurrentTab(), dir);
         if(menu == TAB_LOGO)
             menu = NextTab(menu, dir);
-        if(dir && screensaverThreadHalt != 0)
+        if(dir && screensaverHalt != 0)
             ChangeMenu(menu);
         return;
     }
@@ -1298,7 +1297,7 @@ static void TabBarInput()
         // GC controller can crash if screensaver is active.
         if(tabHighlight == TAB_LOGO)
             ShowCredits();
-        else if(tabHighlight != CurrentTab() && screensaverThreadHalt != 0)
+        else if(tabHighlight != CurrentTab() && screensaverHalt != 0)
             ChangeMenu(tabHighlight);
         else
             HighlightTab(-1);
@@ -1375,6 +1374,7 @@ static void DrawDimmedMenu(int dim)
  * Returns false once the app is leaving, after the fade to black.
  ***************************************************************************/
 static void UpdateProgress();
+static void UpdateScreensaver();
 static void UpdateCredits();
 
 static bool UpdateGui()
@@ -1385,7 +1385,7 @@ static bool UpdateGui()
         bannerTimer = 14;
 
     //Tiled rendering might be out of the question pero que tal para el screensaver??
-    //if(!screensaverThreadHalt) {
+    //if(!screensaverHalt) {
     //if(ssIsActive && menuCurrent == MENU_BROWSE_VIDEOS) { //works well to avoid rare crash in music tab.
     if(CONF_GetAspectRatio() == CONF_ASPECT_16_9 && ssIsActive) {
     if(vmode->fbWidth == 640) {
@@ -1448,8 +1448,8 @@ else
     if(ssTimer_2 == 0)
         ssTimer_2 = gettime();
 
-    if((ssFirst && !screensaverThreadHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) ||
-      (!screensaverThreadHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0 &&
+    if((ssFirst && !screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) ||
+      (!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0 &&
          diff_sec(ssTimer_2, gettime()) > bannerTimer)) {
         //cnt_tes++;
         //printf("disIs: %d", cnt_tes);
@@ -1462,36 +1462,22 @@ else
 
             //don't bother triggering the first fade
             if(ssFirst) {
-                doneSafe = true;
                 break;
             }
 
             if(CONF_GetAspectRatio() != CONF_ASPECT_16_9) {
                 for(i = ssFirst ? 255 : 0; i <= 255; i += 15)
                 {
-                    doneSafe = false;
                     mainWindow->draw();
                     DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
                     Menu_Render();
                 }
-                doneSafe = true;
                 break;
             }
 
-            doneSafe = false;
             Menu_RenderTiled(DrawDimmedMenu, i);
         }
-        doneSafe = true;
 
-        //old fade-out effect
-    /*  for(i = ssFirst ? 255 : 0; i <= 255; i += 15)
-        {
-            doneSafe = false;
-            mainWindow->draw();
-            DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
-            Menu_Render();
-        }
-        doneSafe = true; */
         // Avoid burn-in reduction to work in video tab ss.
         dontdim = true;
 
@@ -1517,7 +1503,7 @@ else
         if(ssTimer != 0)
         {
             ssTimer = 0;
-            screensaverThreadHalt = 1;
+            screensaverHalt = 1;
         }
     }
     else if(!slideshow)
@@ -1526,7 +1512,7 @@ else
             ssTimer = gettime();
 
         if(diff_sec(ssTimer, gettime()) > (u32)(WiiSettings.screensaverDelay-60)) //-50 for quick test
-            ResumeScreensaverThread();
+            StartScreensaver();
         if(WiiSettings.screenDim == 1 && !dontdim) {
             if(diff_sec(ssTimer, gettime()) > (u32)(WiiSettings.screensaverDelay-60+4)) {
                 *HW_VIDIM |= 1 << 7; // Enable dimming
@@ -1570,11 +1556,11 @@ else
 
     if(PadDown(INPUT_BTN_HOME))
         ExitRequested = true; // exit program
-        //ResumeScreensaverThread(); // for quicker testing
+        //StartScreensaver(); // for quicker testing
 
     if(ExitRequested)
     {
-        if(screensaverThreadHalt) {
+        if(screensaverHalt) {
             for(i = 0; i <= 255; i += 15)
             {
                 mainWindow->draw();
@@ -1604,8 +1590,9 @@ else
         return false;
     }
 
-    UpdateCredits();
     UpdateProgress();
+    UpdateScreensaver();
+    UpdateCredits();
 
     return true;
 }
@@ -2160,13 +2147,16 @@ static void UpdateProgress()
         if(diff_usec(progressSince, gettime()) < 400000)
             return;
 
+        // it goes over the menu, not the screensaver
+        screensaverHalt = 1;
+        CloseScreensaver();
         OpenProgressWindow(type);
     }
 
     if(ssTimer != 0) //avoind the screensaver, it causes weird glitches
     {
         ssTimer = 0;
-        screensaverThreadHalt = 1;
+        screensaverHalt = 1;
     }
 
     progressWindow->update();
@@ -3142,7 +3132,7 @@ static void *ThumbThread (void *arg)
 
             SuspendGui();
             //Only enable this if fades are off
-            if(!cover_fade || !screensaverThreadHalt) {
+            if(!cover_fade || !screensaverHalt) {
                 thumbImg->setVisible(false);
                 thumbImg->setImage(NULL);
             }
@@ -3150,7 +3140,7 @@ static void *ThumbThread (void *arg)
 
             if(thumb)
             {
-                if(cover_fade != 0 && screensaverThreadHalt) {
+                if(cover_fade != 0 && screensaverHalt) {
                     thumbImg->setEffect(EFFECT::FADE, -cover_fade);
                     // If the images load fast enough, the fade is useless
                     do {
@@ -3378,19 +3368,19 @@ static void *ThumbThread (void *arg)
                             thumbImg->setScale(188, screenheight-100);
 
                         //Fade in effect makes scrolling through art not flashy
-                        if(cover_fade != 0 && screensaverThreadHalt)
+                        if(cover_fade != 0 && screensaverHalt)
                             thumbImg->setEffect(EFFECT::FADE, cover_fade);
 
                         //For ss set to full
-                        if((!screensaverThreadHalt && WiiSettings.screensaverArt >= ART_FULL) ||
-                            (!screensaverThreadHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0)) {
+                        if((!screensaverHalt && WiiSettings.screensaverArt >= ART_FULL) ||
+                            (!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0)) {
                             thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
                             thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
                             thumbImg->setScale(448, screenheight-32);
                         }
 
                         //Video tab screensaver = banners
-                        if(!screensaverThreadHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
+                        if(!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
                             thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
                             thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
                             thumbImg->setScale(978, 550);
@@ -3419,7 +3409,7 @@ static void *ThumbThread (void *arg)
                         thumbHeight *= thumbImg->getScaleY();
                         //banner ss, I think this was to avoid a glitch
                         //but it makes the banner ss black screen unless cover art is loaded.
-                    //  if(!screensaverThreadHalt && menuCurrent == MENU_BROWSE_VIDEOS)
+                    //  if(!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS)
                     //      ;
                     //  else
                         thumbImg->setVisible(true);
@@ -7879,7 +7869,7 @@ static void AudioNowPlayingCallback(void *ptr)
     }
     else
     {
-        if((!audiobarNowPlayingBtn->isVisible() && WiiSettings.screensaverArt >= ART_FULL && !screensaverThreadHalt) ||
+        if((!audiobarNowPlayingBtn->isVisible() && WiiSettings.screensaverArt >= ART_FULL && !screensaverHalt) ||
                 menuCurrent == MENU_BROWSE_VIDEOS)
             audiobarNowPlayingBtn->setVisible(false);
         else
@@ -8781,30 +8771,17 @@ static void StartGuiThreads()
 
     if(progressLock == LWP_MUTEX_NULL)
         LWP_MutexInit(&progressLock, false);
-    screensaverThreadHalt = 1;
+
+    screensaver = new Screensaver();
+    screensaverHalt = 1;
     creditsRequested = false;
 
     LWP_CreateThread (&guithread, GuiThread, NULL, guistack, GSTACK, 60);
-    LWP_CreateThread (&screensaverthread, ScreensaverThread, NULL, screensaverstack, GUITH_STACK, 60);
 }
 
 static void StopGuiThreads()
 {
     showProgress = 0;
-
-    screensaverThreadHalt = 2;
-
-    if(screensaverthread != LWP_THREAD_NULL)
-    {
-        while(!LWP_ThreadIsSuspended(screensaverthread))
-            usleep(THREAD_SLEEP);
-
-        LWP_ResumeThread (screensaverthread);
-
-        // wait for thread to finish
-        LWP_JoinThread(screensaverthread, NULL);
-        screensaverthread = LWP_THREAD_NULL;
-    }
 
     guiHalt = 2;
 
@@ -8819,7 +8796,12 @@ static void StopGuiThreads()
     }
 
     CloseProgressWindow();
+    CloseScreensaver();
     CloseCreditsWindow();
+
+    screensaverHalt = 1;
+    delete screensaver;
+    screensaver = NULL;
 }
 
 /****************************************************************************

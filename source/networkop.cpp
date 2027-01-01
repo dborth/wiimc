@@ -24,6 +24,7 @@
 #include "utils/gettext.h"
 #include "libgui/Gui.h"
 #include "utils/3ds.h"
+#include "worker.h"
 
 extern bool want3DS;
 
@@ -260,7 +261,7 @@ bool InitializeNetwork(bool silent)
         StartNetworkThread();
 
         while (!LWP_ThreadIsSuspended(networkthread) && !cancelNetworkInit)
-            usleep(50 * 1000);
+            GuiFrame();
 
         StopNetworkThread();
 
@@ -279,7 +280,7 @@ void CloseShare(int num)
     sprintf(devName, "smb%d", num);
 
     if(networkShareInit[num-1])
-        smbClose(devName);
+        RunWithGuiUpdates([&]() { smbClose(devName); });
     networkShareInit[num-1] = false;
 }
 
@@ -327,9 +328,12 @@ ConnectShare (int num, bool silent)
         if(!silent)
             ShowAction ("Connecting to network share...");
 
-        if(smbInitDevice(mountpoint, WiiSettings.smbConf[num-1].user, WiiSettings.smbConf[num-1].pwd,
-                    WiiSettings.smbConf[num-1].share, WiiSettings.smbConf[num-1].ip))
-            networkShareInit[num-1] = true;
+        RunWithGuiUpdates([&]()
+        {
+            if(smbInitDevice(mountpoint, WiiSettings.smbConf[num-1].user, WiiSettings.smbConf[num-1].pwd,
+                        WiiSettings.smbConf[num-1].share, WiiSettings.smbConf[num-1].ip))
+                networkShareInit[num-1] = true;
+        });
 
         if(networkShareInit[num-1] || silent)
             break;
@@ -356,7 +360,7 @@ void CloseFTP(int num)
     sprintf(devName, "ftp%d", num);
 
     if(ftpInit[num-1])
-        ftpClose(devName);
+        RunWithGuiUpdates([&]() { ftpClose(devName); });
     ftpInit[num-1] = false;
 }
 
@@ -404,12 +408,15 @@ ConnectFTP (int num, bool silent)
         if(!silent)
             ShowAction ("Connecting to FTP site...");
 
-        if(ftpInitDevice(mountpoint, WiiSettings.ftpConf[num-1].user,
-            WiiSettings.ftpConf[num-1].pwd, WiiSettings.ftpConf[num-1].folder,
-            WiiSettings.ftpConf[num-1].ip, WiiSettings.ftpConf[num-1].port, WiiSettings.ftpConf[num-1].passive))
+        RunWithGuiUpdates([&]()
         {
-            ftpInit[num-1] = true;
-        }
+            if(ftpInitDevice(mountpoint, WiiSettings.ftpConf[num-1].user,
+                WiiSettings.ftpConf[num-1].pwd, WiiSettings.ftpConf[num-1].folder,
+                WiiSettings.ftpConf[num-1].ip, WiiSettings.ftpConf[num-1].port, WiiSettings.ftpConf[num-1].passive))
+            {
+                ftpInit[num-1] = true;
+            }
+        });
         if(!silent)
             CancelAction();
     }

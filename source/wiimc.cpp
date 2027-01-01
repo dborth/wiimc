@@ -34,6 +34,7 @@
 #include "wiimc.h"
 #include "settings.h"
 #include "youtube.h"
+#include "worker.h"
 
 char MPLAYER_DATADIR[512];
 char MPLAYER_CONFDIR[512];
@@ -459,7 +460,7 @@ extern "C" bool FindNextFile(bool load)
         // wait for directory parsing to finish (to find subtitles)
         // Needs testing
         while(WiiSettings.subtitleVisibility && !ParseDone())
-            usleep(100);
+            GuiFrame();
 
         char *partitionlabel = GetPartitionLabel(loadedFile);
 
@@ -638,7 +639,7 @@ void LoadMPlayerFile()
 
     // wait for previous file to end
     while(controlledbygui == 2)
-        usleep(100);
+        GuiFrame();
 
     char *partitionlabel;
     char ext[7];
@@ -706,7 +707,7 @@ void LoadMPlayerFile()
 
     // wait for directory parsing to finish (to find subtitles)
     while(WiiSettings.subtitleVisibility && !ParseDone())
-        usleep(100);
+        GuiFrame();
 
     // A video from RiiTube's YouTube lists: ask YouTube for its link here,
     // which starts at once, and keep RiiTube's link if YouTube refuses.
@@ -725,7 +726,12 @@ void LoadMPlayerFile()
         else
         {
             ytlink = (char *)malloc(4096);
-            if(ytlink && !YouTubeResolve(ytid, ytlink, 4096, NULL, 0))
+            bool resolved = false;
+
+            if(ytlink)
+                RunWithGuiUpdates([&]() { resolved = YouTubeResolve(ytid, ytlink, 4096, NULL, 0); });
+
+            if(!resolved)
             {
                 free(ytlink);
                 ytlink = NULL;
@@ -746,7 +752,7 @@ void LoadMPlayerFile()
     free(ytlink);
 
     while(controlledbygui != 0)
-        usleep(100);
+        GuiFrame();
 }
 
 void ResumeMPlayerFile()
@@ -1093,6 +1099,8 @@ int main(int argc, char *argv[])
 
     usleep(200);
 
+    StartWorkerThread();
+
     // create GUI thread
     while(1)
     {
@@ -1107,6 +1115,7 @@ int main(int argc, char *argv[])
     }
 
     // application exiting
+    StopWorkerThread();
     SuspendDeviceThread();
     SuspendParseThread();
     StopGX();

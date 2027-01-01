@@ -501,8 +501,9 @@ void SuspendGui()
 /****************************************************************************
  * GuiFrame
  *
- * Called by the main thread on each pass of a loop that waits on the GUI.
- * GuiThread draws, so there is nothing to do here but let it run.
+ * Called on each pass of a loop that waits, mostly on the main thread; waits
+ * also reached from other threads use it too. GuiThread draws, so there is
+ * nothing to do here but let it run.
  ***************************************************************************/
 void GuiFrame()
 {

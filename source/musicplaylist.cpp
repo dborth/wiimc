@@ -18,6 +18,7 @@
 #include "fileop.h"
 #include "utils/mem2_manager.h"
 #include "utils/gettext.h"
+#include "worker.h"
 
 extern "C" {
 #include "playtree.h"
@@ -350,7 +351,7 @@ static int MusicSortCallback(const void *f1, const void *f2)
  *
  * Adds all music files in the specified folder to the playlist
  ***************************************************************************/
-static bool EnqueueFolder(char * path, int silent)
+static bool EnqueueFolder(char * path)
 {
     char *filepath;
     struct stat filestat;
@@ -358,15 +359,7 @@ static bool EnqueueFolder(char * path, int silent)
     DIR *dir = opendir(path);
 
     if(dir == NULL)
-    {
-        if(!silent)
-        {
-            char msg[1024];
-            snprintf(msg, sizeof(msg), "%s %s", gettext("Error opening"), path);
-            ErrorPrompt(msg);
-        }
         return false;
-    }
 
     filepath = (char*)mem2_malloc((MAXPATHLEN+1)*sizeof(char), MEM2_BROWSER);
     if(!filepath) return false;
@@ -390,7 +383,7 @@ static bool EnqueueFolder(char * path, int silent)
 #endif
         if(S_ISDIR(filestat.st_mode))
         {
-            if(!EnqueueFolder(filepath, SILENT))
+            if(!EnqueueFolder(filepath))
                 break;
         }
     }
@@ -447,7 +440,19 @@ bool MusicPlaylistEnqueue(BROWSERENTRY *index)
         index->icon = ICON_FILE_CHECKED;
 
     if(index->type == TYPE_FOLDER)
-        return EnqueueFolder(fullpath, NOTSILENT);
+    {
+        bool added = false;
+
+        RunWithGuiUpdates([&]() { added = EnqueueFolder(fullpath); });
+
+        if(!added)
+        {
+            char msg[1024];
+            snprintf(msg, sizeof(msg), "%s %s", gettext("Error opening"), fullpath);
+            ErrorPrompt(msg);
+        }
+        return added;
+    }
 
     if(EnqueueFile(fullpath) == 1)
         return true;

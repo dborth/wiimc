@@ -50,6 +50,7 @@ extern "C" {
 #include "libgui/Gui.h"
 #include "utils/http.h"
 #include "utils/gettext.h"
+#include "worker.h"
 
 #define PARSESTACK (32*1024)
 #define DEVICESTACK (32*1024)
@@ -134,7 +135,7 @@ static void StartUSBWake()
 static void WaitUSBWake()
 {
     while(usbWaking)
-        usleep(10000);
+        GuiFrame();
 }
 
 static void * devicecallback (void *arg)
@@ -296,7 +297,7 @@ void SuspendDeviceThread()
 
     // wait for thread to finish
     while(!LWP_ThreadIsSuspended(devicethread))
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 }
 
 /****************************************************************************
@@ -347,7 +348,7 @@ void SuspendParseThread()
         return;
 
     while(!LWP_ThreadIsSuspended(parsethread))
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 }
 
 /****************************************************************************
@@ -1006,8 +1007,11 @@ static bool MountPartitions(int device, int silent)
 
     while(retry)
     {
-        if(FindPartitions(device) > 0)
-            mounted = true;
+        RunWithGuiUpdates([&]()
+        {
+            if(FindPartitions(device) > 0)
+                mounted = true;
+        });
 
         if(mounted || silent)
             break;
@@ -1039,8 +1043,11 @@ static bool Remount(int device, int silent)
     // unmount
     if(isInserted[device])
     {
-        UnmountPartitions(device);
-        disc->shutdown(disc);
+        RunWithGuiUpdates([&]()
+        {
+            UnmountPartitions(device);
+            disc->shutdown(disc);
+        });
 
         if(strlen(loadedFile) > 3 && strncmp(loadedFile, prefix[device], strlen(prefix[device])) == 0)
         {
@@ -1055,13 +1062,16 @@ static bool Remount(int device, int silent)
 
     bool mounted = false;
 
-    usleep(250000); // 1/4 sec
-
-    if(disc->startup(disc) && disc->isInserted(disc))
+    RunWithGuiUpdates([&]()
     {
-        mounted = true;
-        MountPartitions(device, SILENT);
-    }
+        usleep(250000); // 1/4 sec
+
+        if(disc->startup(disc) && disc->isInserted(disc))
+        {
+            mounted = true;
+            MountPartitions(device, SILENT);
+        }
+    });
 
     if(!silent)
         CancelAction();
@@ -1156,14 +1166,22 @@ static bool MountDVD(bool silent)
         if(!silent)
             ShowAction("Loading DVD...");
 
-        if(!dvd->isInserted(dvd))
+        bool inserted = false;
+
+        RunWithGuiUpdates([&]()
+        {
+            inserted = dvd->isInserted(dvd);
+            mounted = inserted && ISO9660_Mount("dvd", dvd);
+        });
+
+        if(!inserted)
         {
             if(silent)
                 break;
 
             retry = ErrorPromptRetry("No disc inserted!");
         }
-        else if(!ISO9660_Mount("dvd", dvd))
+        else if(!mounted)
         {
             if(silent)
                 break;
@@ -1172,7 +1190,6 @@ static bool MountDVD(bool silent)
         }
         else
         {
-            mounted = true;
             dvdLastUsed = gettime();
             break;
         }
@@ -2083,7 +2100,7 @@ ParseDirectory(bool waitParse)
     // open the directory
     while(dirHandle == NULL && retry == 1)
     {
-        dirHandle = opendir(browser.dir);
+        RunWithGuiUpdates([]() { dirHandle = opendir(browser.dir); });
 
         if(dirHandle == NULL)
         {
@@ -2107,21 +2124,24 @@ ParseDirectory(bool waitParse)
     // if we can't open the dir, try higher levels
     if (dirHandle == NULL)
     {
-        char * devEnd = strrchr(browser.dir, '/');
-
-        while(!IsDeviceRoot(browser.dir))
+        RunWithGuiUpdates([]()
         {
-            devEnd[0] = 0; // strip slash
-            devEnd = strrchr(browser.dir, '/');
+            char * devEnd = strrchr(browser.dir, '/');
 
-            if(devEnd == NULL)
-                break;
+            while(!IsDeviceRoot(browser.dir))
+            {
+                devEnd[0] = 0; // strip slash
+                devEnd = strrchr(browser.dir, '/');
 
-            devEnd[1] = 0; // strip remaining file listing
-            dirHandle = opendir(browser.dir);
-            if (dirHandle)
-                break;
-        }
+                if(devEnd == NULL)
+                    break;
+
+                devEnd[1] = 0; // strip remaining file listing
+                dirHandle = opendir(browser.dir);
+                if (dirHandle)
+                    break;
+            }
+        });
     }
 
     if(dirHandle == NULL)
@@ -2152,13 +2172,13 @@ ParseDirectory(bool waitParse)
     // start parsing
     parseHalt = 0;
     findLoadedFile = 1;
-    ParseDirEntries(); // index first 20 entries
+    RunWithGuiUpdates([]() { ParseDirEntries(); }); // index first 20 entries
     ResumeParseThread(); // index remaining entries
 
     if(waitParse) // wait for complete parsing
     {
         ShowAction("Loading...");
-        while(!LWP_ThreadIsSuspended(parsethread)) usleep(THREAD_SLEEP);
+        while(!LWP_ThreadIsSuspended(parsethread)) GuiFrame();
         CancelAction();
     }
 
@@ -2461,7 +2481,7 @@ int ParsePlaylistFile()
     // if this file has no extension, try parsing it as a plx anyway
     if(ext[0] == 0 || strcmp(ext, "plx") == 0)
     {
-        res = ParsePLXPlaylist();
+        RunWithGuiUpdates([&]() { res = ParsePLXPlaylist(); });
 
         switch(res)
         {
@@ -2488,7 +2508,9 @@ int ParsePlaylistFile()
     }
 
     // allow MPlayer to try parsing the file
-    play_tree_t * list = parse_playlist_file(browser.dir);
+    play_tree_t * list = NULL;
+
+    RunWithGuiUpdates([&]() { list = parse_playlist_file(browser.dir); });
 
     if(!list)
     {
@@ -2882,7 +2904,41 @@ size_t LoadFile (char * buffer, size_t buffersize, char *filepath, bool silent)
         if(!ChangeInterface(filepath, silent))
             break;
 
-        file = fopen (filepath, "rb");
+        RunWithGuiUpdates([&]()
+        {
+            file = fopen (filepath, "rb");
+
+            if(!file)
+                return;
+
+            fseeko(file,0,SEEK_END);
+            loadSize = ftello(file);
+            fseeko(file,0,SEEK_SET);
+
+            if(loadSize < buffersize)
+            {
+                while(!feof(file))
+                {
+                    if(!silent)
+                        ShowProgress ("Loading...", loadOffset, loadSize);
+                    readsize = fread (buffer + loadOffset, 1, 4096, file); // read in next chunk
+
+                    if(readsize <= 0)
+                        break; // reading finished (or failed)
+
+                    loadOffset += readsize;
+
+                    if(cancelFileLoad)
+                    {
+                        cancelFileLoad = false;
+                        loadOffset = 0;
+                        break;
+                    }
+                }
+            }
+            fclose (file);
+            loadSize = loadOffset;
+        });
 
         if(!file)
         {
@@ -2893,33 +2949,6 @@ size_t LoadFile (char * buffer, size_t buffersize, char *filepath, bool silent)
             continue;
         }
 
-        fseeko(file,0,SEEK_END);
-        loadSize = ftello(file);
-        fseeko(file,0,SEEK_SET);
-
-        if(loadSize < buffersize)
-        {
-            while(!feof(file))
-            {
-                if(!silent)
-                    ShowProgress ("Loading...", loadOffset, loadSize);
-                readsize = fread (buffer + loadOffset, 1, 4096, file); // read in next chunk
-
-                if(readsize <= 0)
-                    break; // reading finished (or failed)
-
-                loadOffset += readsize;
-
-                if(cancelFileLoad)
-                {
-                    cancelFileLoad = false;
-                    loadOffset = 0;
-                    break;
-                }
-            }
-        }
-        fclose (file);
-        loadSize = loadOffset;
         retry = 0;
 
         if(!silent)
@@ -2966,7 +2995,23 @@ size_t SaveFile (char * buffer, char *filepath, size_t datasize, bool silent)
         if(!ChangeInterface(filepath, silent))
             break;
 
-        file = fopen (filepath, "wb");
+        RunWithGuiUpdates([&]()
+        {
+            file = fopen (filepath, "wb");
+
+            if(!file)
+                return;
+
+            while(written < datasize)
+            {
+                if(datasize - written > 4096) nextwrite=4096;
+                else nextwrite = datasize-written;
+                writesize = fwrite (buffer+written, 1, nextwrite, file);
+                if(writesize != nextwrite) break; // write failure
+                written += writesize;
+            }
+            fclose (file);
+        });
 
         if(!file)
         {
@@ -2976,15 +3021,6 @@ size_t SaveFile (char * buffer, char *filepath, size_t datasize, bool silent)
             retry = ErrorPromptRetry("Error creating file!");
             continue;
         }
-        while(written < datasize)
-        {
-            if(datasize - written > 4096) nextwrite=4096;
-            else nextwrite = datasize-written;
-            writesize = fwrite (buffer+written, 1, nextwrite, file);
-            if(writesize != nextwrite) break; // write failure
-            written += writesize;
-        }
-        fclose (file);
 
         if(written != datasize) written = 0;
 

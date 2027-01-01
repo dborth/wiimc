@@ -62,9 +62,6 @@ u32 getipbyname(char *domain)
 }
 
 #define THREAD_SLEEP    200
-#define GSTACK          (32768)
-
-static u8 guistack[GSTACK] ATTRIBUTE_ALIGN (32);
 
 extern char streamtitle[128]; // ICY data (http.c)
 extern char streamurl[128]; // ICY data (http.c)
@@ -279,15 +276,17 @@ static int menuUndo = MENU_BROWSE_VIDEOS;
 static int netEditIndex = 0; // current index of FTP/SMB share being edited
 
 // threads
-static lwp_t guithread = LWP_THREAD_NULL;
 static lwp_t thumbthread = LWP_THREAD_NULL;
 
 static int screensaverHalt = 0;
 static bool creditsRequested = false;
 static int thumbThreadHalt = 0;
 
-static int guiHalt = 0;
-static bool guiShutdown = true;
+static bool guiShutdown = true; // the menu loops are to unwind
+static bool guiStarted = false; // the menus have the display
+static bool guiShown = false; // and their frames are drawn
+static bool inFrame = false;
+static volatile bool displayRequested = false; // by MPlayer
 static volatile int showProgress = 0; // 1: progress bar, 2: throbber
 static u64 progressSince = 0; // when this kind of progress was asked for
 static u32 progressSerial = 0; // changes when the window has to be replaced
@@ -469,64 +468,36 @@ static void ChangeMenuDVD(void *ptr) { ChangeMenu(ptr, MENU_DVD); }
 static void ChangeMenuOnline(void *ptr) { ChangeMenu(ptr, MENU_BROWSE_ONLINEMEDIA); }
 static void ChangeMenuSettings(void *ptr) { ChangeMenu(ptr, MENU_SETTINGS); }
 
-/****************************************************************************
- * ResumeGui
- *
- * Signals the GUI thread to start, and resumes the thread. This is called
- * after finishing the removal/insertion of new elements, and after initial
- * GUI setup.
- ***************************************************************************/
-static bool IsGuiThread()
-{
-    return guithread != LWP_THREAD_NULL && LWP_GetSelf() == guithread;
-}
-
-void ResumeGui()
-{
-    // on the GUI's own thread this would cancel another thread's SuspendGui
-    if(guithread == LWP_THREAD_NULL || guiShutdown || IsGuiThread())
-        return;
-
-    guiHalt = 0;
-    LWP_ResumeThread (guithread);
-}
-
-/****************************************************************************
- * SuspendGui
- *
- * Signals the GUI thread to stop, and waits for GUI thread to stop
- * This is necessary whenever removing/inserting new elements into the GUI.
- * This eliminates the possibility that the GUI is in the middle of accessing
- * an element that is being changed.
- ***************************************************************************/
-void SuspendGui()
-{
-    // the GUI's own thread is between draws already, and can't wait for itself
-    if(guithread == LWP_THREAD_NULL || IsGuiThread())
-        return;
-
-    guiHalt = 1;
-
-    // Wait for the thread to finish its frame. Another thread's ResumeGui
-    // can cancel the request meanwhile, so it is made again on every look.
-    while(!LWP_ThreadIsSuspended(guithread))
-    {
-        if(guiHalt == 0)
-            guiHalt = 1;
-        usleep(THREAD_SLEEP);
-    }
-}
+static bool UpdateGui();
 
 /****************************************************************************
  * GuiFrame
  *
- * Called on each pass of a loop that waits, mostly on the main thread; waits
- * also reached from other threads use it too. GuiThread draws, so there is
- * nothing to do here but let it run.
+ * Called on each pass of a loop that waits. On the main thread, while the
+ * menus have the display, it runs one GUI frame. Anywhere else, and from
+ * within a frame, it only lets other threads run. Returns false once the
+ * menus are to unwind, which every loop waiting on the user must obey.
  ***************************************************************************/
-void GuiFrame()
+bool GuiFrame()
 {
+    if(guiStarted && !guiShutdown && !inFrame && IsMainThread())
+    {
+        if(displayRequested)
+        {
+            // MPlayer is waiting for the screen
+            guiShutdown = true;
+            CancelAction();
+        }
+        else if(guiShown)
+        {
+            inFrame = true;
+            UpdateGui();
+            inFrame = false;
+        }
+    }
+
     usleep(THREAD_SLEEP);
+    return !guiShutdown;
 }
 
 static u64 reloadTimer = 0;
@@ -890,7 +861,7 @@ static void MoveScreensaver()
     }
 }
 
-// only from the GUI's thread, or with it halted
+// main thread only
 static void CloseScreensaver()
 {
     if(!screensaver || !screensaver->open)
@@ -1632,7 +1603,6 @@ else
         Playlog_Exit();
 
         guiShutdown = true;
-        guiHalt = 1;
         ActivateExitThread();
         SaveFolder();
         return false;
@@ -1655,40 +1625,23 @@ else
 }
 
 /****************************************************************************
- * GuiThread
+ * ShutdownGui
  *
- * Runs GUI frames until halted
+ * MPlayer has a picture to show: asks for the display, and waits for the
+ * menus to unwind and hand it over.
  ***************************************************************************/
-static void *GuiThread (void *arg)
-{
-    ssTimer = 0;
-    ssTimer_2 = 0;
-
-    while(1)
-    {
-        if(guiHalt == 1)
-            LWP_SuspendThread(guithread);
-
-        if(guiHalt == 2)
-            break;
-
-        UpdateGui();
-        usleep(THREAD_SLEEP);
-    }
-    return NULL;
-}
-
 extern "C" void ShutdownGui()
 {
-    if(menuMode == 1) // prevent MPlayer from shutting down OSD
-        return;
+    if(menuMode != 1) // else MPlayer has the display already
+    {
+        displayRequested = true;
 
-    guiShutdown = true;
-    CancelAction();
-    SuspendGui();
+        while(menuMode != 1)
+            usleep(100); // wait for GUI mode to switch
+    }
 
-    while(menuMode != 1)
-        usleep(100); // wait for GUI mode to switch
+    // so that a full FIFO suspends the thread that is drawing
+    GX_SetCurrentGXThread();
 }
 
 static void ResetText()
@@ -1772,7 +1725,6 @@ restart:
 
             if(ext_font_ttf)
             {
-                SuspendGui();
                 mem2_free(ext_font_ttf, MEM2_EXTFONT);
                 ext_font_ttf = NULL;
             }
@@ -1790,14 +1742,12 @@ restart:
 
             if(ext_font_ttf)
             {
-                SuspendGui();
                 FreeFont();
 
                 currentFont = newFont;
                 if(InitFont(ext_font_ttf, loadSize))
                 {
                     ResetText();
-                    ResumeGui();
                     return;
                 }
                 else
@@ -1819,7 +1769,6 @@ error:
 
     if(currentFont != FONT_DEFAULT)
     {
-        SuspendGui();
         FreeFont();
         if(ext_font_ttf) mem2_free(ext_font_ttf, MEM2_EXTFONT);
         ext_font_ttf = NULL;
@@ -1827,16 +1776,13 @@ error:
         InitFont((u8*)font_ttf, font_ttf_size);
         currentFont = FONT_DEFAULT;
         ResetText();
-        ResumeGui();
 
         if(error[0] != 0)
             ErrorPrompt(error);
     }
     else
     {
-        SuspendGui();
         ResetText();
-        ResumeGui();
     }
 }
 
@@ -1855,7 +1801,6 @@ void ChangeTheme()
     if(curTheme[0] == 0)
         strcpy(curTheme, ThemeName(0));
 
-    SuspendGui();
     if(strcmp(curTheme, "random") == 0 || strcmp(curTheme, "dynamic") == 0)
     {
         int val = rand() % ThemeCount();
@@ -1881,7 +1826,6 @@ void ChangeTheme()
         ThemeTint(btnBottomOver, button_bottom_over_png, theme);
         ThemeTint(arrowRightSmall, arrow_right_small_png, theme);
     }
-    ResumeGui();
 }
 
 /****************************************************************************
@@ -1895,9 +1839,7 @@ static void RenderBackgroundAgain()
     const int theme = ThemeFind(curTheme);
     if(theme < 0)
         return;
-    SuspendGui();
     bgImg->Render(theme);
-    ResumeGui();
 }
 
 static void PostPrompt(const char *title, const char *msg)
@@ -1936,17 +1878,19 @@ static void ShowPostedPrompt()
 int
 WindowPrompt(const char *title, const char *msg, const char *btn1Label, const char *btn2Label)
 {
-    if(!mainWindow || ExitRequested)
+    if(!mainWindow || !guiStarted || ExitRequested)
         return 0;
 
-    // only the main thread runs a prompt; a plain message is left for it,
-    // and a question gets the answer no
-    if(!IsMainThread())
+    // only the main thread runs a prompt, and not from inside a frame; a plain
+    // message is left for later, and a question gets the answer no
+    if(!IsMainThread() || inFrame)
     {
         if(!btn2Label)
             PostPrompt(title, msg);
         return 0;
     }
+
+    guiShown = true; // it may come before the first menu
 
     int choice = -1;
 
@@ -2015,12 +1959,10 @@ WindowPrompt(const char *title, const char *msg, const char *btn1Label, const ch
 
     bool isDisabled = mainWindow->find(disabled);
 
-    SuspendGui();
     mainWindow->setState(STATE::DISABLED);
     if(!isDisabled)
         mainWindow->append(disabled);
     mainWindow->append(&promptWindow);
-    ResumeGui();
 
     while(choice == -1)
     {
@@ -2048,12 +1990,10 @@ WindowPrompt(const char *title, const char *msg, const char *btn1Label, const ch
 
     promptWindow.setEffect(EFFECT::FADE, -50);
     while(promptWindow.getEffect() > 0 && !guiShutdown) GuiFrame();
-    SuspendGui();
     mainWindow->remove(&promptWindow);
     if(!isDisabled)
         mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
-    ResumeGui();
     return choice;
 }
 
@@ -2209,7 +2149,7 @@ static void OpenProgressWindow(int type)
     progressWindow = p;
 }
 
-// only from the GUI's thread, or with it halted
+// main thread only
 static void CloseProgressWindow()
 {
     ProgressWindow *p = progressWindow;
@@ -2239,33 +2179,8 @@ static bool ProgressWindowStale()
  ***************************************************************************/
 void CloseStaleProgressWindow()
 {
-    if(guithread == LWP_THREAD_NULL)
-        return;
-
-    if(IsGuiThread())
-    {
-        if(ProgressWindowStale())
-            CloseProgressWindow();
-        return;
-    }
-
-    if(!IsMainThread())
-        return;
-
-    // a frame may be opening the window
-    LWP_MutexLock(guiLock);
-    bool open = progressWindow != NULL;
-    LWP_MutexUnlock(guiLock);
-
-    if(!open)
-        return;
-
-    bool halted = LWP_ThreadIsSuspended(guithread);
-    SuspendGui();
-    if(ProgressWindowStale())
+    if(IsMainThread() && ProgressWindowStale())
         CloseProgressWindow();
-    if(!halted)
-        ResumeGui();
 }
 
 // once a frame
@@ -2316,12 +2231,8 @@ static void UpdateProgress()
 void
 CancelAction()
 {
-    if(guithread == LWP_THREAD_NULL)
-    {
-        showProgress = 0;
-        progressCancelCallback = NULL;
+    if(guiLock == LWP_MUTEX_NULL)
         return;
-    }
 
     LWP_MutexLock(guiLock);
     if(showProgress)
@@ -2356,7 +2267,7 @@ extern "C" {
 void
 ShowProgress (const char *msg, int done, int total)
 {
-    if(guithread == LWP_THREAD_NULL || guiShutdown)
+    if(!guiStarted || guiShutdown)
         return;
 
     if(!mainWindow || ExitRequested)
@@ -2391,7 +2302,7 @@ ShowAction (const char *msg, UpdateCallback cancelCallback)
     if(!mainWindow || ExitRequested)
         return;
 
-    if(guithread == LWP_THREAD_NULL || guiShutdown)
+    if(!guiStarted || guiShutdown)
         return;
 
     // Reduce the loop times for ADX/BRSTM/etc to 0 so that other files load freely
@@ -2478,11 +2389,9 @@ bool OnScreenKeyboard(char *var, u32 maxlen)
     keyboard.append(&okBtn);
     keyboard.append(&cancelBtn);
 
-    SuspendGui();
     mainWindow->setState(STATE::DISABLED);
     mainWindow->append(disabled);
     mainWindow->append(&keyboard);
-    ResumeGui();
 
     while(save == -1)
     {
@@ -2492,16 +2401,17 @@ bool OnScreenKeyboard(char *var, u32 maxlen)
             save = 1;
         else if(cancelBtn.getState() == STATE::CLICKED || keyboard.backPressed) // B with no text left, or Esc
             save = 0;
+
+        if(guiShutdown)
+            save = 0;
     }
 
     if(save)
         snprintf(var, maxlen+1, "%s", keyboard.kbtextstr);
 
-    SuspendGui();
     mainWindow->remove(&keyboard);
     mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
-    ResumeGui();
 
     return save;
 }
@@ -2544,11 +2454,9 @@ bool OnScreenKeypad(char *var, u32 maxlen, bool enableNegative = false)
     keypad.append(&okBtn);
     keypad.append(&cancelBtn);
 
-    SuspendGui();
     mainWindow->setState(STATE::DISABLED);
     mainWindow->append(disabled);
     mainWindow->append(&keypad);
-    ResumeGui();
 
     while(save == -1)
     {
@@ -2558,16 +2466,17 @@ bool OnScreenKeypad(char *var, u32 maxlen, bool enableNegative = false)
             save = 1;
         else if(cancelBtn.getState() == STATE::CLICKED)
             save = 0;
+
+        if(guiShutdown)
+            save = 0;
     }
 
     if(save)
         snprintf(var, maxlen+1, "%s", keypad.kptextstr);
 
-    SuspendGui();
     mainWindow->remove(&keypad);
     mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
-    ResumeGui();
 
     return save;
 }
@@ -2626,12 +2535,10 @@ SettingWindow(const char *title, GuiWindow *w)
     promptWindow.append(&okBtn);
     promptWindow.append(&cancelBtn);
 
-    SuspendGui();
     mainWindow->setState(STATE::DISABLED);
     mainWindow->append(disabled);
     mainWindow->append(&promptWindow);
     mainWindow->append(w);
-    ResumeGui();
 
     while(save == -1)
     {
@@ -2646,13 +2553,14 @@ SettingWindow(const char *title, GuiWindow *w)
             save = 1;
         else if(PadDown(INPUT_BTN_B))
             save = 0;
+
+        if(guiShutdown)
+            save = 0;
     }
-    SuspendGui();
     mainWindow->remove(&promptWindow);
     mainWindow->remove(w);
     mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
-    ResumeGui();
     return save;
 }
 
@@ -2837,7 +2745,7 @@ static void OpenCreditsWindow()
     mainWindow = &creditsWindow->window;
 }
 
-// only from the GUI's thread, or with it halted
+// main thread only
 static void CloseCreditsWindow()
 {
     if(!creditsWindow)
@@ -3796,17 +3704,13 @@ static int BrowseYouTube()
 {
     char url[128], title[256];
 
-    SuspendGui();
     fileBrowser->setVisible(false);
-    ResumeGui();
 
     bool picked = YouTubeScreen(url, sizeof(url), title, sizeof(title));
 
-    SuspendGui();
     fileBrowser->setVisible(true);
     fileBrowser->resetState();
     mainWindow->changeFocus(fileBrowser);
-    ResumeGui();
 
     if(!picked)
         return 0;
@@ -3962,8 +3866,6 @@ static void MenuBrowse(int menu)
         mainWindow->append(fileYear);
     }
 
-    ResumeGui();
-
     // populate initial directory listing
 
     // check if USB drive is not yet mounted - delay if not
@@ -4022,14 +3924,11 @@ static void MenuBrowse(int menu)
         fileBrowser->triggerUpdate();
     }
 
-    SuspendGui();
     mainWindow->append(fileBrowser);
     mainWindow->append(&upOneLevelBtn);
-    ResumeGui();
 
     if(menu == MENU_BROWSE_MUSIC || menu == MENU_BROWSE_ONLINEMEDIA)
     {
-        SuspendGui();
         audiobar->setState(STATE::DEFAULT);
         HideAudioVolumeLevelBar();
 
@@ -4074,7 +3973,6 @@ static void MenuBrowse(int menu)
             audiobarProgressLeftImg->setVisible(false);
             audiobarProgressMidImg->setVisible(false);
         }
-        ResumeGui();
     }
 
     // back from a video picked on the YouTube screen: show the screen again
@@ -4343,7 +4241,6 @@ static void MenuBrowse(int menu)
                     if(pagesize != 8)
                     {
                         pagesize = 8;
-                        SuspendGui();
                         fileBrowser->changeSize(pagesize);
                         mainWindow->append(audiobar);
 
@@ -4353,7 +4250,6 @@ static void MenuBrowse(int menu)
                 //FindFile();
                 //UpdateBrowser();
 
-                        ResumeGui();
                         break;
                     }
                 }
@@ -4673,7 +4569,6 @@ static void MenuBrowse(int menu)
     }
 done:
     SuspendParseThread(); // halt parsing
-    SuspendGui();
     if(menu == MENU_BROWSE_ONLINEMEDIA || (WiiSettings.artwork && (menu == MENU_BROWSE_VIDEOS || menu == MENU_BROWSE_MUSIC)))
     {
         thumbThreadHalt = 1;
@@ -4711,8 +4606,6 @@ static void MenuDVD()
     // tab then waits with a Play button, and the other tabs stay in reach.
     static bool played = false;
 
-    ResumeGui();
-
     if(played)
     {
         played = false;
@@ -4742,10 +4635,8 @@ static void MenuDVD()
         GuiWindow w(screenwidth, screenheight);
         w.append(&playBtn);
 
-        SuspendGui();
         mainWindow->append(&w);
         mainWindow->changeFocus(&w);
-        ResumeGui();
 
         while(menuCurrent == MENU_DVD && !guiShutdown && playBtn.getState() != STATE::CLICKED)
         {
@@ -4758,13 +4649,10 @@ static void MenuDVD()
 
         bool play = playBtn.getState() == STATE::CLICKED;
 
-        SuspendGui();
         mainWindow->remove(&w);
 
         if(!play)
             return;
-
-        ResumeGui();
     }
 
     int device = -1;
@@ -4811,7 +4699,6 @@ static void MenuDVD()
         GuiFrame();
 
     CancelAction();
-    SuspendGui();
 
     if(!guiShutdown) // load failed
     {
@@ -4902,13 +4789,11 @@ static void MenuSettingsGlobal()
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    SuspendGui();
     GuiWindow w(screenwidth, screenheight);
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
     mainWindow->append(&titleTxt);
-    ResumeGui();
 
     int ssDelay[] = { 120, 300, 600, 900, 1800, 3600 };
     int ssNum = sizeof(ssDelay) / sizeof(int);
@@ -5175,7 +5060,6 @@ static void MenuSettingsGlobal()
         }
     }
     ChangeLanguage();
-    SuspendGui();
     SetSleepTimer();
     mainWindow->remove(&optionBrowser);
     mainWindow->remove(&w);
@@ -5499,11 +5383,9 @@ static void LanguageWindow(char *lang)
     promptWindow.append(&okBtn);
     promptWindow.append(&cancelBtn);
 
-    SuspendGui();
     mainWindow->setState(STATE::DISABLED);
     mainWindow->append(disabled);
     mainWindow->append(&promptWindow);
-    ResumeGui();
 
     int save = -1;
 
@@ -5517,16 +5399,17 @@ static void LanguageWindow(char *lang)
             save = 0;
         else if(optionBrowser.getClickedOption() >= 0)
             save = 1;
+
+        if(guiShutdown)
+            save = 0;
     }
 
     if(save && optionBrowser.getSelectedOption() >= 0)
         strcpy(lang, languages[optionBrowser.getSelectedOption()].abbrev);
 
-    SuspendGui();
     mainWindow->remove(&promptWindow);
     mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
-    ResumeGui();
 }
 
 static void MenuSettingsVideos()
@@ -5596,13 +5479,11 @@ static void MenuSettingsVideos()
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    SuspendGui();
     GuiWindow w(screenwidth, screenheight);
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
     mainWindow->append(&titleTxt);
-    ResumeGui();
 
     int skip[] = { 5, 10, 15, 30, 60, 120, 300, 600, 1200 };
     int skipNum = sizeof(skip) / sizeof(int);
@@ -5789,7 +5670,6 @@ static void MenuSettingsVideos()
             ChangeMenuNoHistory(MENU_SETTINGS);
         }
     }
-    SuspendGui();
     mainWindow->remove(&optionBrowser);
     mainWindow->remove(&w);
     mainWindow->remove(&titleTxt);
@@ -5845,13 +5725,11 @@ static void MenuSettingsMusic()
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    SuspendGui();
     GuiWindow w(screenwidth, screenheight);
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
     mainWindow->append(&titleTxt);
-    ResumeGui();
 
     while(menuCurrent == MENU_SETTINGS_MUSIC && !guiShutdown)
     {
@@ -5924,7 +5802,6 @@ static void MenuSettingsMusic()
             ChangeMenuNoHistory(MENU_SETTINGS);
         }
     }
-    SuspendGui();
     mainWindow->remove(&optionBrowser);
     mainWindow->remove(&w);
     mainWindow->remove(&titleTxt);
@@ -5983,13 +5860,11 @@ static void MenuSettingsDVD()
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    SuspendGui();
     GuiWindow w(screenwidth, screenheight);
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
     mainWindow->append(&titleTxt);
-    ResumeGui();
 
     while(menuCurrent == MENU_SETTINGS_DVD && !guiShutdown)
     {
@@ -6079,7 +5954,6 @@ static void MenuSettingsDVD()
             ChangeMenuNoHistory(MENU_SETTINGS);
         }
     }
-    SuspendGui();
     mainWindow->remove(&optionBrowser);
     mainWindow->remove(&w);
     mainWindow->remove(&titleTxt);
@@ -6160,13 +6034,11 @@ static void MenuSettingsOnlineMedia()
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    SuspendGui();
     GuiWindow w(screenwidth, screenheight);
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
     mainWindow->append(&titleTxt);
-    ResumeGui();
 
     while(menuCurrent == MENU_SETTINGS_ONLINEMEDIA && !guiShutdown)
     {
@@ -6280,7 +6152,6 @@ static void MenuSettingsOnlineMedia()
             ChangeMenuNoHistory(MENU_SETTINGS);
         }
     }
-    SuspendGui();
     mainWindow->remove(&optionBrowser);
     mainWindow->remove(&w);
     mainWindow->remove(&titleTxt);
@@ -6389,7 +6260,6 @@ static void MenuSettingsNetwork()
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     optionBrowser.triggerUpdate();
 
-    SuspendGui();
     GuiWindow w(screenwidth, screenheight);
     w.append(&backBtn);
     w.append(&addsmbBtn);
@@ -6398,7 +6268,6 @@ static void MenuSettingsNetwork()
         mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
     mainWindow->append(&titleTxt);
-    ResumeGui();
 
     while(menuCurrent == MENU_SETTINGS_NETWORK && !guiShutdown)
     {
@@ -6424,7 +6293,6 @@ static void MenuSettingsNetwork()
             ChangeMenuNoHistory(MENU_SETTINGS);
         }
     }
-    SuspendGui();
     mainWindow->remove(&optionBrowser);
     mainWindow->remove(&w);
     mainWindow->remove(&titleTxt);
@@ -6506,7 +6374,6 @@ static void MenuSettingsNetworkSMB()
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    SuspendGui();
     GuiWindow w(screenwidth, screenheight);
     w.append(&backBtn);
 
@@ -6530,7 +6397,6 @@ static void MenuSettingsNetworkSMB()
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
     mainWindow->append(&titleTxt);
-    ResumeGui();
 
     while(menuCurrent == MENU_SETTINGS_NETWORK_SMB && !guiShutdown)
     {
@@ -6623,7 +6489,6 @@ static void MenuSettingsNetworkSMB()
             }
         }
     }
-    SuspendGui();
     mainWindow->remove(&optionBrowser);
     mainWindow->remove(&w);
     mainWindow->remove(&titleTxt);
@@ -6726,7 +6591,6 @@ static void MenuSettingsNetworkFTP()
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    SuspendGui();
     GuiWindow w(screenwidth, screenheight);
     w.append(&backBtn);
 
@@ -6749,7 +6613,6 @@ static void MenuSettingsNetworkFTP()
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
     mainWindow->append(&titleTxt);
-    ResumeGui();
 
     while(menuCurrent == MENU_SETTINGS_NETWORK_FTP && !guiShutdown)
     {
@@ -6834,7 +6697,6 @@ static void MenuSettingsNetworkFTP()
             }
         }
     }
-    SuspendGui();
     mainWindow->remove(&optionBrowser);
     mainWindow->remove(&w);
     mainWindow->remove(&titleTxt);
@@ -6918,11 +6780,9 @@ static void CodepageWindow()
     promptWindow.append(&okBtn);
     promptWindow.append(&cancelBtn);
 
-    SuspendGui();
     mainWindow->setState(STATE::DISABLED);
     mainWindow->append(disabled);
     mainWindow->append(&promptWindow);
-    ResumeGui();
 
     int save = -1;
 
@@ -6936,16 +6796,17 @@ static void CodepageWindow()
             save = 0;
         else if(optionBrowser.getClickedOption() >= 0)
             save = 1;
+
+        if(guiShutdown)
+            save = 0;
     }
 
     if(save && optionBrowser.getSelectedOption() >= 0)
         strcpy(WiiSettings.subtitleCodepage, codepages[optionBrowser.getSelectedOption()].cpname);
 
-    SuspendGui();
     mainWindow->remove(&promptWindow);
     mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
-    ResumeGui();
 }
 
 static void MenuSettingsSubtitles()
@@ -7001,13 +6862,11 @@ static void MenuSettingsSubtitles()
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    SuspendGui();
     GuiWindow w(screenwidth, screenheight);
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
     mainWindow->append(&titleTxt);
-    ResumeGui();
 
     while(menuCurrent == MENU_SETTINGS_SUBTITLES && !guiShutdown)
     {
@@ -7101,7 +6960,6 @@ static void MenuSettingsSubtitles()
             ChangeMenuNoHistory(MENU_SETTINGS);
         }
     }
-    SuspendGui();
     mainWindow->remove(&optionBrowser);
     mainWindow->remove(&w);
     mainWindow->remove(&titleTxt);
@@ -7163,11 +7021,9 @@ static void MenuSettings()
     optionBrowser.setPosition(0, 150);
     optionBrowser.triggerUpdate();
 
-    SuspendGui();
     mainWindow->append(&optionBrowser);
     mainWindow->append(&backBtn);
     mainWindow->append(&titleTxt);
-    ResumeGui();
 
     while(menuCurrent == MENU_SETTINGS && !guiShutdown)
     {
@@ -7203,7 +7059,6 @@ static void MenuSettings()
         if(backBtn.getState() == STATE::CLICKED)
             ChangeMenu(menuPrevious);
     }
-    SuspendGui();
     mainWindow->remove(&optionBrowser);
     mainWindow->remove(&backBtn);
     mainWindow->remove(&titleTxt);
@@ -8991,36 +8846,28 @@ static void SetupGui()
     guiSetup = true;
 }
 
-static void StartGuiThreads()
+static void StartGui()
 {
     showProgress = 0;
-    guiHalt = 1;
 
     if(guiLock == LWP_MUTEX_NULL)
         LWP_MutexInit(&guiLock, false);
+
+    ssTimer = 0;
+    ssTimer_2 = 0;
 
     screensaver = new Screensaver();
     screensaverHalt = 1;
     creditsRequested = false;
 
-    LWP_CreateThread (&guithread, GuiThread, NULL, guistack, GSTACK, 60);
+    guiShown = false;
+    guiStarted = true;
 }
 
-static void StopGuiThreads()
+static void StopGui()
 {
+    guiStarted = guiShown = false;
     showProgress = 0;
-
-    guiHalt = 2;
-
-    if(guithread != LWP_THREAD_NULL)
-    {
-        if(LWP_ThreadIsSuspended(guithread))
-            LWP_ResumeThread (guithread);
-
-        // wait for thread to finish
-        LWP_JoinThread(guithread, NULL);
-        guithread = LWP_THREAD_NULL;
-    }
 
     CloseProgressWindow();
     CloseScreensaver();
@@ -9038,6 +8885,7 @@ static void StopGuiThreads()
 void WiiMenu()
 {
     static bool firstboot = true;
+    displayRequested = false; // before MPlayer can ask again
     menuMode = 0; // switch to normal GUI mode
     guiShutdown = false;
     FrameTimer = 1;
@@ -9064,7 +8912,7 @@ void WiiMenu()
     if(!wiiAudioOnly())
         StopLoadedFile(true);
 
-    StartGuiThreads();
+    StartGui();
     EnableRumble();
 
     usleep(2000);
@@ -9117,13 +8965,12 @@ void WiiMenu()
             LoadNewFile();
 
             SuspendParseThread();
-            SuspendGui();
         }
         VIDEO_SetBlack(FALSE);
     }
 
     usleep(500);
-    ResumeGui();
+    guiShown = true;
 
     ResumeDeviceThread();
     ResumeParseThread();
@@ -9153,6 +9000,8 @@ void WiiMenu()
                 StopLoadedFile();
             playbackTab = CurrentTab();
         }
+
+        int ran = menuCurrent;
 
         switch (menuCurrent)
         {
@@ -9202,16 +9051,16 @@ void WiiMenu()
         // leaving settings area
         if(menuPrevious >= MENU_SETTINGS && menuCurrent < MENU_SETTINGS)
         {
-            ResumeGui();
             if(WiiSettings.saveExit == 0)
                 SaveSettings(NOTSILENT);
-            SuspendGui();
         }
 
-        GuiFrame();
+        // the next menu runs its own frames; one here would show it unbuilt
+        if(menuCurrent == ran)
+            GuiFrame();
     }
 
-    StopGuiThreads();
+    StopGui();
     DisableRumble();
     mainWindow = NULL;
     StopDeviceThread();

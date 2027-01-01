@@ -15,9 +15,7 @@ class GuiElement;
 class GuiImageData;
 
 void WiiMenu();
-void SuspendGui();
-void ResumeGui();
-void GuiFrame();
+bool GuiFrame(); // false once the menus are to unwind
 void CloseStaleProgressWindow();
 void MPlayerMenu();
 void PausedVideoDim();

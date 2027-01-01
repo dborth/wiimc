@@ -139,6 +139,8 @@ void ResetVideo_Menu()
  ***************************************************************************/
 void StartMenuVideo()
 {
+    GX_SetCurrentGXThread(); // back from the player's thread
+
     Video()->getMediaVideo()->stopVideo();
     Video()->adoptVideoMode(vmode);
     Video()->startMenuVideo();

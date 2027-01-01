@@ -17,6 +17,7 @@
 
 #include "widgets/GuiWidgets.h"
 #include "menu.h"
+#include "worker.h"
 #include "video.h"
 #include "wiimc.h"
 #include "filelist.h"
@@ -344,12 +345,10 @@ static bool SearchKeyboard(char *query)
     dim.setScaleX(screenwidth / 8.0f);
     dim.setScaleY(screenheight / 8.0f);
 
-    SuspendGui();
     mainWindow->setState(STATE::DISABLED);
     mainWindow->append(&dim);
     mainWindow->append(&keyboard);
     mainWindow->changeFocus(&keyboard);
-    ResumeGui();
 
     char typed[sizeof(keyboard.kbtextstr)];
     snprintf(typed, sizeof(typed), "%s", keyboard.kbtextstr);
@@ -358,9 +357,9 @@ static bool SearchKeyboard(char *query)
 
     while (result == -1)
     {
-        GuiFrame();
+        bool running = GuiFrame();
 
-        if (ExitRequested)
+        if (!running || ExitRequested)
             result = 0;
         else if (okBtn.getState() == STATE::CLICKED || keyboard.enterPressed)
             result = 1;
@@ -396,7 +395,6 @@ static bool SearchKeyboard(char *query)
             serial = suggestSerial;
             // show them only while they still match what is typed
             int n = strcmp(suggestDone, keyboard.kbtextstr) == 0 ? suggestCount : 0;
-            SuspendGui();
             for (int i = 0; i < SUGGESTIONS; i++)
             {
                 if (i < n)
@@ -413,7 +411,6 @@ static bool SearchKeyboard(char *query)
                     chipBtn[i]->setState(STATE::DISABLED);
                 }
             }
-            ResumeGui();
             LWP_MutexUnlock(lock);
         }
     }
@@ -425,11 +422,9 @@ static bool SearchKeyboard(char *query)
     suggestWant[0] = 0;
     LWP_MutexUnlock(lock);
 
-    SuspendGui();
     mainWindow->remove(&keyboard);
     mainWindow->remove(&dim);
     mainWindow->setState(STATE::DEFAULT);
-    ResumeGui();
 
     for (int i = 0; i < SUGGESTIONS; i++)
     {
@@ -508,8 +503,6 @@ static int Pages(YtList *l)
 static void Show(Screen *sc)
 {
     YtList *l = depth > 0 ? lists[depth - 1] : NULL;
-
-    SuspendGui();
 
     // keep the browser underneath out of reach, but not the tabs at the
     // top, which leave the screen. Dialogs and the keyboard turn the whole
@@ -598,8 +591,6 @@ static void Show(Screen *sc)
     }
     sc->pageTxt->setVisible(l != NULL);
 
-    ResumeGui();
-
     LWP_MutexLock(lock);
     if (thumbList != l || thumbFirst != (l ? l->first : 0))
     {
@@ -640,19 +631,22 @@ static void Open(Screen *sc, const char *query, const char *browseId, bool playl
     l->riitube = YouTubeUseRiiTube();
 
     ShowAction(!query ? "Loading..." : l->riitube ? "Searching RiiTube..." : "Searching YouTube...");
-    if (query && l->riitube)
-        l->count = RiiTubeSearch(query, "", l->items, LIST_MAX, l->next, sizeof(l->next));
-    else if (query)
+    RunWithGuiUpdates([&]()
     {
-        char params[32];
-        YtSearchParams(filterOpts[3][filterPick[3]].code, filterOpts[2][filterPick[2]].code,
-            filterOpts[0][filterPick[0]].code, filterOpts[1][filterPick[1]].code, params, sizeof(params));
-        l->count = YouTubeSearch(query, "", params, l->items, LIST_MAX, l->next, sizeof(l->next));
-    }
-    else if (playlist)
-        l->count = YouTubePlaylist(browseId, l->items, LIST_MAX);
-    else
-        l->count = YouTubeBrowse(browseId, params, l->items, LIST_MAX);
+        if (query && l->riitube)
+            l->count = RiiTubeSearch(query, "", l->items, LIST_MAX, l->next, sizeof(l->next));
+        else if (query)
+        {
+            char filters[32];
+            YtSearchParams(filterOpts[3][filterPick[3]].code, filterOpts[2][filterPick[2]].code,
+                filterOpts[0][filterPick[0]].code, filterOpts[1][filterPick[1]].code, filters, sizeof(filters));
+            l->count = YouTubeSearch(query, "", filters, l->items, LIST_MAX, l->next, sizeof(l->next));
+        }
+        else if (playlist)
+            l->count = YouTubePlaylist(browseId, l->items, LIST_MAX);
+        else
+            l->count = YouTubeBrowse(browseId, params, l->items, LIST_MAX);
+    });
     CancelAction();
 
     // YouTube's list couldn't be had: RiiTube's search, for the query or
@@ -665,7 +659,10 @@ static void Open(Screen *sc, const char *query, const char *browseId, bool playl
             snprintf(l->query, sizeof(l->query), "%s", topic);
             RiiTubeTitle(l->title, sizeof(l->title), title);
         }
-        l->count = RiiTubeSearch(l->query, "", l->items, LIST_MAX, l->next, sizeof(l->next));
+        RunWithGuiUpdates([&]()
+        {
+            l->count = RiiTubeSearch(l->query, "", l->items, LIST_MAX, l->next, sizeof(l->next));
+        });
         CancelAction();
         l->riitube = l->count > 0;
     }
@@ -701,8 +698,13 @@ static void More(YtList *l)
 
     ShowAction("Loading...");
     YtItem *more = (YtItem *)malloc(sizeof(YtItem) * (LIST_MAX - l->count));
-    int n = !more ? 0 : l->riitube ? RiiTubeSearch(l->query, next, more, LIST_MAX - l->count, next, sizeof(next)) :
-        YouTubeSearch(l->query, next, "", more, LIST_MAX - l->count, next, sizeof(next));
+    int n = 0;
+    if (more)
+        RunWithGuiUpdates([&]()
+        {
+            n = l->riitube ? RiiTubeSearch(l->query, next, more, LIST_MAX - l->count, next, sizeof(next)) :
+                YouTubeSearch(l->query, next, "", more, LIST_MAX - l->count, next, sizeof(next));
+        });
     CancelAction();
 
     LWP_MutexLock(lock);
@@ -928,11 +930,9 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
     StartWorker();
 
-    SuspendGui();
     mainWindow->setState(STATE::DISABLED);
     mainWindow->append(&w);
     mainWindow->changeFocus(&w);
-    ResumeGui();
     Show(&sc);
 
     // back from a video: on its card again, for the d-pad
@@ -952,7 +952,8 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     // other for its menu
     while (!done && !ExitRequested && menuCurrent == MENU_BROWSE_ONLINEMEDIA && MenuTabClicks() == tabClicks)
     {
-        GuiFrame();
+        if (!GuiFrame())
+            break;
 
         YtList *l = depth > 0 ? lists[depth - 1] : NULL;
 
@@ -990,7 +991,6 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
             GuiImageData *d = thumbReady[s];
             thumbReady[s] = NULL;
-            SuspendGui();
             // fitted into 160x90 and centred there: a podcast's art is square
             float scale = 160.0f / d->getWidth();
             if (d->getHeight() * scale > 90.0f)
@@ -1000,7 +1000,6 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
             sc.thumb[s]->setPosition(x0 + 10 + (int)(160 - d->getWidth() * scale) / 2,
                 120 + s * (CARD_H + 4) + 3 + (int)(90 - d->getHeight() * scale) / 2);
             sc.thumb[s]->setVisible(true);
-            ResumeGui();
             delete sc.shown[s];
             sc.shown[s] = d;
             thumbShownItem[s] = thumbReadyItem[s];
@@ -1009,17 +1008,14 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
         }
         LWP_MutexUnlock(lock);
 
-        // The selected card's title scrolls when it doesn't fit. Drawing
-        // stops for the change: a title drawn as it changes crashes.
+        // the selected card's title scrolls when it doesn't fit
         for (int s = 0; s < PAGE; s++)
         {
             bool scroll = sc.card[s]->getState() == STATE::SELECTED;
             if (scroll == scrolling[s])
                 continue;
             scrolling[s] = scroll;
-            SuspendGui();
             sc.title[s]->setScroll(scroll ? SCROLL::HORIZONTAL : SCROLL::NONE);
-            ResumeGui();
         }
 
         if (backBtn.getState() == STATE::CLICKED)
@@ -1146,10 +1142,8 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
     StopWorker();
 
-    SuspendGui();
     mainWindow->remove(&w);
     mainWindow->setState(STATE::DEFAULT);
-    ResumeGui();
 
     // Settings lies over the screen, which comes back as it was left
     reopen = picked || menuCurrent >= MENU_SETTINGS;

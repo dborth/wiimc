@@ -1101,7 +1101,6 @@ int main(int argc, char *argv[])
 
     StartWorkerThread();
 
-    // create GUI thread
     while(1)
     {
         StartMenuVideo();

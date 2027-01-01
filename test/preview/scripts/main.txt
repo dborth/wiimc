@@ -1,0 +1,12 @@
+# The device list, a folder of videos and the selection moving down
+wait 120
+snap devices
+click 150 104
+wait 60
+snap home
+click 150 138
+wait 60
+snap videos
+press down
+wait 30
+snap selected

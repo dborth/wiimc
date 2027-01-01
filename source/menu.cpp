@@ -65,7 +65,6 @@ u32 getipbyname(char *domain)
 #define GUITH_STACK     (32768)
 
 static u8 guistack[GSTACK] ATTRIBUTE_ALIGN (32);
-static u8 progressstack[GUITH_STACK] ATTRIBUTE_ALIGN (32);
 static u8 screensaverstack[GUITH_STACK] ATTRIBUTE_ALIGN (32);
 static u8 creditsstack[GUITH_STACK] ATTRIBUTE_ALIGN (32);
 
@@ -283,19 +282,19 @@ static int netEditIndex = 0; // current index of FTP/SMB share being edited
 
 // threads
 static lwp_t guithread = LWP_THREAD_NULL;
-static lwp_t progressthread = LWP_THREAD_NULL;
 static lwp_t screensaverthread = LWP_THREAD_NULL;
 static lwp_t creditsthread = LWP_THREAD_NULL;
 static lwp_t thumbthread = LWP_THREAD_NULL;
 
-static int progressThreadHalt = 0;
 static int screensaverThreadHalt = 0;
 static int creditsThreadHalt = 0;
 static int thumbThreadHalt = 0;
 
 static int guiHalt = 0;
 static bool guiShutdown = true;
-static int showProgress = 0;
+static volatile int showProgress = 0; // 1: progress bar, 2: throbber
+static u64 progressSince = 0; // when this kind of progress was asked for
+static mutex_t progressLock = LWP_MUTEX_NULL; // for CancelAction
 
 static char progressTitle[100];
 static char progressMsg[200];
@@ -463,9 +462,15 @@ static void ChangeMenuSettings(void *ptr) { ChangeMenu(ptr, MENU_SETTINGS); }
  * after finishing the removal/insertion of new elements, and after initial
  * GUI setup.
  ***************************************************************************/
+static bool IsGuiThread()
+{
+    return guithread != LWP_THREAD_NULL && LWP_GetSelf() == guithread;
+}
+
 void ResumeGui()
 {
-    if(guithread == LWP_THREAD_NULL || guiShutdown)
+    // on the GUI's own thread this would cancel another thread's SuspendGui
+    if(guithread == LWP_THREAD_NULL || guiShutdown || IsGuiThread())
         return;
 
     guiHalt = 0;
@@ -482,7 +487,8 @@ void ResumeGui()
  ***************************************************************************/
 void SuspendGui()
 {
-    if(guithread == LWP_THREAD_NULL)
+    // the GUI's own thread is between draws already, and can't wait for itself
+    if(guithread == LWP_THREAD_NULL || IsGuiThread())
         return;
 
     guiHalt = 1;
@@ -1370,6 +1376,8 @@ static void DrawDimmedMenu(int dim)
  * beside them (banners, screensaver, dimming, radio reconnect, sleep, HOME).
  * Returns false once the app is leaving, after the fade to black.
  ***************************************************************************/
+static void UpdateProgress();
+
 static bool UpdateGui()
 {
     int i;
@@ -1596,6 +1604,8 @@ else
         SaveFolder();
         return false;
     }
+
+    UpdateProgress();
 
     return true;
 }
@@ -1970,149 +1980,113 @@ WindowPrompt(const char *title, const char *msg, const char *btn1Label, const ch
 /****************************************************************************
  * ProgressWindow
  *
- * Opens a window, which displays progress to the user. Can either display a
- * progress bar showing % completion, or a throbber that only shows that an
- * action is in progress.
+ * A window which displays progress to the user: either a progress bar showing
+ * % completion, or a throbber that only shows that an action is in progress.
+ * Other threads say what they want shown, and the GUI frame opens, animates
+ * and closes the window.
  ***************************************************************************/
-static int progsleep = 0;
 static UpdateCallback progressCancelCallback = NULL;
 
-static void
-ProgressWindow(char *title, char *msg)
+struct ProgressWindow
 {
-    GuiWindow promptWindow(556,244);
-    promptWindow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-    promptWindow.setPosition(0, -10);
-    GuiImageData dialogBox(dialogue_box_png);
-    GuiImage dialogBoxImg(&dialogBox);
-    dialogBoxImg.setAlpha(220);
+    int type; // as showProgress
+    int baroffset, tile;
 
-    int baroffset = 556/2 - progressEmpty->getWidth()/2;
+    GuiImageData dialogBox;
+    GuiImage dialogBoxImg;
+    GuiImage progressEmptyImg, progressLeftImg, progressMidImg, progressLineImg, progressRightImg;
+    GuiImage throbberImg;
+    GuiText titleTxt, msgTxt, cancelBtnTxt;
+    GuiImage cancelBtnImg, cancelBtnImgOver;
+    GuiButton cancelBtn;
+    GuiWindow window;
 
-    GuiImage progressEmptyImg(progressEmpty);
-    progressEmptyImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-    progressEmptyImg.setPosition(baroffset, 40);
+    GuiWindow *host; // the window it was opened over
+    STATE oldState;
+    bool wasDisabled;
 
-    GuiImage progressLeftImg(progressLeft);
-    progressLeftImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-    progressLeftImg.setPosition(baroffset, 40);
-    progressLeftImg.setVisible(false);
-
-    GuiImage progressMidImg(progressMid);
-    progressMidImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-    progressMidImg.setPosition(baroffset+8, 40);
-    progressMidImg.setTile(0);
-
-    GuiImage progressLineImg(progressLine);
-    progressLineImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-    progressLineImg.setPosition(baroffset+8, 40);
-    progressLineImg.setVisible(false);
-
-    GuiImage progressRightImg(progressRight);
-    progressRightImg.setAlignment(ALIGN_H::RIGHT, ALIGN_V::MIDDLE);
-    progressRightImg.setPosition(-baroffset, 40);
-    progressRightImg.setVisible(false);
-
-    GuiImage throbberImg(throbber);
-    throbberImg.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-    throbberImg.setPosition(0, 40);
-
-    GuiText titleTxt(title, 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
-    titleTxt.setPosition(0,18);
-    GuiText msgTxt(msg, 20, (PixelColor){255, 255, 255, 255});
-    msgTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
-    msgTxt.setPosition(0, 80);
-
-    GuiText cancelBtnTxt("Cancel", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(btnOutline);
-    GuiImage cancelBtnImgOver(btnOutlineOver);
-    GuiButton cancelBtn(btnOutline->getWidth(), btnOutline->getHeight());
-
-    cancelBtn.setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
-    cancelBtn.setPosition(0, -20);
-    cancelBtn.setLabel(&cancelBtnTxt);
-    cancelBtn.setImage(&cancelBtnImg);
-    cancelBtn.setImageOver(&cancelBtnImgOver);
-    cancelBtn.setTrigger(trigA);
-    cancelBtn.setSelectable(false);
-    cancelBtn.setEffectGrow();
-    cancelBtn.setUpdateCallback(progressCancelCallback);
-
-    promptWindow.append(&dialogBoxImg);
-    promptWindow.append(&titleTxt);
-    promptWindow.append(&msgTxt);
-
-    if(progressCancelCallback)
+    ProgressWindow(int t) :
+        type(t),
+        baroffset(556/2 - progressEmpty->getWidth()/2), tile(0),
+        dialogBox(dialogue_box_png), dialogBoxImg(&dialogBox),
+        progressEmptyImg(progressEmpty), progressLeftImg(progressLeft),
+        progressMidImg(progressMid), progressLineImg(progressLine),
+        progressRightImg(progressRight), throbberImg(throbber),
+        titleTxt(progressTitle, 28, (PixelColor){255, 255, 255, 255}),
+        msgTxt(progressMsg, 20, (PixelColor){255, 255, 255, 255}),
+        cancelBtnTxt("Cancel", 20, (PixelColor){255, 255, 255, 255}),
+        cancelBtnImg(btnOutline), cancelBtnImgOver(btnOutlineOver),
+        cancelBtn(btnOutline->getWidth(), btnOutline->getHeight()),
+        window(556, 244), host(NULL), oldState(STATE::DEFAULT), wasDisabled(false)
     {
-        msgTxt.setPosition(0, 60);
-        throbberImg.setPosition(0, 10);
-        promptWindow.append(&cancelBtn);
-    }
+        window.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+        window.setPosition(0, -10);
+        dialogBoxImg.setAlpha(220);
 
-    if(showProgress == 1)
-    {
-        promptWindow.append(&progressEmptyImg);
-        promptWindow.append(&progressLeftImg);
-        promptWindow.append(&progressMidImg);
-        promptWindow.append(&progressLineImg);
-        promptWindow.append(&progressRightImg);
-    }
-    else
-    {
-        promptWindow.append(&throbberImg);
-    }
+        progressEmptyImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
+        progressEmptyImg.setPosition(baroffset, 40);
+        progressLeftImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
+        progressLeftImg.setPosition(baroffset, 40);
+        progressLeftImg.setVisible(false);
+        progressMidImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
+        progressMidImg.setPosition(baroffset+8, 40);
+        progressMidImg.setTile(0);
+        progressLineImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
+        progressLineImg.setPosition(baroffset+8, 40);
+        progressLineImg.setVisible(false);
+        progressRightImg.setAlignment(ALIGN_H::RIGHT, ALIGN_V::MIDDLE);
+        progressRightImg.setPosition(-baroffset, 40);
+        progressRightImg.setVisible(false);
 
-    // wait to see if progress flag changes soon
-    progsleep = 400000;
+        throbberImg.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+        throbberImg.setPosition(0, 40);
 
-    while(progsleep > 0)
-    {
-        if(!showProgress)
-            break;
-        usleep(THREAD_SLEEP);
-        progsleep -= THREAD_SLEEP;
-    }
+        titleTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
+        titleTxt.setPosition(0,18);
+        msgTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
+        msgTxt.setPosition(0, 80);
 
-    if(!showProgress || progressThreadHalt > 0)
-        return;
+        cancelBtn.setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
+        cancelBtn.setPosition(0, -20);
+        cancelBtn.setLabel(&cancelBtnTxt);
+        cancelBtn.setImage(&cancelBtnImg);
+        cancelBtn.setImageOver(&cancelBtnImgOver);
+        cancelBtn.setTrigger(trigA);
+        cancelBtn.setSelectable(false);
+        cancelBtn.setEffectGrow();
+        cancelBtn.setUpdateCallback(progressCancelCallback);
 
-    SuspendGui();
-    STATE oldState = mainWindow->getState();
-    bool isDisabled = mainWindow->find(disabled);
-    mainWindow->setState(STATE::DISABLED);
-    if(!isDisabled)
-        mainWindow->append(disabled);
-    mainWindow->append(&promptWindow);
-    ResumeGui();
+        window.append(&dialogBoxImg);
+        window.append(&titleTxt);
+        window.append(&msgTxt);
 
-    float angle = 0;
-    u32 count = 0;
-    float done = 0;
-    int tile = 0;
-    int maxtile = (progressEmpty->getWidth()-16)/4;
-
-    while(showProgress && progressThreadHalt == 0)
-    {
-        progsleep = 20000;
-
-        while(progsleep > 0)
+        if(progressCancelCallback)
         {
-            if(!showProgress)
-                break;
-            usleep(THREAD_SLEEP);
-            progsleep -= THREAD_SLEEP;
+            msgTxt.setPosition(0, 60);
+            throbberImg.setPosition(0, 10);
+            window.append(&cancelBtn);
         }
 
-        if(ssTimer != 0) //avoind the screensaver, it causes weird glitches
+        if(type == 1)
         {
-            ssTimer = 0;
-            screensaverThreadHalt = 1;
+            window.append(&progressEmptyImg);
+            window.append(&progressLeftImg);
+            window.append(&progressMidImg);
+            window.append(&progressLineImg);
+            window.append(&progressRightImg);
         }
-
-        if(showProgress == 1)
+        else
         {
-            done = progressDone/(float)progressTotal;
+            window.append(&throbberImg);
+        }
+    }
+
+    void update()
+    {
+        if(type == 1)
+        {
+            int maxtile = (progressEmpty->getWidth()-16)/4;
+            float done = progressDone/(float)progressTotal;
 
             if(done > 0.02)
             {
@@ -2130,75 +2104,116 @@ ProgressWindow(char *title, char *msg)
                 progressRightImg.setVisible(true);
             }
         }
-        else if(showProgress == 2)
+        else
         {
-            if(count % 5 == 0)
-            {
-                angle+=45.0f;
-                if(angle >= 360.0f)
-                    angle = 0;
-                throbberImg.setAngle(angle);
-            }
-            ++count;
+            // an eighth of a turn every 100 ms
+            throbberImg.setAngle(45.0f * ((diff_usec(progressSince, gettime()) / 100000) % 8));
         }
     }
+};
 
-    SuspendGui();
-    mainWindow->remove(&promptWindow);
-    if(!isDisabled)
-        mainWindow->remove(disabled);
-    mainWindow->setState(oldState);
-    ResumeGui();
+static ProgressWindow * volatile progressWindow = NULL;
+
+static void OpenProgressWindow(int type)
+{
+    ProgressWindow *p = new ProgressWindow(type);
+
+    p->host = mainWindow;
+    p->oldState = mainWindow->getState();
+    p->wasDisabled = mainWindow->find(disabled);
+    mainWindow->setState(STATE::DISABLED);
+    if(!p->wasDisabled)
+        mainWindow->append(disabled);
+    mainWindow->append(&p->window);
+    progressWindow = p;
 }
 
-static void *ProgressThread (void *arg)
+// only from the GUI's thread, or with it halted
+static void CloseProgressWindow()
 {
-    while(1)
-    {
-        if(progressThreadHalt == 1)
-            LWP_SuspendThread (progressthread);
-        if(progressThreadHalt == 2)
-            return NULL;
+    ProgressWindow *p = progressWindow;
+    if(!p)
+        return;
 
-        ProgressWindow(progressTitle, progressMsg);
-        usleep(THREAD_SLEEP);
+    progressWindow = NULL;
+    p->host->remove(&p->window);
+    if(!p->wasDisabled)
+        p->host->remove(disabled);
+    p->host->setState(p->oldState);
+    delete p;
+}
+
+// once a frame
+static void UpdateProgress()
+{
+    int type = showProgress;
+
+    if(progressWindow && progressWindow->type != type)
+        CloseProgressWindow();
+
+    if(!type)
+        return;
+
+    if(!progressWindow)
+    {
+        // wait to see if the action finishes soon
+        if(diff_usec(progressSince, gettime()) < 400000)
+            return;
+
+        OpenProgressWindow(type);
     }
-    return NULL;
+
+    if(ssTimer != 0) //avoind the screensaver, it causes weird glitches
+    {
+        ssTimer = 0;
+        screensaverThreadHalt = 1;
+    }
+
+    progressWindow->update();
 }
 
 /****************************************************************************
  * CancelAction
  *
- * Signals the GUI progress window thread to halt, and waits for it to
- * finish. Prevents multiple progress window events from interfering /
- * overriding each other.
+ * Takes down the progress window, and returns once it is gone. Prevents
+ * multiple progress window events from interfering / overriding each other.
  ***************************************************************************/
 void
 CancelAction()
 {
-    progressThreadHalt = 1;
+    bool requested = showProgress != 0;
     showProgress = 0;
     progressCancelCallback = NULL;
 
-    if(progressthread == LWP_THREAD_NULL)
+    if(guithread == LWP_THREAD_NULL || (!requested && !progressWindow))
         return;
 
-    // wait for thread to finish
-    while(!LWP_ThreadIsSuspended(progressthread))
-        usleep(THREAD_SLEEP);
+    if(IsGuiThread())
+    {
+        CloseProgressWindow();
+        return;
+    }
+
+    LWP_MutexLock(progressLock);
+    bool halted = LWP_ThreadIsSuspended(guithread);
+    SuspendGui(); // a frame may be opening the window
+    CloseProgressWindow();
+    if(!halted)
+        ResumeGui();
+    LWP_MutexUnlock(progressLock);
 }
 
 /****************************************************************************
  * ShowProgress
  *
  * Updates the variables used by the progress window for drawing a progress
- * bar. Also resumes the progress window thread if it is suspended.
+ * bar.
  ***************************************************************************/
 extern "C" {
 void
 ShowProgress (const char *msg, int done, int total)
 {
-    if(progressthread == LWP_THREAD_NULL || guiShutdown)
+    if(guithread == LWP_THREAD_NULL || guiShutdown)
         return;
 
     if(!mainWindow || ExitRequested)
@@ -2211,23 +2226,22 @@ ShowProgress (const char *msg, int done, int total)
         done = total;
 
     if(showProgress != 1)
+    {
         CancelAction(); // wait for previous progress window to finish
+        progressSince = gettime();
+    }
 
     snprintf(progressMsg, 200, "%s", gettext(msg));
     sprintf(progressTitle, "Please Wait");
-    progressThreadHalt = 0;
-    showProgress = 1;
     progressTotal = total;
     progressDone = done;
-
-    LWP_ResumeThread (progressthread);
+    showProgress = 1; // last: the frame reads the rest once this is set
 }
 }
 /****************************************************************************
  * ShowAction
  *
- * Shows that an action is underway. Also resumes the progress window thread
- * if it is suspended.
+ * Shows that an action is underway.
  ***************************************************************************/
 void
 ShowAction (const char *msg, UpdateCallback cancelCallback)
@@ -2235,11 +2249,14 @@ ShowAction (const char *msg, UpdateCallback cancelCallback)
     if(!mainWindow || ExitRequested)
         return;
 
-    if(progressthread == LWP_THREAD_NULL || guiShutdown)
+    if(guithread == LWP_THREAD_NULL || guiShutdown)
         return;
 
     if(showProgress != 2)
+    {
         CancelAction(); // wait for previous progress window to finish
+        progressSince = gettime();
+    }
 
     // Reduce the loop times for ADX/BRSTM/etc to 0 so that other files load freely
     wiiSpecialLoops(0);
@@ -2247,13 +2264,10 @@ ShowAction (const char *msg, UpdateCallback cancelCallback)
 
     snprintf(progressMsg, 200, "%s", gettext(msg));
     sprintf(progressTitle, "Please Wait");
-    progressThreadHalt = 0;
-    showProgress = 2;
     progressDone = 0;
     progressTotal = 0;
     progressCancelCallback = cancelCallback;
-
-    LWP_ResumeThread (progressthread);
+    showProgress = 2;
 }
 
 void
@@ -8745,12 +8759,13 @@ static void StartGuiThreads()
 {
     showProgress = 0;
     guiHalt = 1;
-    progressThreadHalt = 1;
+
+    if(progressLock == LWP_MUTEX_NULL)
+        LWP_MutexInit(&progressLock, false);
     screensaverThreadHalt = 1;
     creditsThreadHalt = 1;
 
     LWP_CreateThread (&guithread, GuiThread, NULL, guistack, GSTACK, 60);
-    LWP_CreateThread (&progressthread, ProgressThread, NULL, progressstack, GUITH_STACK, 60);
     LWP_CreateThread (&screensaverthread, ScreensaverThread, NULL, screensaverstack, GUITH_STACK, 60);
     LWP_CreateThread (&creditsthread, CreditsThread, NULL, creditsstack, GUITH_STACK, 60);
 }
@@ -8758,17 +8773,6 @@ static void StartGuiThreads()
 static void StopGuiThreads()
 {
     showProgress = 0;
-    progressThreadHalt = 2;
-
-    if(progressthread != LWP_THREAD_NULL)
-    {
-        if(LWP_ThreadIsSuspended(progressthread))
-            LWP_ResumeThread (progressthread);
-
-        // wait for thread to finish
-        LWP_JoinThread(progressthread, NULL);
-        progressthread = LWP_THREAD_NULL;
-    }
 
     screensaverThreadHalt = 2;
 
@@ -8809,6 +8813,8 @@ static void StopGuiThreads()
         LWP_JoinThread(guithread, NULL);
         guithread = LWP_THREAD_NULL;
     }
+
+    CloseProgressWindow();
 }
 
 /****************************************************************************

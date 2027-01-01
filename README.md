@@ -1,4 +1,5 @@
-## WiiMC
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="data/svg/logo/logo-dark.svg"><img src="data/svg/logo/logo.svg" alt="WiiMC" width="420"></picture></h1>
+
 http://www.wiimc.org (Under GPL License)
 
 ### Update History

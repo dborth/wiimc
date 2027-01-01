@@ -17,6 +17,9 @@ jobs:
       with:
         fetch-depth: 0
 
+    - name: Install msgfmt
+      run: apt-get update && apt-get install -y gettext
+
     - name: Build and install libsmb2
       run: |
         git clone --depth 1 https://github.com/dborth/libsmb2.git /tmp/libsmb2

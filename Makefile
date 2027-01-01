@@ -129,9 +129,9 @@ CFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 CPPFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
 sFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
 SFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.S)))
-# language files are embedded gzipped (gettext.cpp unpacks the chosen one)
+# language files are compiled to message catalogs, which are linked in as they are
 BINFILES	:=	$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.ttf) \
-					$(addsuffix .gz,$(wildcard $(dir)/*.lang)) $(wildcard $(dir)/*.png) \
+					$(patsubst %.lang,%.mo,$(wildcard $(dir)/*.lang)) $(wildcard $(dir)/*.png) \
 					$(wildcard $(dir)/*.jpg)))
 
 #---------------------------------------------------------------------------------
@@ -253,7 +253,7 @@ test:
 clean:
 	@echo clean ...
 	rm -f $(BUILD)/*.d $(BUILD)/*.h $(BUILD)/*.ii $(BUILD)/*.lst $(BUILD)/*.map \
-	$(BUILD)/*.o $(BUILD)/*.s
+	$(BUILD)/*.o $(BUILD)/*.s $(BUILD)/*.mo
 	@rm -fr $(OUTPUT).elf $(OUTPUT).dol
 	rm -rf $(EXTPREFIX) $(EXTBUILD)
 	$(MAKE) -C source/mplayer -f Makefile wiiclean
@@ -293,14 +293,17 @@ $(OFILES_SOURCES) : $(HFILES)
 	@echo $(notdir $<)
 	$(bin2o)
 
-# kept, or make would rebuild them, and everything after, on every run
-.PRECIOUS: %.lang.gz
+# The language files are compiled to GNU gettext message catalogs (.mo), which
+# GuiTextTranslator reads where they lie. Needs msgfmt (GNU gettext).
+.SECONDARY: $(filter %.mo,$(BINFILES))
 
-%.lang.gz : %.lang
+%.mo : %.lang
+	@echo msgfmt $(notdir $<)
+	@command -v msgfmt >/dev/null 2>&1 || { echo "msgfmt (GNU gettext) is required to build the language files"; exit 1; }
+	@{ grep -q 'charset=' $< || printf 'msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n\n'; tr -d '\r' < $<; } | msgfmt --no-hash -o $@ -
+
+%.mo.o %_mo.h : %.mo
 	@echo $(notdir $<)
-	@gzip -9 -n -c $< > $@
-
-%.lang.gz.o %_lang_gz.h : %.lang.gz
 	$(bin2o)
 
 %.png.o %_png.h : %.png

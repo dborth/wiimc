@@ -15,16 +15,16 @@
 #include "font_ttf.h"
 
 // Languages
-#include "jp_lang_gz.h"
-#include "en_lang_gz.h"
-#include "de_lang_gz.h"
-#include "fr_lang_gz.h"
-#include "es_lang_gz.h"
-#include "it_lang_gz.h"
-#include "nl_lang_gz.h"
-#include "zh_cn_lang_gz.h"
-#include "zh_tw_lang_gz.h"
-#include "ko_lang_gz.h"
+#include "jp_mo.h"
+#include "en_mo.h"
+#include "de_mo.h"
+#include "fr_mo.h"
+#include "es_mo.h"
+#include "it_mo.h"
+#include "nl_mo.h"
+#include "zh_cn_mo.h"
+#include "zh_tw_mo.h"
+#include "ko_mo.h"
 
 // Sounds
 

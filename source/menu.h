@@ -17,6 +17,7 @@ class GuiImageData;
 void WiiMenu();
 void SuspendGui();
 void ResumeGui();
+void GuiFrame();
 void MPlayerMenu();
 void PausedVideoDim();
 void DisableMainWindow();

@@ -497,6 +497,17 @@ void SuspendGui()
     }
 }
 
+/****************************************************************************
+ * GuiFrame
+ *
+ * Called by the main thread on each pass of a loop that waits on the GUI.
+ * GuiThread draws, so there is nothing to do here but let it run.
+ ***************************************************************************/
+void GuiFrame()
+{
+    usleep(THREAD_SLEEP);
+}
+
 static u64 reloadTimer = 0;
 int waitReload = 0;
 int getMESS;
@@ -1137,7 +1148,7 @@ static void StopLoadedFile(bool keepPlace = false)
 
     StopMPlayerFile();
     while(controlledbygui == 2) // wait for the file to end
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
     if(!keepPlace)
     {
@@ -1353,18 +1364,251 @@ static void DrawDimmedMenu(int dim)
 }
 
 /****************************************************************************
- * GuiThread
+ * UpdateGui
  *
- * Primary GUI thread to allow GUI to respond to state changes, and draws GUI
+ * One GUI frame: input, the element tree, drawing, and the timers that run
+ * beside them (banners, screensaver, dimming, radio reconnect, sleep, HOME).
+ * Returns false once the app is leaving, after the fade to black.
  ***************************************************************************/
-static void *GuiThread (void *arg)
+static bool UpdateGui()
 {
     int i;
-    ssTimer = 0;
-    ssTimer_2 = 0;
     u32 bannerTimer = 16;
     if(CONF_GetAspectRatio() == CONF_ASPECT_16_9)
         bannerTimer = 14;
+
+    //Tiled rendering might be out of the question pero que tal para el screensaver??
+    //if(!screensaverThreadHalt) {
+    //if(ssIsActive && menuCurrent == MENU_BROWSE_VIDEOS) { //works well to avoid rare crash in music tab.
+    if(CONF_GetAspectRatio() == CONF_ASPECT_16_9 && ssIsActive) {
+    if(vmode->fbWidth == 640) {
+        vmode->fbWidth = 720;
+        vmode->viWidth = 720;
+        Menu_ClearBuffers();
+        GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
+        f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
+        u32 xfbHeight = GX_SetDispCopyYScale(yscale);
+        GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
+        GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
+        //GX_SetDispCopySrc(0, 0, ((640) + 15) & ~15, vmode->efbHeight);
+        GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
+        GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
+        GX_Flush();
+        SetVIscale();
+    }
+    UpdatePads();
+    TabBarInput();
+    UpdateWindow();
+
+    Menu_RenderTiled(DrawDimmedMenu, 0);
+}
+else
+{
+    //Switch back if needed
+    if(vmode->fbWidth == 720) {
+        vmode->fbWidth = 640;
+    //  vmode->viWidth = Settings.viWidth;
+        GX_SetScissorBoxOffset(0, 0);
+        GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
+        f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
+        u32 xfbHeight = GX_SetDispCopyYScale(yscale);
+        GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
+        GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
+        //GX_SetDispCopySrc(0, 0, ((640) + 15) & ~15, vmode->efbHeight);
+        GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
+        GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
+        GX_Flush();
+        if(WiiSettings.viWidth == 1)
+            SetVIscale();
+        else
+            SetVIscaleback();
+    }
+
+    UpdatePads();
+    mainWindow->draw();
+
+    DrawPointer();
+
+        TabBarInput();
+    UpdateWindow();
+
+    TabBarAfterInput();
+    //! render to screen
+    Menu_Render();
+}
+
+    //banner ss
+    if(ssTimer_2 == 0)
+        ssTimer_2 = gettime();
+
+    if((ssFirst && !screensaverThreadHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) ||
+      (!screensaverThreadHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0 &&
+         diff_sec(ssTimer_2, gettime()) > bannerTimer)) {
+        //cnt_tes++;
+        //printf("disIs: %d", cnt_tes);
+
+        //fade-out effect
+        for(i = ssFirst ? 255 : 0; i <= 255; i += 15)
+        {
+            //Avoid the distortion caused in 4:3 mode, the extra resolution
+            //isn't useful if the texture has to be scaled.
+
+            //don't bother triggering the first fade
+            if(ssFirst) {
+                doneSafe = true;
+                break;
+            }
+
+            if(CONF_GetAspectRatio() != CONF_ASPECT_16_9) {
+                for(i = ssFirst ? 255 : 0; i <= 255; i += 15)
+                {
+                    doneSafe = false;
+                    mainWindow->draw();
+                    DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
+                    Menu_Render();
+                }
+                doneSafe = true;
+                break;
+            }
+
+            doneSafe = false;
+            Menu_RenderTiled(DrawDimmedMenu, i);
+        }
+        doneSafe = true;
+
+        //old fade-out effect
+    /*  for(i = ssFirst ? 255 : 0; i <= 255; i += 15)
+        {
+            doneSafe = false;
+            mainWindow->draw();
+            DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
+            Menu_Render();
+        }
+        doneSafe = true; */
+        // Avoid burn-in reduction to work in video tab ss.
+        dontdim = true;
+
+        ssFirst = false;
+        thumbLoad = true;
+        banner_pic = 1;
+        bannerSSactive = true;
+        // account for drift
+        if(changeDirection)
+            lessPos = 0;
+        changeDirection ^= 1;
+
+        if(thumbImg)
+            thumbImg->setVisible(false);
+        ssTimer_2 = 0;
+    }
+
+    const InputPadData &pad = controller[0]->getPadData();
+
+    if(pad.validPointer || pad.buttons_h ||
+        pad.stickX < -0.28f || pad.stickX > 0.28f || pad.stickY < -0.28f || pad.stickY > 0.28f)
+    {
+        if(ssTimer != 0)
+        {
+            ssTimer = 0;
+            screensaverThreadHalt = 1;
+        }
+    }
+    else if(!slideshow)
+    {
+        if(ssTimer == 0)
+            ssTimer = gettime();
+
+        if(diff_sec(ssTimer, gettime()) > (u32)(WiiSettings.screensaverDelay-60)) //-50 for quick test
+            ResumeScreensaverThread();
+        if(WiiSettings.screenDim == 1 && !dontdim) {
+            if(diff_sec(ssTimer, gettime()) > (u32)(WiiSettings.screensaverDelay-60+4)) {
+                *HW_VIDIM |= 1 << 7; // Enable dimming
+                //*HW_VIDIM |= 1 << 5; //luma = 2
+                *HW_VIDIM |= 1 << 4;
+                //*HW_VIDIM |= 1 << 3;
+                //*HW_VIDIM |= 1 << 2; //chroma = 2
+                *HW_VIDIM |= 1 << 1;
+                //*HW_VIDIM |= 1 << 0;
+            }
+        }
+    }
+
+    // Hack to reconnect radio streams
+    if(waitReload && reloadTimer == 0)
+        reloadTimer = gettime();
+    if(waitReload && loadedFile[0] != 0 && diff_sec(reloadTimer, gettime()) > 72) {
+        waitReload = 0;
+        reloadTimer = 0;
+
+        //if(add_time != 0)
+        //  ++test_if_work;
+
+        //60 doesn't work...
+        //65...doesn't work...
+        //68...doesn't work...
+        //69...works
+        //99 secs works but can be better
+
+        //LoadNewFile();
+        //it keeps crashing but works sometimes.
+
+        //if()
+        //  wiiLoadFile("http://shirayuki.org:9200/", NULL);
+        //else
+        getMESS = 0;
+        wiiLoadFile(loadedFile, NULL);
+    }
+
+    CheckSleepTimer();
+
+    if(PadDown(INPUT_BTN_HOME))
+        ExitRequested = true; // exit program
+        //ResumeScreensaverThread(); // for quicker testing
+
+    if(ExitRequested)
+    {
+        if(screensaverThreadHalt) {
+            for(i = 0; i <= 255; i += 15)
+            {
+                mainWindow->draw();
+                DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
+                Menu_Render();
+            }
+        } else {
+            for(i = 0; i <= 255; i += 15)
+            {
+                Menu_RenderTiled(DrawDimmedMenu, i);
+            }
+        }
+        // Turn off dimming on exit
+        if(WiiSettings.screenDim == 1)
+            *HW_VIDIM &= ~1 << 7;
+        // Clean fallback server
+        if(hide_onlinemediafolder)
+            WiiSettings.onlinemediaFolder[0] = 0;
+
+        // Update message board time
+        Playlog_Exit();
+
+        guiShutdown = true;
+        guiHalt = 1;
+        ActivateExitThread();
+        SaveFolder();
+        return false;
+    }
+
+    return true;
+}
+
+/****************************************************************************
+ * GuiThread
+ *
+ * Runs GUI frames until halted
+ ***************************************************************************/
+static void *GuiThread (void *arg)
+{
+    ssTimer = 0;
+    ssTimer_2 = 0;
 
     while(1)
     {
@@ -1374,224 +1618,7 @@ static void *GuiThread (void *arg)
         if(guiHalt == 2)
             break;
 
-        //Tiled rendering might be out of the question pero que tal para el screensaver??
-        //if(!screensaverThreadHalt) {
-        //if(ssIsActive && menuCurrent == MENU_BROWSE_VIDEOS) { //works well to avoid rare crash in music tab.
-        if(CONF_GetAspectRatio() == CONF_ASPECT_16_9 && ssIsActive) {
-        if(vmode->fbWidth == 640) {
-            vmode->fbWidth = 720;
-            vmode->viWidth = 720;
-            Menu_ClearBuffers();
-            GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-            f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-            u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-            GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-            GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-            //GX_SetDispCopySrc(0, 0, ((640) + 15) & ~15, vmode->efbHeight);
-            GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-            GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
-            GX_Flush();
-            SetVIscale();
-        }
-        UpdatePads();
-        TabBarInput();
-        UpdateWindow();
-
-        Menu_RenderTiled(DrawDimmedMenu, 0);
-    }
-    else
-    {
-        //Switch back if needed
-        if(vmode->fbWidth == 720) {
-            vmode->fbWidth = 640;
-        //  vmode->viWidth = Settings.viWidth;
-            GX_SetScissorBoxOffset(0, 0);
-            GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-            f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-            u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-            GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-            GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-            //GX_SetDispCopySrc(0, 0, ((640) + 15) & ~15, vmode->efbHeight);
-            GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-            GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
-            GX_Flush();
-            if(WiiSettings.viWidth == 1)
-                SetVIscale();
-            else
-                SetVIscaleback();
-        }
-
-        UpdatePads();
-        mainWindow->draw();
-
-        DrawPointer();
-
-            TabBarInput();
-        UpdateWindow();
-
-        TabBarAfterInput();
-        //! render to screen
-        Menu_Render();
-    }
-
-        //banner ss
-        if(ssTimer_2 == 0)
-            ssTimer_2 = gettime();
-
-        if((ssFirst && !screensaverThreadHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) ||
-          (!screensaverThreadHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0 &&
-             diff_sec(ssTimer_2, gettime()) > bannerTimer)) {
-            //cnt_tes++;
-            //printf("disIs: %d", cnt_tes);
-
-            //fade-out effect
-            for(i = ssFirst ? 255 : 0; i <= 255; i += 15)
-            {
-                //Avoid the distortion caused in 4:3 mode, the extra resolution
-                //isn't useful if the texture has to be scaled.
-
-                //don't bother triggering the first fade
-                if(ssFirst) {
-                    doneSafe = true;
-                    break;
-                }
-
-                if(CONF_GetAspectRatio() != CONF_ASPECT_16_9) {
-                    for(i = ssFirst ? 255 : 0; i <= 255; i += 15)
-                    {
-                        doneSafe = false;
-                        mainWindow->draw();
-                        DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
-                        Menu_Render();
-                    }
-                    doneSafe = true;
-                    break;
-                }
-
-                doneSafe = false;
-                Menu_RenderTiled(DrawDimmedMenu, i);
-            }
-            doneSafe = true;
-
-            //old fade-out effect
-        /*  for(i = ssFirst ? 255 : 0; i <= 255; i += 15)
-            {
-                doneSafe = false;
-                mainWindow->draw();
-                DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
-                Menu_Render();
-            }
-            doneSafe = true; */
-            // Avoid burn-in reduction to work in video tab ss.
-            dontdim = true;
-
-            ssFirst = false;
-            thumbLoad = true;
-            banner_pic = 1;
-            bannerSSactive = true;
-            // account for drift
-            if(changeDirection)
-                lessPos = 0;
-            changeDirection ^= 1;
-
-            if(thumbImg)
-                thumbImg->setVisible(false);
-            ssTimer_2 = 0;
-        }
-
-        const InputPadData &pad = controller[0]->getPadData();
-
-        if(pad.validPointer || pad.buttons_h ||
-            pad.stickX < -0.28f || pad.stickX > 0.28f || pad.stickY < -0.28f || pad.stickY > 0.28f)
-        {
-            if(ssTimer != 0)
-            {
-                ssTimer = 0;
-                screensaverThreadHalt = 1;
-            }
-        }
-        else if(!slideshow)
-        {
-            if(ssTimer == 0)
-                ssTimer = gettime();
-
-            if(diff_sec(ssTimer, gettime()) > (u32)(WiiSettings.screensaverDelay-60)) //-50 for quick test
-                ResumeScreensaverThread();
-            if(WiiSettings.screenDim == 1 && !dontdim) {
-                if(diff_sec(ssTimer, gettime()) > (u32)(WiiSettings.screensaverDelay-60+4)) {
-                    *HW_VIDIM |= 1 << 7; // Enable dimming
-                    //*HW_VIDIM |= 1 << 5; //luma = 2
-                    *HW_VIDIM |= 1 << 4;
-                    //*HW_VIDIM |= 1 << 3;
-                    //*HW_VIDIM |= 1 << 2; //chroma = 2
-                    *HW_VIDIM |= 1 << 1;
-                    //*HW_VIDIM |= 1 << 0;
-                }
-            }
-        }
-
-        // Hack to reconnect radio streams
-        if(waitReload && reloadTimer == 0)
-            reloadTimer = gettime();
-        if(waitReload && loadedFile[0] != 0 && diff_sec(reloadTimer, gettime()) > 72) {
-            waitReload = 0;
-            reloadTimer = 0;
-
-            //if(add_time != 0)
-            //  ++test_if_work;
-
-            //60 doesn't work...
-            //65...doesn't work...
-            //68...doesn't work...
-            //69...works
-            //99 secs works but can be better
-
-            //LoadNewFile();
-            //it keeps crashing but works sometimes.
-
-            //if()
-            //  wiiLoadFile("http://shirayuki.org:9200/", NULL);
-            //else
-            getMESS = 0;
-            wiiLoadFile(loadedFile, NULL);
-        }
-
-        CheckSleepTimer();
-
-        if(PadDown(INPUT_BTN_HOME))
-            ExitRequested = true; // exit program
-            //ResumeScreensaverThread(); // for quicker testing
-
-        if(ExitRequested)
-        {
-            if(screensaverThreadHalt) {
-                for(i = 0; i <= 255; i += 15)
-                {
-                    mainWindow->draw();
-                    DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
-                    Menu_Render();
-                }
-            } else {
-                for(i = 0; i <= 255; i += 15)
-                {
-                    Menu_RenderTiled(DrawDimmedMenu, i);
-                }
-            }
-            // Turn off dimming on exit
-            if(WiiSettings.screenDim == 1)
-                *HW_VIDIM &= ~1 << 7;
-            // Clean fallback server
-            if(hide_onlinemediafolder)
-                WiiSettings.onlinemediaFolder[0] = 0;
-
-            // Update message board time
-            Playlog_Exit();
-
-            guiShutdown = true;
-            guiHalt = 1;
-            ActivateExitThread();
-            SaveFolder();
-        }
+        UpdateGui();
         usleep(THREAD_SLEEP);
     }
     return NULL;
@@ -1907,7 +1934,7 @@ WindowPrompt(const char *title, const char *msg, const char *btn1Label, const ch
 
     while(choice == -1)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         // A and B answer without the pointer, as on the GameCube and 3DS
         // controllers. A takes the first button only while the pointer is off
@@ -1930,7 +1957,7 @@ WindowPrompt(const char *title, const char *msg, const char *btn1Label, const ch
     }
 
     promptWindow.setEffect(EFFECT::FADE, -50);
-    while(promptWindow.getEffect() > 0 && !guiShutdown) usleep(THREAD_SLEEP);
+    while(promptWindow.getEffect() > 0 && !guiShutdown) GuiFrame();
     SuspendGui();
     mainWindow->remove(&promptWindow);
     if(!isDisabled)
@@ -2304,7 +2331,7 @@ bool OnScreenKeyboard(char *var, u32 maxlen)
 
     while(save == -1)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         if(okBtn.getState() == STATE::CLICKED || keyboard.enterPressed)
             save = 1;
@@ -2370,7 +2397,7 @@ bool OnScreenKeypad(char *var, u32 maxlen, bool enableNegative = false)
 
     while(save == -1)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         if(okBtn.getState() == STATE::CLICKED)
             save = 1;
@@ -2453,7 +2480,7 @@ SettingWindow(const char *title, GuiWindow *w)
 
     while(save == -1)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         if(okBtn.getState() == STATE::CLICKED)
             save = 1;
@@ -3414,7 +3441,7 @@ static int LoadNewFile()
 
     // wait until MPlayer is ready to take control (or return control)
     while(!guiShutdown && controlledbygui != 1)
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
     if(guiShutdown)
     {
@@ -3699,14 +3726,13 @@ static void MenuBrowse(int menu)
         firstLoad = false; // only do this on initial application load
 
         // wait to see if USB mounts soon
-        int progsleep = 400000;
+        u64 mountStart = gettime();
 
-        while(progsleep > 0 && !guiShutdown)
+        while(diff_usec(mountStart, gettime()) < 400000 && !guiShutdown)
         {
             if(ChangeInterface(browser.dir, false))
                 break;
-            usleep(THREAD_SLEEP);
-            progsleep -= THREAD_SLEEP;
+            GuiFrame();
         }
 
         // still not mounted - wait an additional 8 seconds
@@ -3722,7 +3748,7 @@ static void MenuBrowse(int menu)
             {
                 if(ChangeInterface(browser.dir, false))
                     break;
-                usleep(THREAD_SLEEP);
+                GuiFrame();
             }
         }
     }
@@ -3809,7 +3835,7 @@ static void MenuBrowse(int menu)
 
     while(menuCurrent == menu && !guiShutdown)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         if(reopenYouTube)
         {
@@ -4033,7 +4059,7 @@ static void MenuBrowse(int menu)
                             ResumeMPlayerFile();
                             // wait until MPlayer is ready to take control (or return control)
                             while(!guiShutdown && controlledbygui != 1)
-                                usleep(THREAD_SLEEP);
+                                GuiFrame();
 
                             goto done;
                         }
@@ -4307,7 +4333,7 @@ static void MenuBrowse(int menu)
                 {
                     StopMPlayerFile(); // end this song
                     while(controlledbygui == 2) // wait for song to end
-                        usleep(THREAD_SLEEP);
+                        GuiFrame();
                     FindNextFile(true); // find next song
                 }
                 else
@@ -4473,7 +4499,7 @@ static void MenuDVD()
 
         while(menuCurrent == MENU_DVD && !guiShutdown && playBtn.getState() != STATE::CLICKED)
         {
-            usleep(THREAD_SLEEP);
+            GuiFrame();
 
             // without the pointer, A is on the only button there is
             if(!GuiPointerOn(controller[0]) && !TabHighlighted() && playBtn.getState() == STATE::DEFAULT)
@@ -4532,7 +4558,7 @@ static void MenuDVD()
 
     // wait until MPlayer is ready to take or return control
     while(!guiShutdown && controlledbygui != 1)
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
     CancelAction();
     SuspendGui();
@@ -4644,7 +4670,7 @@ static void MenuSettingsGlobal()
 
     while(menuCurrent == MENU_SETTINGS_GLOBAL && !guiShutdown)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         ret = optionBrowser.getClickedOption();
 
@@ -5233,7 +5259,7 @@ static void LanguageWindow(char *lang)
 
     while(save == -1)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         if(okBtn.getState() == STATE::CLICKED)
             save = 1;
@@ -5343,7 +5369,7 @@ static void MenuSettingsVideos()
 
     while(menuCurrent == MENU_SETTINGS_VIDEOS && !guiShutdown)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         ret = optionBrowser.getClickedOption();
 
@@ -5579,7 +5605,7 @@ static void MenuSettingsMusic()
 
     while(menuCurrent == MENU_SETTINGS_MUSIC && !guiShutdown)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         ret = optionBrowser.getClickedOption();
 
@@ -5717,7 +5743,7 @@ static void MenuSettingsDVD()
 
     while(menuCurrent == MENU_SETTINGS_DVD && !guiShutdown)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         ret = optionBrowser.getClickedOption();
 
@@ -5894,7 +5920,7 @@ static void MenuSettingsOnlineMedia()
 
     while(menuCurrent == MENU_SETTINGS_ONLINEMEDIA && !guiShutdown)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         ret = optionBrowser.getClickedOption();
 
@@ -6126,7 +6152,7 @@ static void MenuSettingsNetwork()
 
     while(menuCurrent == MENU_SETTINGS_NETWORK && !guiShutdown)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         ret = optionBrowser.getClickedOption();
 
@@ -6258,7 +6284,7 @@ static void MenuSettingsNetworkSMB()
 
     while(menuCurrent == MENU_SETTINGS_NETWORK_SMB && !guiShutdown)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         ret = optionBrowser.getClickedOption();
 
@@ -6477,7 +6503,7 @@ static void MenuSettingsNetworkFTP()
 
     while(menuCurrent == MENU_SETTINGS_NETWORK_FTP && !guiShutdown)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         ret = optionBrowser.getClickedOption();
 
@@ -6652,7 +6678,7 @@ static void CodepageWindow()
 
     while(save == -1)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         if(okBtn.getState() == STATE::CLICKED)
             save = 1;
@@ -6735,7 +6761,7 @@ static void MenuSettingsSubtitles()
 
     while(menuCurrent == MENU_SETTINGS_SUBTITLES && !guiShutdown)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         ret = optionBrowser.getClickedOption();
 
@@ -6895,7 +6921,7 @@ static void MenuSettings()
 
     while(menuCurrent == MENU_SETTINGS && !guiShutdown)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         ret = optionBrowser.getClickedOption();
 
@@ -8962,7 +8988,7 @@ void WiiMenu()
             SuspendGui();
         }
 
-        usleep(THREAD_SLEEP);
+        GuiFrame();
     }
 
     StopGuiThreads();

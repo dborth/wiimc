@@ -26,7 +26,6 @@
 
 extern GuiWindow *mainWindow;
 
-#define THREAD_SLEEP  100
 #define LIST_MAX      60        // items kept per list
 #define PAGE          3         // cards per page
 #define LEVELS        3         // lists open at once, such as results and a playlist from them
@@ -359,7 +358,7 @@ static bool SearchKeyboard(char *query)
 
     while (result == -1)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         if (ExitRequested)
             result = 0;
@@ -953,7 +952,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     // other for its menu
     while (!done && !ExitRequested && menuCurrent == MENU_BROWSE_ONLINEMEDIA && MenuTabClicks() == tabClicks)
     {
-        usleep(THREAD_SLEEP);
+        GuiFrame();
 
         YtList *l = depth > 0 ? lists[depth - 1] : NULL;
 

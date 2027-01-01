@@ -25,14 +25,14 @@
 #include "font_ttf.h"
 #include FT_OUTLINE_H
 
-//#define ft_malloc malloc
-//#define ft_free free
-//#define ft_memalign memalign
+#define ft_malloc malloc
+#define ft_free free
+#define ft_memalign memalign
 
-#include "mem2_manager.h"
-#define ft_malloc(x) mem2_malloc(x,MEM2_OTHER)
-#define ft_free(x) mem2_free(x,MEM2_OTHER)
-#define ft_memalign(x,y) mem2_memalign(x,y,MEM2_OTHER)
+//#include "mem2_manager.h"
+//#define ft_malloc(x) mem2_malloc(x,MEM2_OTHER)
+//#define ft_free(x) mem2_free(x,MEM2_OTHER)
+//#define ft_memalign(x,y) mem2_memalign(x,y,MEM2_OTHER)
 
 static FT_Library ftLibrary = NULL;     /**< FreeType FT_Library instance. */
 static FT_Face ftFace = NULL;           /**< FreeType reusable FT_Face typographic object. */
@@ -54,7 +54,7 @@ using namespace std;
 // overloaded new operator
 void * operator new(size_t size)
 {
-    void *p = mem2_malloc(size,MEM2_OTHER);
+    void *p = malloc(size); //mem2_malloc(size,MEM2_OTHER);
 
     if (!p)
     {
@@ -67,13 +67,13 @@ void * operator new(size_t size)
 // overloaded delete operator
 void  operator delete(void *p) noexcept
 {
-    mem2_free(p,MEM2_OTHER);
+    free(p); //mem2_free(p,MEM2_OTHER);
 }
 
 // overloaded new operator for arrays
 void * operator new[](size_t size)
 {
-    void *p = mem2_malloc(size,MEM2_OTHER);
+    void *p = malloc(size);//mem2_malloc(size,MEM2_OTHER);
 
     if (!p)
     {
@@ -86,7 +86,7 @@ void * operator new[](size_t size)
 // overloaded delete operator for arrays
 void  operator delete[](void *p) noexcept
 {
-    mem2_free(p,MEM2_OTHER);
+	free(p); //mem2_free(p,MEM2_OTHER);
 }
 
 bool InitFreeType(uint8_t* fontBuffer, FT_Long bufferSize)

@@ -42,6 +42,11 @@ bool fade_not = false;
 // garbage off it when a channel loads the app
 static int bootFrames = 4;
 
+// set by the player as tiled video ends: the screen stays blank for this many
+// menu frames, which hides the garbage of the mode change
+bool tiledBlack = false;
+unsigned timerBlack = 12;
+
 extern bool wiiTiledRender;
 extern int sync_interlace;
 
@@ -140,8 +145,23 @@ void StartMenuVideo()
     GX_SetCurrentGXThread(); // back from the player's thread
 
     Video()->getMediaVideo()->stopVideo();
+
+    // a tiled video doesn't always switch back from its 720-wide mode
+    bool tiled = vmode->fbWidth == 720;
+    if(tiled)
+        vmode->fbWidth = 640;
+
     Video()->adoptVideoMode(vmode);
     Video()->startMenuVideo();
+
+    if(tiled)
+    {
+        GX_SetScissorBoxOffset(0, 0);
+        if(WiiSettings.viWidth == 1)
+            SetVIscale();
+        else
+            SetVIscaleback();
+    }
     ResetVideo_Menu();
 }
 
@@ -226,7 +246,7 @@ static void fadeout_copyfilter()
  * UpdateMenuVideo
  *
  * Called once per GUI frame, after it is rendered: steps the Night Filter
- * fade, and unblanks the screen once the first frames after boot are drawn.
+ * fade, and unblanks the screen after boot and after a tiled video.
  ***************************************************************************/
 void UpdateMenuVideo()
 {
@@ -237,6 +257,13 @@ void UpdateMenuVideo()
 
     if(bootFrames > 0 && --bootFrames == 0 && !AutobootExit)
         VIDEO_SetBlack(FALSE);
+
+    if(tiledBlack && --timerBlack == 0)
+    {
+        tiledBlack = false;
+        if(!AutobootExit)
+            VIDEO_SetBlack(FALSE);
+    }
 }
 
 /****************************************************************************

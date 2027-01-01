@@ -44,7 +44,6 @@
 #include "settings.h"
 #include "video.h"
 
-extern bool ssIsActive;
 extern int sync_interlace;
 
 static OgcVideoDriver *videoDriver = NULL;
@@ -1190,7 +1189,7 @@ void SetMplTiled()
 
 void SetMplTiledOff()
 {
-    if(!WiiSettings.tiledRender || !wiiTiledRender || ssIsActive)
+    if(!WiiSettings.tiledRender || !wiiTiledRender)
         return;
 
     // This fixes tearing when calling the menu.

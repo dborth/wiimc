@@ -510,7 +510,6 @@ static bool ssFirst = true;
 static int lessPos = 0;
 static bool changeDirection = true;
 bool bannerSSactive = false;
-bool ssIsActive = false; // for tiled rendering in ss
 //testing overlay
 static void ShowAudioVolumeLevelBar();
 
@@ -890,7 +889,6 @@ static void CloseScreensaver()
     changeDirection = true;
     lessPos = 0;
     bannerSSactive = false;
-    ssIsActive = false;
     if(thumbImg && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
         thumbImg->setVisible(false);
     }
@@ -964,37 +962,28 @@ static void DrawRect(int x, int y, int w, int h, PixelColor color)
 //for debug
 //int test_if_work = 0;
 
-// the menu darkened by dim; one half of the frame when it is tiled
-static void DrawDimmedMenu(int dim)
+// one frame of the menu, darkened by dim
+static void RenderDimmedMenu(int dim)
 {
     mainWindow->draw();
 
     if(dim > 0)
         DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)dim});
-}
 
-static void RenderDimmedMenu(int dim, bool tiled)
-{
-    if(tiled)
-    {
-        Menu_RenderTiled(DrawDimmedMenu, dim);
-        return;
-    }
-    DrawDimmedMenu(dim);
     platform->getVideo()->renderMenu();
 }
 
 // Both fades block until done. A larger step is a quicker fade.
-static void FadeToBlack(int step, bool tiled = false)
+static void FadeToBlack(int step)
 {
     for(int dim = 0; dim <= 255; dim += step)
-        RenderDimmedMenu(dim, tiled);
+        RenderDimmedMenu(dim);
 }
 
-static void FadeFromBlack(int step, bool tiled = false)
+static void FadeFromBlack(int step)
 {
     for(int dim = 255; dim >= 0; dim -= step)
-        RenderDimmedMenu(dim, tiled);
+        RenderDimmedMenu(dim);
 }
 
 // Prevent hang if loading a file.
@@ -1020,9 +1009,6 @@ static void StartScreensaver()
     FadeToBlack(25); // quick fade for ss
     // the screensaver takes the menu's widgets, and ends on the menu
     CloseCreditsWindow();
-    Menu_ClearBuffers();
-    // Solution for screensaverHalt not always being accurate.
-    ssIsActive = true;
     // Avoid undefined behavior by forcing setting off.
     if(!WiiSettings.screensaverArt)
         WiiSettings.bannerLimit = 0;
@@ -1420,66 +1406,18 @@ static bool UpdateGui()
     if(CONF_GetAspectRatio() == CONF_ASPECT_16_9)
         bannerTimer = 14;
 
-    //Tiled rendering might be out of the question pero que tal para el screensaver??
-    //if(!screensaverHalt) {
-    //if(ssIsActive && menuCurrent == MENU_BROWSE_VIDEOS) { //works well to avoid rare crash in music tab.
-    if(CONF_GetAspectRatio() == CONF_ASPECT_16_9 && ssIsActive) {
-    if(vmode->fbWidth == 640) {
-        vmode->fbWidth = 720;
-        vmode->viWidth = 720;
-        Menu_ClearBuffers();
-        GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-        f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-        u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-        GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-        GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-        //GX_SetDispCopySrc(0, 0, ((640) + 15) & ~15, vmode->efbHeight);
-        GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-        GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
-        GX_Flush();
-        SetVIscale();
-    }
-    UpdatePads();
-    TabBarInput();
-    UpdateWindow();
-
-    Menu_RenderTiled(DrawDimmedMenu, 0);
-}
-else
-{
-    //Switch back if needed
-    if(vmode->fbWidth == 720) {
-        vmode->fbWidth = 640;
-    //  vmode->viWidth = Settings.viWidth;
-        GX_SetScissorBoxOffset(0, 0);
-        GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-        f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-        u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-        GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-        GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-        //GX_SetDispCopySrc(0, 0, ((640) + 15) & ~15, vmode->efbHeight);
-        GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-        GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
-        GX_Flush();
-        if(WiiSettings.viWidth == 1)
-            SetVIscale();
-        else
-            SetVIscaleback();
-    }
-
     UpdatePads();
     mainWindow->draw();
 
     DrawPointer();
 
-        TabBarInput();
+    TabBarInput();
     UpdateWindow();
 
     TabBarAfterInput();
     //! render to screen
     platform->getVideo()->renderMenu();
     UpdateMenuVideo();
-}
 
     //banner ss
     if(ssTimer_2 == 0)
@@ -1491,10 +1429,9 @@ else
         //cnt_tes++;
         //printf("disIs: %d", cnt_tes);
 
-        // don't bother triggering the first fade. Banners are only tiled in
-        // 16:9: in 4:3 the extra resolution is lost in scaling the picture.
+        // don't bother triggering the first fade
         if(!ssFirst)
-            FadeToBlack(15, CONF_GetAspectRatio() == CONF_ASPECT_16_9);
+            FadeToBlack(15);
 
         // Avoid burn-in reduction to work in video tab ss.
         dontdim = true;
@@ -1578,7 +1515,7 @@ else
 
     if(ExitRequested)
     {
-        FadeToBlack(15, !screensaverHalt);
+        FadeToBlack(15);
         // Turn off dimming on exit
         if(WiiSettings.screenDim == 1)
             *HW_VIDIM &= ~1 << 7;
@@ -3001,7 +2938,7 @@ static void ShowThumb(GuiImageData *image, const char *desc, const char *year)
         thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
         thumbImg->setScale(978, 550);
 
-        FadeFromBlack(15, CONF_GetAspectRatio() == CONF_ASPECT_16_9);
+        FadeFromBlack(15);
     }
 
     // Should work but because of the 768px difference I increase it depending on size.

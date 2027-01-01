@@ -43,7 +43,6 @@ bool fade_not = false;
 static int bootFrames = 4;
 
 extern bool wiiTiledRender;
-extern bool ssIsActive;
 extern int sync_interlace;
 
 static bool menuOnScreen = false;
@@ -238,46 +237,6 @@ void UpdateMenuVideo()
 
     if(bootFrames > 0 && --bootFrames == 0 && !AutobootExit)
         VIDEO_SetBlack(FALSE);
-}
-
-/****************************************************************************
- * Menu_RenderTiled
- *
- * Renders a frame wider than the EFB, as two halves side by side. draw() is
- * called once for each.
- ***************************************************************************/
-void Menu_RenderTiled(void (*draw)(int), int arg)
-{
-    u8 *buffer = (u8 *)Video()->getBackBuffer();
-
-    GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
-    GX_SetColorUpdate(GX_TRUE);
-
-    int half_wh = vmode->fbWidth / 2;
-    bool pad_wh = (half_wh / 8) % 2;
-    int corr_wh = half_wh + (8 * pad_wh);
-
-    for (int x = 0; x < 2; x++)
-    {
-        int hor_offset = (half_wh - (8 * pad_wh)) * x;
-
-        GX_SetScissor(hor_offset, 0, corr_wh + ((8 * pad_wh) * x), vmode->efbHeight);
-        GX_SetScissorBoxOffset(hor_offset, 0);
-        GX_SetDispCopySrc(0, 0, corr_wh, vmode->efbHeight);
-
-        draw(arg);
-
-        GX_CopyDisp(buffer + (half_wh * VI_DISPLAY_PIX_SZ) * x, GX_TRUE);
-    }
-
-    GX_DrawDone();
-    Video()->swapBuffers();
-    VIDEO_WaitForFlush();
-}
-
-void Menu_ClearBuffers()
-{
-    Video()->clearBuffers();
 }
 
 /****************************************************************************

@@ -34,8 +34,6 @@ bool MenuFlickerFilter(); // whether the menus are copied to the TV picture with
 int MenuCopyLight(); // how much of the picture that copy keeps, of 64
 void SetCopyFilterForMenu(bool menu);
 void UpdateMenuVideo();
-void Menu_RenderTiled(void (*draw)(int), int arg);
-void Menu_ClearBuffers();
 void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height,
     u8 red[], u8 green[], u8 blue[], f32 scaleX, f32 scaleY, u8 alpha, u8 builtAlpha);
 void Menu_BlendPremultiplied();

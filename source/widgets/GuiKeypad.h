@@ -24,7 +24,7 @@ class GuiKeypad : public GuiWindow
         void operator delete[](void *p);
 
         void enableNegative();
-        void update(GuiTrigger * t);
+        void update(InputController * c);
         char kptextstr[256];
     protected:
         u32 kptextmaxlen;

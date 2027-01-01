@@ -29,7 +29,7 @@ class GuiKeyboard : public GuiWindow
         void *operator new[](size_t size);
         void operator delete[](void *p);
 
-        void update(GuiTrigger * t);
+        void update(InputController * c);
         //!Shows p in grey while nothing is typed; p must outlive the keyboard
         void setPlaceholder(const char * p);
         char kbtextstr[256];

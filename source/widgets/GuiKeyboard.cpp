@@ -54,8 +54,10 @@ GuiButton * GuiKeyboard::newKey(int w, const char * label, int x, int row, int k
     keyImgOver[k] = new GuiImage(keyOver);
     if(w != key->getWidth())
     {
-        keyImg[k]->setStretch(w, key->getHeight(), KEY_EDGE);
-        keyImgOver[k]->setStretch(w, key->getHeight(), KEY_EDGE);
+        keyImg[k]->setScaleX((float)w / key->getWidth());
+        keyImgOver[k]->setScaleX((float)w / key->getWidth());
+        keyImg[k]->setPosition((w - key->getWidth()) / 2, 0);
+        keyImgOver[k]->setPosition((w - key->getWidth()) / 2, 0);
     }
     keyTxt[k] = label ? new GuiText(label, 20, (PixelColor){255, 255, 255, 0xff}) : NULL;
     keyBtn[k] = new GuiButton(w, key->getHeight());
@@ -105,7 +107,6 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     keyArrow = new GuiImageData(keyboard_arrow_png);
 
     keyTextboxImg = new GuiImage(key);
-    keyTextboxImg->setStretch(400, key->getHeight(), KEY_EDGE);
     keyTextboxImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     keyTextboxImg->setPosition(0, 0);
     this->append(keyTextboxImg);
@@ -114,7 +115,7 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     kbText->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     // centre the font's ascent and descent on the box, not hang the text from
     // its top: Noto Sans has a tall ascent, which pushed g and j out the bottom
-    kbText->setStyle(FTGX_JUSTIFY_CENTER | FTGX_ALIGN_MIDDLE);
+    kbText->setStyle(GUI_TEXT_JUSTIFY_CENTER | GUI_TEXT_ALIGN_MIDDLE);
     kbText->setPosition(0, 17);
     this->append(kbText);
     measureText = new GuiText(NULL, 20, (PixelColor){255, 255, 255, 0xff});
@@ -126,7 +127,7 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     this->append(cursorImg);
 
     trigA = new GuiTrigger;
-    trigA->setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigA->setSimpleTrigger(-1, INPUT_BTN_A);
 
     GuiButton *rowKey[5][16];
     int rowX[5][16];
@@ -427,14 +428,16 @@ void GuiKeyboard::readUsbKeyboard()
     }
 }
 
-void GuiKeyboard::update(GuiTrigger * t)
+void GuiKeyboard::update(InputController * c)
 {
     if(_elements.size() == 0 || (state == STATE::DISABLED && parentElement))
         return;
 
+    const InputPadData &pad = c->getPadData();
+
     for (u8 i = 0; i < _elements.size(); i++)
     {
-        try { _elements.at(i)->update(t); }
+        try { _elements.at(i)->update(c); }
         catch (const std::exception& e) { }
     }
 
@@ -442,8 +445,7 @@ void GuiKeyboard::update(GuiTrigger * t)
 
     readUsbKeyboard();
 
-    if((t->wpad->btns_d & (WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B)) ||
-        (t->pad.btns_d & PAD_BUTTON_B) || (t->cpad.data.down & CTR_BUTTON_B))
+    if(pad.buttons_d & INPUT_BTN_B)
     {
         if(strlen(kbtextstr) > 0)
             backspace();
@@ -505,10 +507,10 @@ void GuiKeyboard::update(GuiTrigger * t)
             update = true;
         }
 
-        keyBtn[k]->setState(STATE::SELECTED, t->chan);
+        keyBtn[k]->setState(STATE::SELECTED, c->getChannel());
 
         //don't reset pos (D-pad only: a pointer press keeps its own selection)
-        if(focus && !t->wpad->ir.valid)
+        if(focus && !pad.validPointer)
         {
             int selected = this->getSelected();
             _elements.at(selected)->setState(STATE::SELECTED);
@@ -516,12 +518,12 @@ void GuiKeyboard::update(GuiTrigger * t)
     }
 
     // pointing at the text and pressing A puts the cursor there
-    if((t->wpad->btns_d & WPAD_BUTTON_A) && t->wpad->ir.valid &&
-        keyTextboxImg->isInside(t->wpad->ir.x, t->wpad->ir.y))
+    if((pad.buttons_d & INPUT_BTN_A) && pad.validPointer &&
+        keyTextboxImg->isInside(pad.cursor_x, pad.cursor_y))
     {
         if(textChanged)
             showText();
-        placeCursor(t->wpad->ir.x - (this->getLeft() + this->getWidth()/2));
+        placeCursor(pad.cursor_x - (this->getLeft() + this->getWidth()/2));
     }
 
     if(textChanged)
@@ -544,18 +546,18 @@ void GuiKeyboard::update(GuiTrigger * t)
         }
     }
 
-    this->toggleFocus(t);
+    this->toggleFocus(c);
 
     // pad/joystick navigation; the pointer owns the highlight while it's on screen
-    if(focus && !t->wpad->ir.valid)
+    if(focus && !pad.validPointer)
     {
-        if(t->right())
+        if(c->right())
             this->moveSelectionHor(1);
-        else if(t->left())
+        else if(c->left())
             this->moveSelectionHor(-1);
-        else if(t->down())
+        else if(c->down())
             this->moveSelectionVert(1);
-        else if(t->up())
+        else if(c->up())
             this->moveSelectionVert(-1);
     }
 }

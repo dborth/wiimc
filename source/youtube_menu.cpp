@@ -163,10 +163,9 @@ static bool ThumbWork(int *item)
         if ((thumbShownItem[s] != i || thumbShownList[s] != l) && thumbReadyItem[s] != i)
         {
             // A card shows its picture fitted into 160x90
-            GuiImageData *d = new GuiImageData(l->thumb[i], l->thumbsize[i], GX_TF_RGBA8, 160, 90);
-            if (d->getImage() == NULL)
+            GuiImageData *d = LoadPicture(l->thumb[i], l->thumbsize[i], 160, 90);
+            if (d == NULL)
             {
-                delete d;
                 free(l->thumb[i]);
                 l->thumb[i] = NULL;
                 continue;
@@ -285,7 +284,7 @@ static bool SearchKeyboard(char *query)
     keyboard.setPlaceholder("Search YouTube...");
 
     GuiTrigger trigA;
-    trigA.setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigA.setSimpleTrigger(-1, INPUT_BTN_A);
 
     GuiText okBtnTxt("Search", 20, (PixelColor){255, 255, 255, 255});
     GuiImage okBtnImg(btnOutline);
@@ -314,8 +313,6 @@ static bool SearchKeyboard(char *query)
     // one row of suggestions, in the gap between the text box and the keys
     GuiImageData chip(yt_box_png);
     GuiImageData chipOver(yt_box_over_png);
-    chip.setStretch(176, 28, BOX_EDGE_X, BOX_EDGE_Y);
-    chipOver.setStretch(176, 28, BOX_EDGE_X, BOX_EDGE_Y);
     GuiImage *chipImg[SUGGESTIONS], *chipImgOver[SUGGESTIONS];
     GuiText *chipTxt[SUGGESTIONS];
     GuiButton *chipBtn[SUGGESTIONS];
@@ -494,7 +491,7 @@ static void Enable(GuiButton *b, bool on)
 // other one.
 static void KeepPageHighlight(GuiButton *b, GuiButton *other)
 {
-    if (GuiPointerOn(&userInput[0]))
+    if (GuiPointerOn(controller[0]))
         return; // the pointer has the highlight
 
     if (b->getState() != STATE::DISABLED)
@@ -754,23 +751,15 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     memset(&sc, 0, sizeof(sc));
 
     GuiTrigger trigA;
-    trigA.setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigA.setSimpleTrigger(-1, INPUT_BTN_A);
     GuiTrigger trigB;
-    trigB.setButtonOnlyTrigger(-1, WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B, PAD_BUTTON_B, CTR_BUTTON_B);
+    trigB.setButtonOnlyTrigger(-1, INPUT_BTN_B);
 
     // Every box is the one box image, stretched to its own size
     GuiImageData bar(yt_box_png), barOver(yt_box_over_png);
     GuiImageData tile(yt_box_png), tileOver(yt_box_over_png);
     GuiImageData card(yt_box_png), cardOver(yt_box_over_png);
     GuiImageData button(yt_box_png), buttonOver(yt_box_over_png);
-    bar.setStretch(CARD_W, 44, BOX_EDGE_X, BOX_EDGE_Y);
-    barOver.setStretch(CARD_W, 44, BOX_EDGE_X, BOX_EDGE_Y);
-    tile.setStretch(280, 60, BOX_EDGE_X, BOX_EDGE_Y);
-    tileOver.setStretch(280, 60, BOX_EDGE_X, BOX_EDGE_Y);
-    card.setStretch(CARD_W, CARD_H, BOX_EDGE_X, BOX_EDGE_Y);
-    cardOver.setStretch(CARD_W, CARD_H, BOX_EDGE_X, BOX_EDGE_Y);
-    button.setStretch(120, 36, BOX_EDGE_X, BOX_EDGE_Y);
-    buttonOver.setStretch(120, 36, BOX_EDGE_X, BOX_EDGE_Y);
     GuiImageData searchIcon(yt_icon_search_png);
     GuiImageData **tileIcon = sc.tileIcon;
 
@@ -830,8 +819,6 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     int rowY = 162 + 3 * (tile.getHeight() + 12);
     GuiImageData *sourceData = new GuiImageData(yt_box_png);
     GuiImageData *sourceDataOver = new GuiImageData(yt_box_over_png);
-    sourceData->setStretch(144, 28, BOX_EDGE_X, BOX_EDGE_Y);
-    sourceDataOver->setStretch(144, 28, BOX_EDGE_X, BOX_EDGE_Y);
     sc.sourceTxt = new GuiText(NULL, 15, (PixelColor){200, 200, 205, 255});
     sc.sourceTxt->setMaxWidth(sourceData->getWidth() - 8);
     sc.source = new GuiButton(sourceData->getWidth(), sourceData->getHeight());
@@ -847,8 +834,6 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     // the search's filters, after it
     GuiImageData *filterData = new GuiImageData(yt_box_png);
     GuiImageData *filterDataOver = new GuiImageData(yt_box_over_png);
-    filterData->setStretch(104, 28, BOX_EDGE_X, BOX_EDGE_Y);
-    filterDataOver->setStretch(104, 28, BOX_EDGE_X, BOX_EDGE_Y);
     GuiImage *filterImg[FILTERS], *filterImgOver[FILTERS];
     for (int f = 0; f < FILTERS; f++)
     {
@@ -952,7 +937,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     Show(&sc);
 
     // back from a video: on its card again, for the d-pad
-    if (playedCard >= 0 && depth > 0 && !GuiPointerOn(&userInput[0]) && sc.card[playedCard]->isVisible() &&
+    if (playedCard >= 0 && depth > 0 && !GuiPointerOn(controller[0]) && sc.card[playedCard]->isVisible() &&
         sc.card[playedCard]->getState() != STATE::DISABLED)
         sc.card[playedCard]->setState(STATE::SELECTED);
     playedCard = -1;
@@ -993,7 +978,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
         bool pressed = false;
         for (u32 i = 0; i < w.getSize() && !pressed; i++)
             pressed = w.getGuiElementAt(i)->getState() == STATE::CLICKED;
-        if (!pressed && !GuiPointerOn(&userInput[0]) && !tabs && sel < 0 &&
+        if (!pressed && !GuiPointerOn(controller[0]) && !tabs && sel < 0 &&
             first->isVisible() && first->getState() == STATE::DEFAULT)
             first->setState(STATE::SELECTED);
 
@@ -1050,7 +1035,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
                 Close();
                 Show(&sc);
                 GuiButton *from = by == OPENER_SEARCH ? sc.search : by >= OPENER_CARD ? sc.card[by - OPENER_CARD] : sc.tile[by];
-                if (!GuiPointerOn(&userInput[0]) && from->isVisible() && from->getState() != STATE::DISABLED)
+                if (!GuiPointerOn(controller[0]) && from->isVisible() && from->getState() != STATE::DISABLED)
                     from->setState(STATE::SELECTED);
             }
             continue;

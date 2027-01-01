@@ -1074,7 +1074,7 @@ bool
 SaveSettings (bool silent)
 {
     char filepath[1024] = { 0 };
-    wchar_t msg[512];
+    char msg[1024];
     int datasize;
     int offset = 0;
     DIR *dir = NULL;
@@ -1140,7 +1140,7 @@ SaveSettings (bool silent)
                 {
                     if(!silent)
                     {
-                        swprintf(msg, 512, L"%s %s", gettext("Could not create folder"), filepath);
+                        snprintf(msg, sizeof(msg), "%s %s", gettext("Could not create folder"), filepath);
                         ErrorPrompt(msg);
                     }
                     return false;
@@ -1160,7 +1160,7 @@ SaveSettings (bool silent)
                 {
                     if(!silent)
                     {
-                        swprintf(msg, 512, L"%s %s", gettext("Could not create folder"), filepath);
+                        snprintf(msg, sizeof(msg), "%s %s", gettext("Could not create folder"), filepath);
                         ErrorPrompt(msg);
                     }
                     return false;
@@ -1211,7 +1211,7 @@ SaveSettings (bool silent)
 
     if(!silent)
     {
-        swprintf(msg, 512, L"%s %s", gettext("Could not save settings to"), filepath);
+        snprintf(msg, sizeof(msg), "%s %s", gettext("Could not save settings to"), filepath);
         ErrorPrompt(msg);
     }
     return false;

@@ -39,6 +39,8 @@ extern "C" {
 
 #include "wiimc.h"
 #include "fileop.h"
+#include <ogc/lwp_watchdog.h>
+#include "utils/mem2_manager.h"
 #include "networkop.h"
 #include "menu.h"
 #include "filebrowser.h"
@@ -2071,7 +2073,7 @@ nomemParseDirEntries:
 int
 ParseDirectory(bool waitParse)
 {
-    wchar_t msg[512];
+    char msg[1024];
     int retry = 1;
 
     SuspendParseThread();
@@ -2084,7 +2086,7 @@ ParseDirectory(bool waitParse)
 
         if(dirHandle == NULL)
         {
-            swprintf(msg, 512, L"%s %s", gettext("Error opening"), browser.dir);
+            snprintf(msg, sizeof(msg), "%s %s", gettext("Error opening"), browser.dir);
             retry = ErrorPromptRetry(msg);
 
             if(retry)

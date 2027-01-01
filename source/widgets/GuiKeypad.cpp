@@ -55,7 +55,6 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
     keyOver = new GuiImageData(keyboard_key_over_png);
 
     keyTextboxImg = new GuiImage(key);
-    keyTextboxImg->setStretch(400, key->getHeight(), KEY_EDGE);
     keyTextboxImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     keyTextboxImg->setPosition(0, 0);
     this->append(keyTextboxImg);
@@ -66,12 +65,10 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
     this->append(kpText);
 
     trigA = new GuiTrigger;
-    trigA->setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigA->setSimpleTrigger(-1, INPUT_BTN_A);
 
     keyBackImg = new GuiImage(key);
-    keyBackImg->setStretch(80, key->getHeight(), KEY_EDGE);
     keyBackOverImg = new GuiImage(keyOver);
-    keyBackOverImg->setStretch(80, key->getHeight(), KEY_EDGE);
     keyBackText = new GuiText("Back", 20, (PixelColor){255, 255, 255, 0xff});
     keyBack = new GuiButton(80, key->getHeight());
     keyBack->setImage(keyBackImg);
@@ -187,14 +184,16 @@ void GuiKeypad::enableNegative()
     keyBtn[3][0]->setVisible(true);
 }
 
-void GuiKeypad::update(GuiTrigger * t)
+void GuiKeypad::update(InputController * c)
 {
     if(_elements.size() == 0 || (state == STATE::DISABLED && parentElement))
         return;
 
+    const InputPadData &pad = c->getPadData();
+
     for (u8 i = 0; i < _elements.size(); i++)
     {
-        try { _elements.at(i)->update(t); }
+        try { _elements.at(i)->update(c); }
         catch (const std::exception& e) { }
     }
 
@@ -205,7 +204,7 @@ void GuiKeypad::update(GuiTrigger * t)
             kptextstr[strlen(kptextstr)-1] = 0;
             kpText->setText(GetDisplayText(kptextstr));
         }
-        keyBack->setState(STATE::SELECTED, t->chan);
+        keyBack->setState(STATE::SELECTED, c->getChannel());
 
         //don't reset pos
         //if(focus)
@@ -227,7 +226,7 @@ void GuiKeypad::update(GuiTrigger * t)
                         kptextstr[strlen(kptextstr)] = keys[i][j];
 
                     kpText->setText(GetDisplayText(kptextstr));
-                    keyBtn[i][j]->setState(STATE::SELECTED, t->chan);
+                    keyBtn[i][j]->setState(STATE::SELECTED, c->getChannel());
 
                     //don't reset pos
                     //if(focus)
@@ -241,12 +240,12 @@ void GuiKeypad::update(GuiTrigger * t)
     }
 
     //dpad/stick movement
-    if(t->right())
+    if(c->right())
         this->moveSelectionHor(1);
-    else if(t->left())
+    else if(c->left())
         this->moveSelectionHor(-1);
-    else if(t->down())
+    else if(c->down())
         this->moveSelectionVert(1);
-    else if(t->up())
+    else if(c->up())
         this->moveSelectionVert(-1);
 }

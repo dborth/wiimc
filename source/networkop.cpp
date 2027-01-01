@@ -308,7 +308,7 @@ ConnectShare (int num, bool silent)
         if(!silent)
         {
             char msg[50];
-            wchar_t msg2[100];
+            char msg2[200];
             if(chkS + chkI > 1) // more than one thing is wrong
                 sprintf(msg, "Check settings file.");
             else if(chkS)
@@ -316,7 +316,7 @@ ConnectShare (int num, bool silent)
             else if(chkI)
                 sprintf(msg, "Share IP is blank.");
 
-            swprintf(msg2, 100, L"%s - %s", gettext("Invalid network share settings"), gettext(msg));
+            snprintf(msg2, sizeof(msg2), "%s - %s", gettext("Invalid network share settings"), gettext(msg));
             ErrorPrompt(msg2);
         }
         return false;
@@ -383,7 +383,7 @@ ConnectFTP (int num, bool silent)
         if(!silent)
         {
             char msg[50];
-            wchar_t msg2[100];
+            char msg2[200];
             if(chkI + chkU + chkP > 1) // more than one thing is wrong
                 sprintf(msg, "Check settings file.");
             else if(chkI)
@@ -393,7 +393,7 @@ ConnectFTP (int num, bool silent)
             else if(chkP)
                 sprintf(msg, "Password is blank.");
 
-            swprintf(msg2, 100, L"%s - %s", gettext("Invalid FTP site settings"), gettext(msg));
+            snprintf(msg2, sizeof(msg2), "%s - %s", gettext("Invalid FTP site settings"), gettext(msg));
             ErrorPrompt(msg2);
         }
         return false;

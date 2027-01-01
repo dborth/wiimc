@@ -28,7 +28,7 @@ class GuiFileBrowser : public GuiElement
         void changeSize(int s);
         void draw();
         void triggerUpdate();
-        void update(GuiTrigger * t);
+        void update(InputController * c);
         GuiButton * fileList[FILE_PAGESIZE];
     protected:
         void makeEntry(int i);

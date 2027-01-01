@@ -12,7 +12,6 @@
 #include <ogcsys.h>
 #include <unistd.h>
 #include <dirent.h>
-#include <wiiuse/wpad.h>
 #include <sys/iosupport.h>
 #include <di/di.h>
 #include <fat.h>
@@ -20,13 +19,13 @@
 #include <time.h>
 
 #include "drivers/ogc/wii/WiiPlatform.h"
-#include "utils/FreeTypeGX.h"
+#include "gui.h"
 #include "utils/gettext.h"
 #include "utils/mem2_manager.h"
 #include "video.h"
 #include "networkop.h"
 #include "menu.h"
-#include "libgui/Gui.h"
+#include "gui.h"
 #include "input.h"
 #include "filelist.h"
 #include "fileop.h"
@@ -563,8 +562,8 @@ bool InitMPlayer()
 
     if(chdir(appPath) != 0)
     {
-        wchar_t msg[512];
-        swprintf(msg, 512, L"%s %s", gettext("Unable to change path to"), appPath);
+        char msg[1024];
+        snprintf(msg, sizeof(msg), "%s %s", gettext("Unable to change path to"), appPath);
         InfoPrompt("Unable to Initialize MPlayer", msg);
         return false;
     }
@@ -1067,7 +1066,7 @@ int main(int argc, char *argv[])
                 (32*1024); // padding
     AddMem2Area (size, MEM2_VIDEO);
     AddMem2Area (2*1024*1024, MEM2_BROWSER);
-    AddMem2Area (7.5*1024*1024, MEM2_GUI);
+    AddMem2Area (6*1024*1024, MEM2_GUI); // image decoding and the menu background
     AddMem2Area (5*1024*1024, MEM2_OTHER); // vars + ttf
     AddMem2Area (.125*1024*1024, MEM2_DESC); // desc test
 
@@ -1085,8 +1084,8 @@ int main(int argc, char *argv[])
     DefaultSettings(); // set defaults
     srand (time (0)); // random seed
 
-    if(!InitFreeType((u8*)font_ttf, font_ttf_size)) // Initialize font system
-        return 0;
+    InitImageDecoder();
+    InitFont(font_ttf, font_ttf_size);
 
     // mplayer cache thread
     memset(cachestack,0,CACHE_STACKSIZE*sizeof(u8));

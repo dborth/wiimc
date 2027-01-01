@@ -36,16 +36,10 @@ void SetCopyFilterForMenu(bool menu);
 void Menu_Render();
 void Menu_RenderTiled(void (*draw)(int), int arg);
 void Menu_ClearBuffers();
-void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[], f32 degrees, f32 scaleX, f32 scaleY, u8 alphaF, u8 format, u8 shade);
-void Menu_DrawImgStretched(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
-    u16 texWidth, u16 texHeight, u16 edgeX, u16 edgeY,
-    f32 scaleX, f32 scaleY, u8 alpha, u8 format, u8 shade);
 void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height,
     u8 red[], u8 green[], u8 blue[], f32 scaleX, f32 scaleY, u8 alpha, u8 builtAlpha);
-void Menu_DrawRectangle(f32 x, f32 y, f32 width, f32 height, GXColor color, u8 filled);
 void Menu_BlendPremultiplied();
 void Menu_BlendStraight();
-GXColor Menu_Premultiply(GXColor color);
 int DrawMPlayerGui();
 void SetMplTiled();
 void SetMplTiledOff();

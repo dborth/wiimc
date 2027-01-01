@@ -8,7 +8,6 @@
 #ifndef _WIIMC_H_
 #define _WIIMC_H_
 
-#include "utils/FreeTypeGX.h"
 #include "network.h"
 
 #define APPNAME         "WiiMC"
@@ -39,7 +38,6 @@ void ActivateExitThread();
 extern bool ExitRequested;
 extern bool ShutdownRequested;
 extern bool AutobootExit;
-extern FreeTypeGX *fontSystem[];
 extern int subtitleFontFound;
 extern char loadedFile[];
 extern char loadedDevice[];

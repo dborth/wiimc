@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "../libgui/Gui.h"
+#include "../gui.h"
 
 #include "GuiKeyboard.h"
 #include "GuiKeypad.h"

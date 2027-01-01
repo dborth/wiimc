@@ -17,7 +17,6 @@
 #include <ogc/lwp_watchdog.h>
 #include <wiikeyboard/wsksymdef.h>
 
-// before libgui: InputController has members named like its SCROLL_DELAY_* macros
 #include "drivers/InputController.h"
 #include "drivers/ogc/wii/WiiPlatform.h"
 #include "wiimc.h"
@@ -25,10 +24,14 @@
 #include "video.h"
 #include "input.h"
 #include "settings.h"
-#include "libgui/Gui.h"
+#include "gui.h"
 #include "input/input.h"
 #include "osdep/gx_supp.h"
 #include "utils/3ds.h"
+
+// menu row repeat, in microseconds
+#define ROW_DELAY_INITIAL       500000
+#define ROW_DELAY_LOOP          160000
 
 #define VOL_DELAY               30000
 #define VOLDISP_MAX             500000
@@ -42,11 +45,6 @@ static int volprev = 0, volnow = 0;
 static int resizeprev = 0, resizeinitial = 0;
 
 extern bool want3DS;
-
-GuiTrigger userInput[4];
-
-// the Wii Remote records the menus see: libogc's, plus the GamePad's buttons
-static WPADData padState[4];
 
 static const u32 DPAD = INPUT_BTN_UP | INPUT_BTN_DOWN | INPUT_BTN_LEFT | INPUT_BTN_RIGHT;
 
@@ -168,56 +166,52 @@ bool KeyboardGetKey(KeyEvent *ev)
 /****************************************************************************
  * UpdatePads
  *
- * Polls the controllers, and fills userInput[] for the widgets. That adapter
- * goes when the widgets take an InputController.
+ * Polls the controllers. The keyboard and the 3DS act through controller 1.
+ * In the menus some buttons mean what they always have: the GameCube's Start
+ * is Home, and its Y and X are Plus and Minus.
  ***************************************************************************/
-static u16 ToPadButtons(u32 b)
+static u32 CtrButtons(u32 b)
 {
-    static const struct { u32 in; u16 pad; } map[] = {
-        { INPUT_BTN_A, PAD_BUTTON_A }, { INPUT_BTN_B, PAD_BUTTON_B },
-        { INPUT_BTN_X, PAD_BUTTON_X }, { INPUT_BTN_Y, PAD_BUTTON_Y },
-        { INPUT_BTN_UP, PAD_BUTTON_UP }, { INPUT_BTN_DOWN, PAD_BUTTON_DOWN },
-        { INPUT_BTN_LEFT, PAD_BUTTON_LEFT }, { INPUT_BTN_RIGHT, PAD_BUTTON_RIGHT },
-        { INPUT_BTN_PLUS, PAD_BUTTON_START }, { INPUT_TRIGGER_L, PAD_TRIGGER_L },
-        { INPUT_TRIGGER_R, PAD_TRIGGER_R }, { INPUT_TRIGGER_ZR, PAD_TRIGGER_Z }
-    };
-    u16 out = 0;
-
-    for(unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++)
-        if(b & map[i].in) out |= map[i].pad;
-
-    return out;
-}
-
-// back to the -128..127 the widgets expect
-static s8 ToStick(float v)
-{
-    int i = (int)(v * 128.0f);
-    return i > 127 ? 127 : i;
-}
-
-// the GamePad acts as a Classic Controller in the menus
-static u32 ToClassicButtons(u32 b)
-{
-    static const struct { u32 in, classic; } map[] = {
-        { INPUT_BTN_A, WPAD_CLASSIC_BUTTON_A }, { INPUT_BTN_B, WPAD_CLASSIC_BUTTON_B },
-        { INPUT_BTN_X, WPAD_CLASSIC_BUTTON_X }, { INPUT_BTN_Y, WPAD_CLASSIC_BUTTON_Y },
-        { INPUT_BTN_UP, WPAD_CLASSIC_BUTTON_UP }, { INPUT_BTN_DOWN, WPAD_CLASSIC_BUTTON_DOWN },
-        { INPUT_BTN_LEFT, WPAD_CLASSIC_BUTTON_LEFT }, { INPUT_BTN_RIGHT, WPAD_CLASSIC_BUTTON_RIGHT },
-        { INPUT_BTN_PLUS, WPAD_CLASSIC_BUTTON_PLUS }, { INPUT_BTN_MINUS, WPAD_CLASSIC_BUTTON_MINUS },
-        { INPUT_BTN_HOME, WPAD_CLASSIC_BUTTON_HOME }
+    static const struct { u32 in, out; } map[] = {
+        { CTR_BUTTON_A, INPUT_BTN_A }, { CTR_BUTTON_B, INPUT_BTN_B },
+        { CTR_BUTTON_X, INPUT_BTN_MINUS }, { CTR_BUTTON_Y, INPUT_BTN_PLUS },
+        { CTR_BUTTON_UP, INPUT_BTN_UP }, { CTR_BUTTON_DOWN, INPUT_BTN_DOWN },
+        { CTR_BUTTON_LEFT, INPUT_BTN_LEFT }, { CTR_BUTTON_RIGHT, INPUT_BTN_RIGHT },
+        { CTR_BUTTON_L, INPUT_TRIGGER_L }, { CTR_BUTTON_R, INPUT_TRIGGER_R },
+        { CTR_BUTTON_START, INPUT_BTN_HOME }
     };
     u32 out = 0;
 
     for(unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++)
-        if(b & map[i].in) out |= map[i].classic;
+        if(b & map[i].in) out |= map[i].out;
 
     return out;
 }
 
+static void MenuButtons(InputController *c)
+{
+    const InputPadData &in = c->getPadData();
+    u32 gcDown = in.hw_buttons_d[INPUT_HW_GAMECUBE];
+    u32 gcHeld = in.hw_buttons_h[INPUT_HW_GAMECUBE];
+
+    u32 down = 0, held = 0;
+
+    if(gcDown & INPUT_BTN_PLUS) down |= INPUT_BTN_HOME;
+    if(gcDown & INPUT_BTN_Y) down |= INPUT_BTN_PLUS;
+    if(gcDown & INPUT_BTN_X) down |= INPUT_BTN_MINUS;
+    if(gcHeld & INPUT_BTN_Y) held |= INPUT_BTN_PLUS;
+    if(gcHeld & INPUT_BTN_X) held |= INPUT_BTN_MINUS;
+
+    // Start is not also volume up
+    if(gcHeld & INPUT_BTN_PLUS)
+        c->consume(INPUT_BTN_PLUS);
+
+    c->press(down, held);
+}
+
 void UpdatePads(bool playing)
 {
-    platform->getInput()->update();
+    platform->getInput()->setRumbleEnabled(WiiSettings.rumble && !rumbleDisabled);
     ReadKeyboard();
 
     MouseEvent mouse;
@@ -225,58 +219,32 @@ void UpdatePads(bool playing)
 
     if(want3DS)
         CTRScanPads();
-    userInput[0].cpad.data.down = ctr.data.down;
-    userInput[0].cpad.data.held = ctr.data.held;
-    userInput[0].cpad.data.stick.x = ctr.data.stick.x;
-    userInput[0].cpad.data.stick.y = ctr.data.stick.y;
 
     kbdDown = playing ? kbdDownPlay : kbdDownGui;
     kbdHeld = KeyboardHeld(playing ? kbdHeldPlay : kbdHeldGui);
 
-    for(int i=3; i >= 0; i--)
+    u32 down = kbdDown, held = kbdHeld;
+
+    // the keyboard's + and - keys
+    if(!playing)
     {
-        const InputPadData &in = controller[i]->getPadData();
-        PADData &pad = userInput[i].pad;
-        u32 down = in.hw_buttons_d[INPUT_HW_GAMECUBE];
-        u32 held = in.hw_buttons_h[INPUT_HW_GAMECUBE];
-
-        if(i == 0)
-        {
-            down |= kbdDown;
-            held |= kbdHeld;
-        }
-
-        pad.btns_d = ToPadButtons(down);
-        pad.btns_h = ToPadButtons(held);
-        pad.stickX = ToStick(in.hw_stickX[INPUT_HW_GAMECUBE]);
-        pad.stickY = ToStick(in.hw_stickY[INPUT_HW_GAMECUBE]);
-
-        WPADData &w = padState[i];
-        w = *WPAD_Data(i);
-
-        if(in.hw_connected[INPUT_HW_DRC])
-        {
-            u32 drcDown = ToClassicButtons(in.hw_buttons_d[INPUT_HW_DRC]);
-            w.btns_d |= drcDown;
-            w.btns_h |= ToClassicButtons(in.hw_buttons_h[INPUT_HW_DRC]);
-            w.btns_u |= ToClassicButtons(in.hw_buttons_r[INPUT_HW_DRC]);
-
-            if(drcDown && !w.data_present)
-                w.data_present = 1; // counts as activity for the screensaver
-
-            s8 x = ToStick(in.hw_stickX[INPUT_HW_DRC]);
-            s8 y = ToStick(in.hw_stickY[INPUT_HW_DRC]);
-            if(abs(x) > abs(pad.stickX)) pad.stickX = x;
-            if(abs(y) > abs(pad.stickY)) pad.stickY = y;
-        }
-        userInput[i].wpad = &w;
+        if(down & INPUT_BTN_Y) down |= INPUT_BTN_PLUS;
+        if(down & INPUT_BTN_X) down |= INPUT_BTN_MINUS;
+        if(held & INPUT_BTN_Y) held |= INPUT_BTN_PLUS;
+        if(held & INPUT_BTN_X) held |= INPUT_BTN_MINUS;
     }
+    controller[0]->queue(down | CtrButtons(ctr.data.down), held | CtrButtons(ctr.data.held));
+
+    platform->getInput()->update();
+
+    // the player reads the hardware's own buttons, not these
+    if(!playing)
+        for(int i=0; i < 4; i++)
+            MenuButtons(controller[i]);
 }
 
 /****************************************************************************
  * SetupPads
- *
- * Sets up userInput triggers for use
  ***************************************************************************/
 void SetupPads()
 {
@@ -285,12 +253,6 @@ void SetupPads()
 
     WPAD_SetIdleTimeout(60);
     WPAD_SetVRes(WPAD_CHAN_ALL, screenwidth, screenheight);
-
-    for(int i=0; i < 4; i++)
-    {
-        userInput[i].chan = i;
-        userInput[i].wpad = &padState[i];
-    }
 }
 
 /****************************************************************************
@@ -424,10 +386,10 @@ void MPlayerInput()
         bHeldAlone = false;
         back = true;
     }
-    if(userInput[0].cpad.data.down & CTR_BUTTON_B)
+    if(ctr.data.down & CTR_BUTTON_B)
         back = true;
 
-    bool home = down & INPUT_BTN_HOME || userInput[0].cpad.data.down & CTR_BUTTON_START;
+    bool home = down & INPUT_BTN_HOME || ctr.data.down & CTR_BUTTON_START;
 
     if(back && VideoSettingsVisible())
     {
@@ -436,10 +398,10 @@ void MPlayerInput()
     }
 
     // 1 shows or hides the bar, and 2 the player settings
-    if(down & INPUT_BTN_1 || userInput[0].cpad.data.down & CTR_BUTTON_L) {
+    if(down & INPUT_BTN_1 || ctr.data.down & CTR_BUTTON_L) {
         osdLevel ^= 1;
     } else if(!inDVDMenu && (down & INPUT_BTN_2 ||
-            userInput[0].cpad.data.down & CTR_BUTTON_R)) {
+            ctr.data.down & CTR_BUTTON_R)) {
         ToggleVideoSettings();
     } else if(AutobootExit && (home || back)) {
         VIDEO_SetBlack (TRUE);
@@ -457,8 +419,8 @@ void MPlayerInput()
         // held a while, as a remote does
         static int wayBefore = 0;
         static u64 holdStart = 0, lastStep = 0;
-        int way = held & INPUT_BTN_UP || userInput[0].cpad.data.held & CTR_BUTTON_UP ? -1 :
-            held & INPUT_BTN_DOWN || userInput[0].cpad.data.held & CTR_BUTTON_DOWN ? 1 : 0;
+        int way = held & INPUT_BTN_UP || ctr.data.held & CTR_BUTTON_UP ? -1 :
+            held & INPUT_BTN_DOWN || ctr.data.held & CTR_BUTTON_DOWN ? 1 : 0;
         u64 now = gettime();
         bool step = false;
         if(way != wayBefore)
@@ -466,7 +428,7 @@ void MPlayerInput()
             step = way != 0;
             holdStart = lastStep = now;
         }
-        else if(way && diff_usec(holdStart, now) > SCROLL_DELAY_INITIAL && diff_usec(lastStep, now) > SCROLL_DELAY_LOOP)
+        else if(way && diff_usec(holdStart, now) > ROW_DELAY_INITIAL && diff_usec(lastStep, now) > ROW_DELAY_LOOP)
         {
             step = true;
             lastStep = now;
@@ -477,11 +439,11 @@ void MPlayerInput()
             VideoSettingsMove(way);
         else if(way)
             ; // held, waiting
-        else if(down & INPUT_BTN_LEFT || userInput[0].cpad.data.down & CTR_BUTTON_LEFT)
+        else if(down & INPUT_BTN_LEFT || ctr.data.down & CTR_BUTTON_LEFT)
             VideoSettingsBack();
-        else if(down & INPUT_BTN_RIGHT || userInput[0].cpad.data.down & CTR_BUTTON_RIGHT)
+        else if(down & INPUT_BTN_RIGHT || ctr.data.down & CTR_BUTTON_RIGHT)
             VideoSettingsSelect();
-        else if(down & INPUT_BTN_A || userInput[0].cpad.data.down & CTR_BUTTON_A)
+        else if(down & INPUT_BTN_A || ctr.data.down & CTR_BUTTON_A)
         {
             // with the pointer on the screen, A is a click: on a row, or
             // anywhere else to shut the panel
@@ -493,7 +455,7 @@ void MPlayerInput()
     }
     else if(!inDVDMenu)
     {
-        if(down & INPUT_BTN_A || userInput[0].cpad.data.down & CTR_BUTTON_A)
+        if(down & INPUT_BTN_A || ctr.data.down & CTR_BUTTON_A)
         {
             // Hack to allow people to unpause while the OSD GUI is visible by
             // pointing above the button bar and pressing A. We also need to be outside
@@ -520,7 +482,7 @@ void MPlayerInput()
             }
         }
         else if(held & INPUT_BTN_PLUS ||
-            userInput[0].cpad.data.held & CTR_BUTTON_Y)
+            ctr.data.held & CTR_BUTTON_Y)
         {
             volnow = gettime();
 
@@ -535,7 +497,7 @@ void MPlayerInput()
             }
         }
         else if(held & INPUT_BTN_MINUS ||
-            userInput[0].cpad.data.held & CTR_BUTTON_X)
+            ctr.data.held & CTR_BUTTON_X)
         {
             volnow = gettime();
 
@@ -597,23 +559,23 @@ void MPlayerInput()
             }
         }
         else if(down & INPUT_BTN_RIGHT ||
-        userInput[0].cpad.data.down & CTR_BUTTON_RIGHT)
+        ctr.data.down & CTR_BUTTON_RIGHT)
         {
             wiiFastForward();
         }
         else if(down & INPUT_BTN_LEFT ||
-            userInput[0].cpad.data.down & CTR_BUTTON_LEFT)
+            ctr.data.down & CTR_BUTTON_LEFT)
         {
             wiiRewind();
         }
         else if(down & INPUT_BTN_UP ||
-            userInput[0].cpad.data.down & CTR_BUTTON_UP)
+            ctr.data.down & CTR_BUTTON_UP)
         {
             if(!wiiIsPaused())
                 wiiSetProperty(MP_CMD_SUB_SELECT, 0);
         }
         else if(down & INPUT_BTN_DOWN ||
-            userInput[0].cpad.data.down & CTR_BUTTON_DOWN)
+            ctr.data.down & CTR_BUTTON_DOWN)
         {
             // with one audio track there's nothing to switch to, and the
             // seek below would only jump the video back

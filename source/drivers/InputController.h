@@ -46,6 +46,15 @@ public:
 	//! State Accessors
 	const InputPadData& getPadData() const { return currentData; }
 
+	//! Adds buttons to the next update(), for sources the platform's input driver doesn't read
+	void queue(uint32_t down, uint32_t held) { queuedDown |= down; queuedHeld |= held; }
+
+	//! Adds buttons to this frame's data: another name for a button the update() already saw
+	void press(uint32_t down, uint32_t held) { currentData.buttons_d |= down; currentData.buttons_h |= held; }
+
+	//! Takes buttons out of this frame's data, so that nothing updated afterwards acts on them
+	void consume(uint32_t mask);
+
 	//! Touch, as gestures. Only channel 0 ever has any. The pointer and the A button in getPadData() already follow
 	//! it (a tap clicks on release; a drag hides the pointer), so a widget that only wants clicks reads nothing here.
 	const TouchGesture& touch() const { return touchRecognizer.gesture(); }
@@ -84,6 +93,7 @@ private:
 	int channel;
 	bool sideways;
 	InputPadData currentData;
+	uint32_t queuedDown = 0, queuedHeld = 0;
 	TouchRecognizer touchRecognizer;
 	void applyTouch();
 

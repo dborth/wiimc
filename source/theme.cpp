@@ -9,12 +9,11 @@
 #include <gccore.h>
 #include <string.h>
 
-#include "libgui/Gui.h"
+#include "gui.h"
 #include "theme.h"
 #include "theme_background.h"
 #include "theme_art.h"
 #include "theme_noise.h"
-#include "utils/pngu.h"
 #include "video.h"
 
 #define THEMES ((int)(sizeof(theme_art) / sizeof(theme_art[0])))
@@ -89,7 +88,6 @@ static inline int CurvePoint(int index, int i, int n)
 ThemeBackground::ThemeBackground(const u8 *a)
 {
     art = a;
-    format = GX_TF_I8;
 }
 
 ThemeBackground::~ThemeBackground()
@@ -294,10 +292,16 @@ void ThemeBackground::Render(int theme)
         return;
 
     // The grey art, which also holds the sparkles, is only needed here
-    int aw = 0, ah = 0;
-    u8 *src = DecodePNGGrey(art, &aw, &ah, NULL);
+    GuiImageData::DecodedImage decoded = GuiImageData::decodeToRgba(art);
+    if (!decoded.valid())
+        return;
+    const int aw = decoded.width, ah = decoded.height;
+    u8 *src = (u8 *)gui_malloc(aw * ah);
     if (!src)
         return;
+    for (int i = 0; i < aw * ah; i++)
+        src[i] = decoded.rgba.get()[i * 4]; // grey, so any channel
+    decoded = GuiImageData::DecodedImage();
     const int w = THEME_BG_WIDTH, h = ah;
     DitherWork *work = (DitherWork *)gui_malloc(sizeof(DitherWork));
     ThemeTarget *target = (ThemeTarget *)gui_malloc(sizeof(ThemeTarget));
@@ -507,38 +511,44 @@ void ThemeBackground::draw()
     updateEffects();
 }
 
-void ThemeTint(GuiImageData *image, int theme)
+void ThemeTint(GuiImageData *image, const u8 *png, int theme)
 {
-    u8 *t = image->getImage();
-    if (!t || theme < 0 || theme >= THEMES)
+    if (!image->getTexture() || theme < 0 || theme >= THEMES)
         return;
-    const ThemeArt &art = theme_art[theme];
-    // Tiles are always whole, so the size may round up
-    const int w = (image->getTextureWidth() + 3) & ~3, h = (image->getTextureHeight() + 3) & ~3;
-    const int bytes = w * h * 4;
 
-    for (int n = 0; n < bytes; n += 64, t += 64) {
-        for (int i = 0; i < 16; i++) {
-            // Textures hold colour multiplied by alpha: tint the plain grey, then multiply again
-            const int alpha = t[i * 2];
-            if (alpha == 0)
-                continue;
-            int grey = (t[i * 2 + 1] * 255 + alpha / 2) / alpha;
-            if (grey > 255)
-                grey = 255;
-            const int pos = grey * (THEME_RAMP - 1);
-            int seg = pos / 255;
-            if (seg > THEME_RAMP - 2)
-                seg = THEME_RAMP - 2;
-            const int f = pos - seg * 255;
-            const unsigned char *a = art.ramp[seg], *b = art.ramp[seg + 1];
-            const int r = (a[0] * (255 - f) + b[0] * f + 127) / 255;
-            const int g = (a[1] * (255 - f) + b[1] * f + 127) / 255;
-            const int bl = (a[2] * (255 - f) + b[2] * f + 127) / 255;
-            t[i * 2 + 1] = (r * alpha + 127) / 255;
-            t[32 + i * 2] = (g * alpha + 127) / 255;
-            t[33 + i * 2] = (bl * alpha + 127) / 255;
-        }
+    // from the art again each time; the texture stays, as GuiImages point to it
+    GuiImageData::DecodedImage art_ = GuiImageData::decodeToRgba(png);
+    if (!art_.valid() || art_.width != image->getWidth() || art_.height != image->getHeight())
+        return;
+
+    const ThemeArt &art = theme_art[theme];
+    u8 *p = art_.rgba.get();
+
+    for (int n = art_.width * art_.height; n > 0; n--, p += 4) {
+        const int pos = p[0] * (THEME_RAMP - 1); // grey, so any channel
+        int seg = pos / 255;
+        if (seg > THEME_RAMP - 2)
+            seg = THEME_RAMP - 2;
+        const int f = pos - seg * 255;
+        const unsigned char *a = art.ramp[seg], *b = art.ramp[seg + 1];
+        for (int c = 0; c < 3; c++)
+            p[c] = (a[c] * (255 - f) + b[c] * f + 127) / 255;
     }
-    DCFlushRange(image->getImage(), bytes);
+    platform->getVideo()->getImageRenderer()->loadTextureData(image->getTexture(), art_.rgba.get(),
+        art_.width, art_.height);
+}
+
+// libgui's own colours and metrics, for what it draws itself (tooltips)
+void GuiThemeInit(GuiTheme &t)
+{
+    t.background = t.surface = t.surfaceRaised = (PixelColor){24, 24, 28, 230};
+    t.outline = t.outlineStrong = (PixelColor){90, 90, 100, 255};
+    t.accent = t.accentLight = t.accentDark = t.mark = t.highlight = (PixelColor){120, 160, 220, 255};
+    t.text = t.textMuted = t.textOnAccent = t.textInverse = (PixelColor){255, 255, 255, 255};
+    t.shadow = (PixelColor){0, 0, 0, 150};
+    t.radius = 12;
+    t.strokeWidth = 2;
+    t.padding = 12;
+    t.spacing = 8;
+    t.shadowBlur = 14;
 }

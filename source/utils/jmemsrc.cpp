@@ -368,7 +368,7 @@ static u8 * RawTo4x4(u8 *src, u32 width, u32 height, u32 rowsize, int * dstWidth
     if(dstPtr)
         dst = dstPtr; // use existing allocation
     else
-        dst = (u8 *)mem2_memalign (32, len, MEM2_GUI);
+        dst = (u8 *)memalign (32, len);
 
     if(!dst)
         return NULL;

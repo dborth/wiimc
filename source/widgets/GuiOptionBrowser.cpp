@@ -27,7 +27,7 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
     focus = 0; // allow focus
 
     trigA = new GuiTrigger;
-    trigA->setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigA->setSimpleTrigger(-1, INPUT_BTN_A);
 
     bgOptionsEntry = new GuiImageData(bg_entry_png);
     bgOptionsEntryOver = new GuiImageData(bg_entry_over_png);
@@ -38,7 +38,6 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
     scrollbarTop = new GuiImageData(scrollbar_top_png);
     scrollbarMid = new GuiImageData(scrollbar_mid_png);
     scrollbarBottom = new GuiImageData(scrollbar_top_png);
-    scrollbarBottom->setTurn(2, true); // upside down
     scrollbarTopImg = new GuiImage(scrollbarTop);
     scrollbarTopImg->setParent(this);
     scrollbarTopImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
@@ -47,19 +46,21 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
     scrollbarMidImg->setParent(this);
     scrollbarMidImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
     scrollbarMidImg->setPosition(-45, 55);
-    scrollbarMidImg->setTileVertical((s*32-112)/16);
+    scrollbarMidImg->setScaleY((s*32-112)/16);
+    scrollbarMidImg->setPosition(-45, 55 + (((s*32-112)/16) - 1) * 8);
     scrollbarBottomImg = new GuiImage(scrollbarBottom);
     scrollbarBottomImg->setParent(this);
     scrollbarBottomImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
     scrollbarBottomImg->setPosition(-45, height-57);
 
-    // The down arrow is the up arrow, mirrored and turned. A plain arrow is
+    // The down arrow is the up arrow turned. A plain arrow is
     // the highlighted one, dimmed
     arrowDown = new GuiImageData(arrow_up_png);
-    arrowDown->setTurn(2, true);
     arrowDownImg = new GuiImage(arrowDown);
+    arrowDownImg->setAngle(180);
     arrowDownImg->setAlpha(ARROW_PLAIN_ALPHA);
     arrowDownOverImg = new GuiImage(arrowDown);
+    arrowDownOverImg->setAngle(180);
     arrowUp = new GuiImageData(arrow_up_png);
     arrowUpImg = new GuiImage(arrowUp);
     arrowUpImg->setAlpha(ARROW_PLAIN_ALPHA);
@@ -337,15 +338,17 @@ void GuiOptionBrowser::resetText()
     }
 }
 
-void GuiOptionBrowser::update(GuiTrigger * t)
+void GuiOptionBrowser::update(InputController * c)
 {
-    if(state == STATE::DISABLED || !t)
+    if(state == STATE::DISABLED || !c)
         return;
+
+    const InputPadData &pad = c->getPadData();
 
     int next, prev;
 
-    arrowUpBtn->update(t);
-    arrowDownBtn->update(t);
+    arrowUpBtn->update(c);
+    arrowDownBtn->update(c);
 
     next = listOffset;
 
@@ -395,13 +398,13 @@ void GuiOptionBrowser::update(GuiTrigger * t)
         // no row is lit while the highlight is elsewhere: on the tabs, or
         // under a pointer that is off the list
         static bool offList = false; // the pointer is on the screen, but not on a row
-        if(t->wpad->ir.valid)
+        if(pad.validPointer)
         {
             offList = true;
             for(int j = 0; offList && j < size; j++)
-                offList = !optionBtn[j]->isInside(t->wpad->ir.x, t->wpad->ir.y);
+                offList = !optionBtn[j]->isInside(pad.cursor_x, pad.cursor_y);
         }
-        else if(!GuiPointerOn(t))
+        else if(!GuiPointerOn(c))
             offList = false;
         bool hide = offList || guiHideSelection;
 
@@ -410,26 +413,26 @@ void GuiOptionBrowser::update(GuiTrigger * t)
         else if(!hide && focus && i == selectedItem && optionBtn[i]->getState() == STATE::DEFAULT)
             optionBtn[selectedItem]->setState(STATE::SELECTED, -1);
 
-        if(!(t->wpad->btns_h & WPAD_BUTTON_DOWN) && !(t->wpad->btns_h & WPAD_BUTTON_UP))
+        if(!(pad.buttons_h & (INPUT_BTN_UP | INPUT_BTN_DOWN)))
         {
-            int currChan = t->chan;
+            int currChan = c->getChannel();
 
-            if(t->wpad->ir.valid && !optionBtn[i]->isInside(t->wpad->ir.x, t->wpad->ir.y))
-                t->chan = -1;
+            if(pad.validPointer && !optionBtn[i]->isInside(pad.cursor_x, pad.cursor_y))
+                c->setChannel(-1);
 
-            optionBtn[i]->update(t);
-            t->chan = currChan;
+            optionBtn[i]->update(c);
+            c->setChannel(currChan);
 
             // override state chan
             if(optionBtn[i]->getStateChan() != -1)
-                optionBtn[i]->setStateChan(-1);
+                optionBtn[i]->setState(optionBtn[i]->getState(), -1);
         }
 
         if(optionBtn[i]->getState() == STATE::SELECTED)
             selectedItem = i;
     }
 
-    if(t->down() || arrowDownBtn->getState() == STATE::CLICKED)
+    if(c->down() || arrowDownBtn->getState() == STATE::CLICKED)
     {
         next = this->findMenuItem(optionIndex[selectedItem], 1);
 
@@ -450,7 +453,7 @@ void GuiOptionBrowser::update(GuiTrigger * t)
         }
         arrowDownBtn->resetState();
     }
-    else if(t->up() || arrowUpBtn->getState() == STATE::CLICKED)
+    else if(c->up() || arrowUpBtn->getState() == STATE::CLICKED)
     {
         prev = this->findMenuItem(optionIndex[selectedItem], -1);
 

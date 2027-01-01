@@ -361,8 +361,8 @@ static bool EnqueueFolder(char * path, int silent)
     {
         if(!silent)
         {
-            wchar_t msg[512];
-            swprintf(msg, 512, L"%s %s", gettext("Error opening"), path);
+            char msg[1024];
+            snprintf(msg, sizeof(msg), "%s %s", gettext("Error opening"), path);
             ErrorPrompt(msg);
         }
         return false;

@@ -41,7 +41,7 @@ class GuiOptionBrowser : public GuiElement
         void draw();
         void triggerUpdate();
         void resetText();
-        void update(GuiTrigger * t);
+        void update(InputController * c);
         GuiText * optionVal[PAGESIZE];
     protected:
         int optionIndex[PAGESIZE];

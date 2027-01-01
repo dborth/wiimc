@@ -4,12 +4,12 @@
 #ifndef _THEME_BACKGROUND_H_
 #define _THEME_BACKGROUND_H_
 
-#include "libgui/Gui.h"
+#include "gui.h"
 
 // The background is kept as three grey layers, one each for red, green, and
 // blue, one byte a pixel each, and the graphics chip puts them together
 // while drawing.
-class ThemeBackground : public GuiImage
+class ThemeBackground : public GuiElement
 {
     public:
         //!\param art Grey art (PNG), which also holds the sparkles
@@ -20,6 +20,7 @@ class ThemeBackground : public GuiImage
         void draw();
     private:
         const u8 *art;
+        u8 *image = NULL; // the three layers
 };
 
 #endif

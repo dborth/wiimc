@@ -90,6 +90,9 @@ void InputController::applyTouch() {
 
 void InputController::update(const InputPadData& data, float deltaTime) {
 	currentData = data;
+	currentData.buttons_d |= queuedDown;
+	currentData.buttons_h |= queuedHeld;
+	queuedDown = queuedHeld = 0;
 	lastDeltaTime = deltaTime;
 
 	touchRecognizer.update(data.touchCount > 0 ? &data.touch[0] : nullptr, deltaTime);
@@ -214,4 +217,13 @@ void InputController::ensureGameRumble(int frames) {
 
 void InputController::setContinuousRumble(bool continuous) {
 	platform->getInput()->setContinuousRumble(channel, continuous);
+}
+
+void InputController::consume(uint32_t mask)
+{
+	currentData.buttons_d &= ~mask;
+	currentData.buttons_h &= ~mask;
+
+	if(mask & (INPUT_BTN_UP | INPUT_BTN_DOWN | INPUT_BTN_LEFT | INPUT_BTN_RIGHT))
+		stickDir = StickDir::None;
 }

@@ -16,7 +16,6 @@
 #include <ctype.h>
 #include <math.h>
 #include <map>
-#include <wiiuse/wpad.h>
 #include <di/di.h>
 #include <iso9660.h>
 #include <ogc/lwp_watchdog.h>
@@ -960,6 +959,11 @@ done:
     return NULL;
 }
 
+static void DrawRect(int x, int y, int w, int h, PixelColor color)
+{
+    platform->getVideo()->getImageRenderer()->drawRectangle(x, y, w, h, color);
+}
+
 //for debug
 //int test_if_work = 0;
 
@@ -980,7 +984,7 @@ static void ResumeScreensaverThread()
         for(int i = 0; i <= 255; i += 25)
         {
             mainWindow->draw();
-            Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
+            DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
             Menu_Render();
         }
         Menu_ClearBuffers();
@@ -999,22 +1003,31 @@ static bool videoPaused;
 static bool videoSkips = true; // the skip buttons are on the bar
 static void VideoSettingsUpdate();
 
+static void DrawPointer()
+{
+    const InputPadData &pad = controller[0]->getPadData();
+
+    if(pad.validPointer)
+        platform->getVideo()->getImageRenderer()->drawTexture(pointer->getTexture(), pad.cursor_x-48,
+            pad.cursor_y-48, 96, 96, pad.cursor_angle, 1, 1, 255);
+}
+
+static void UpdateWindow()
+{
+    for(int i = 3; i >= 0; i--)
+        mainWindow->update(controller[i]);
+}
+
 extern "C" void DoMPlayerGuiDraw()
 {
     if(menuMode != 1)
         return;
 
     mainWindow->draw();
-//  mainWindow->drawTooltip();
 
-    if(userInput[0].wpad->ir.valid)
-        Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-            96, 96, pointer->getImage(), userInput[0].wpad->ir.angle, 1, 1, 255, pointer->getFormat(), 255);
+    DrawPointer();
 
-    mainWindow->update(&userInput[3]);
-    mainWindow->update(&userInput[2]);
-    mainWindow->update(&userInput[1]);
-    mainWindow->update(&userInput[0]);
+    UpdateWindow();
     VideoSettingsUpdate();
 
     if(mainWindow->isVisible() && wiiInDVDMenu())
@@ -1164,24 +1177,14 @@ static void HighlightTab(int menu)
         TabButton(tabHighlight)->setState(STATE::SELECTED);
 }
 
-static bool PadDown(GuiTrigger *t, u32 wii, u16 gc, u32 ctr)
+static bool PadDown(u32 buttons)
 {
-    return t->wpad->btns_d & wii || t->pad.btns_d & gc || t->cpad.data.down & ctr;
+    return controller[0]->getPadData().buttons_d & buttons;
 }
 
-// the Wii Remote's record, while the screen is shown a copy with buttons left out
-static WPADData *tabRealWpad = NULL;
-
-static void TabBarShowButtons()
+static bool PadHeld(u32 buttons)
 {
-    if(tabRealWpad)
-        userInput[0].wpad = tabRealWpad;
-    tabRealWpad = NULL;
-}
-
-static bool PadHeld(GuiTrigger *t, u32 wii, u16 gc, u32 ctr)
-{
-    return t->wpad->btns_h & wii || t->pad.btns_h & gc || t->cpad.data.held & ctr;
+    return controller[0]->getPadData().buttons_h & buttons;
 }
 
 enum { TAB_NEXT = 1, TAB_PREV = 2, TAB_RIGHT = 4, TAB_LEFT = 8, TAB_A = 16, TAB_B = 32, TAB_DOWN = 64 };
@@ -1189,30 +1192,29 @@ enum { TAB_NEXT = 1, TAB_PREV = 2, TAB_RIGHT = 4, TAB_LEFT = 8, TAB_A = 16, TAB_
 // before the screen sees the buttons: the tab bar takes them while it's highlighted
 static void TabBarInput()
 {
-    GuiTrigger *t = &userInput[0];
+    InputController *t = controller[0];
     static int lastMenu = -1;
     static int heldBefore = 0;
     static int leaving = 0; // the buttons still held from leaving the tabs
     static u64 holdStart = 0, lastStep = 0;
 
-    TabBarShowButtons();
-
     // One move for each press, worked out here from the buttons held, and
     // more only after Left or Right has been held a while, as a remote does
+    // 1 and 2, or the shoulder buttons, step through the tabs
     int held = 0;
-    if(PadHeld(t, WPAD_BUTTON_2 | WPAD_CLASSIC_BUTTON_Y, PAD_TRIGGER_R, CTR_BUTTON_R)) held |= TAB_NEXT;
-    if(PadHeld(t, WPAD_BUTTON_1 | WPAD_CLASSIC_BUTTON_X, PAD_TRIGGER_L, CTR_BUTTON_L)) held |= TAB_PREV;
-    if(PadHeld(t, WPAD_BUTTON_RIGHT | WPAD_CLASSIC_BUTTON_RIGHT, PAD_BUTTON_RIGHT, CTR_BUTTON_RIGHT)) held |= TAB_RIGHT;
-    if(PadHeld(t, WPAD_BUTTON_LEFT | WPAD_CLASSIC_BUTTON_LEFT, PAD_BUTTON_LEFT, CTR_BUTTON_LEFT)) held |= TAB_LEFT;
-    if(PadHeld(t, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A)) held |= TAB_A;
-    if(PadHeld(t, WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B, PAD_BUTTON_B, CTR_BUTTON_B)) held |= TAB_B;
-    if(PadHeld(t, WPAD_BUTTON_DOWN | WPAD_CLASSIC_BUTTON_DOWN, PAD_BUTTON_DOWN, CTR_BUTTON_DOWN)) held |= TAB_DOWN;
+    if(PadHeld(INPUT_BTN_2 | INPUT_TRIGGER_R)) held |= TAB_NEXT;
+    if(PadHeld(INPUT_BTN_1 | INPUT_TRIGGER_L)) held |= TAB_PREV;
+    if(PadHeld(INPUT_BTN_RIGHT)) held |= TAB_RIGHT;
+    if(PadHeld(INPUT_BTN_LEFT)) held |= TAB_LEFT;
+    if(PadHeld(INPUT_BTN_A)) held |= TAB_A;
+    if(PadHeld(INPUT_BTN_B)) held |= TAB_B;
+    if(PadHeld(INPUT_BTN_DOWN)) held |= TAB_DOWN;
     int down = held & ~heldBefore;
     int side = held & (TAB_LEFT | TAB_RIGHT);
     u64 now = gettime();
     if(!side || side != (heldBefore & (TAB_LEFT | TAB_RIGHT)))
         holdStart = lastStep = now;
-    else if(diff_usec(holdStart, now) > SCROLL_DELAY_INITIAL && diff_usec(lastStep, now) > 300000)
+    else if(diff_usec(holdStart, now) > 500000 && diff_usec(lastStep, now) > 300000)
     {
         down |= side;
         lastStep = now;
@@ -1295,37 +1297,14 @@ static void TabBarInput()
         leaving = held & (TAB_A | TAB_B | TAB_DOWN);
 
     // the screen underneath doesn't move or act while the tabs have the highlight
-    u32 wii = WPAD_BUTTON_UP | WPAD_BUTTON_DOWN | WPAD_BUTTON_LEFT | WPAD_BUTTON_RIGHT |
-        WPAD_BUTTON_A | WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_UP | WPAD_CLASSIC_BUTTON_DOWN |
-        WPAD_CLASSIC_BUTTON_LEFT | WPAD_CLASSIC_BUTTON_RIGHT | WPAD_CLASSIC_BUTTON_A |
-        WPAD_CLASSIC_BUTTON_B;
-    u16 gc = PAD_BUTTON_UP | PAD_BUTTON_DOWN | PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT |
-        PAD_BUTTON_A | PAD_BUTTON_B;
-    u32 ctr = CTR_BUTTON_UP | CTR_BUTTON_DOWN | CTR_BUTTON_LEFT | CTR_BUTTON_RIGHT |
-        CTR_BUTTON_A | CTR_BUTTON_B | CTR_STICK_UP | CTR_STICK_DOWN | CTR_STICK_LEFT | CTR_STICK_RIGHT;
-
-    // The Wii Remote's buttons are libogc's own record, which it tells new
-    // presses from: the screen gets a copy without them instead.
-    static WPADData hidden;
-    hidden = *t->wpad;
-    hidden.btns_d &= ~wii;
-    hidden.btns_h &= ~wii;
-    tabRealWpad = t->wpad;
-    t->wpad = &hidden;
-    t->pad.btns_d &= ~gc;
-    t->pad.btns_h &= ~gc;
-    t->pad.stickX = 0;
-    t->pad.stickY = 0;
-    t->cpad.data.down &= ~ctr;
-    t->cpad.data.held &= ~ctr;
+    t->consume(INPUT_BTN_UP | INPUT_BTN_DOWN | INPUT_BTN_LEFT | INPUT_BTN_RIGHT |
+        INPUT_BTN_A | INPUT_BTN_B);
 }
 
 // after the screen has had the buttons: Up at its top reaches the tabs
 static void TabBarAfterInput()
 {
-    GuiTrigger *t = &userInput[0];
-
-    TabBarShowButtons();
+    InputController *t = controller[0];
 
     if(mainWindow != menuWindow)
     {
@@ -1360,7 +1339,7 @@ static void TabBarAfterInput()
     }
 
     if(guiUpAtTop && !guiUpMoved && !GuiPointerOn(t) &&
-        PadDown(t, WPAD_BUTTON_UP | WPAD_CLASSIC_BUTTON_UP, PAD_BUTTON_UP, CTR_BUTTON_UP))
+        PadDown(INPUT_BTN_UP))
         HighlightTab(CurrentTab());
 }
 
@@ -1370,7 +1349,7 @@ static void DrawDimmedMenu(int dim)
     mainWindow->draw();
 
     if(dim > 0)
-        Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, (u8)dim},1);
+        DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)((u8)dim)});
 }
 
 /****************************************************************************
@@ -1416,10 +1395,7 @@ static void *GuiThread (void *arg)
         }
         UpdatePads();
         TabBarInput();
-        mainWindow->update(&userInput[3]);
-        mainWindow->update(&userInput[2]);
-        mainWindow->update(&userInput[1]);
-        mainWindow->update(&userInput[0]);
+        UpdateWindow();
 
         Menu_RenderTiled(DrawDimmedMenu, 0);
     }
@@ -1448,18 +1424,10 @@ static void *GuiThread (void *arg)
         UpdatePads();
         mainWindow->draw();
 
-        if (mainWindow->getState() != STATE::DISABLED)
-            mainWindow->drawTooltip();
-
-        if(userInput[0].wpad->ir.valid)
-            Menu_DrawImg(userInput[0].wpad->ir.x-48, userInput[0].wpad->ir.y-48,
-                96, 96, pointer->getImage(), userInput[0].wpad->ir.angle, 1, 1, 255, pointer->getFormat(), 255);
+        DrawPointer();
 
             TabBarInput();
-        mainWindow->update(&userInput[3]);
-        mainWindow->update(&userInput[2]);
-        mainWindow->update(&userInput[1]);
-        mainWindow->update(&userInput[0]);
+        UpdateWindow();
 
         TabBarAfterInput();
         //! render to screen
@@ -1493,7 +1461,7 @@ static void *GuiThread (void *arg)
                     {
                         doneSafe = false;
                         mainWindow->draw();
-                        Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
+                        DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
                         Menu_Render();
                     }
                     doneSafe = true;
@@ -1510,7 +1478,7 @@ static void *GuiThread (void *arg)
             {
                 doneSafe = false;
                 mainWindow->draw();
-                Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
+                DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
                 Menu_Render();
             }
             doneSafe = true; */
@@ -1531,14 +1499,10 @@ static void *GuiThread (void *arg)
             ssTimer_2 = 0;
         }
 
-        if(userInput[0].wpad->data_present > 0 || (userInput[0].pad.btns_d > 0 &&
-                                            userInput[0].pad.btns_d != 0x1000) ||
-                                            userInput[0].pad.stickX < -36 ||
-                                            userInput[0].pad.stickY < -36 ||
-                                            userInput[0].pad.stickX > 36 ||
-                                            userInput[0].pad.stickY > 36 ||
-                                            //3DS Controller
-                                            userInput[0].cpad.data.down > 0)
+        const InputPadData &pad = controller[0]->getPadData();
+
+        if(pad.validPointer || pad.buttons_h ||
+            pad.stickX < -0.28f || pad.stickX > 0.28f || pad.stickY < -0.28f || pad.stickY > 0.28f)
         {
             if(ssTimer != 0)
             {
@@ -1594,8 +1558,7 @@ static void *GuiThread (void *arg)
 
         CheckSleepTimer();
 
-        if(userInput[0].wpad->btns_d & (WPAD_BUTTON_HOME | WPAD_CLASSIC_BUTTON_HOME) ||
-                userInput[0].pad.btns_d & PAD_BUTTON_START || userInput[0].cpad.data.down & CTR_BUTTON_START)
+        if(PadDown(INPUT_BTN_HOME))
             ExitRequested = true; // exit program
             //ResumeScreensaverThread(); // for quicker testing
 
@@ -1605,7 +1568,7 @@ static void *GuiThread (void *arg)
                 for(i = 0; i <= 255; i += 15)
                 {
                     mainWindow->draw();
-                    Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, i},1);
+                    DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
                     Menu_Render();
                 }
             } else {
@@ -1660,50 +1623,6 @@ static void ResetText()
 
 static int currentFont = FONT_DEFAULT;
 static u8 *ext_font_ttf = NULL;
-static u8 *fallback_ttf = NULL; // a language font lent to the built-in one, in the same memory
-
-/****************************************************************************
- * LoadFallbackFont
- *
- * Reads a language font so the built-in font can borrow glyphs from it for
- * file names in other scripts. Only while no language font is loaded, as
- * both use the language font's memory. FreeTypeGX closes the old fallback
- * face before calling this.
- ***************************************************************************/
-u8 *LoadFallbackFont(int font, u32 *size)
-{
-    static const char *files[] = { "jp.ttf", "ko.ttf", "zh_cn.ttf", "zh_tw.ttf" };
-
-    if(fallback_ttf)
-    {
-        mem2_free(fallback_ttf, MEM2_EXTFONT);
-        fallback_ttf = NULL;
-    }
-    if(currentFont != FONT_DEFAULT || font < FALLBACK_JP || font > FALLBACK_ZH_TW)
-        return NULL;
-
-    char filepath[MAXPATHLEN];
-    sprintf(filepath, "%s/%s", appPath, files[font]);
-    FILE *file = fopen(filepath, "rb");
-    if(!file)
-        return NULL;
-
-    fseeko(file, 0, SEEK_END);
-    u32 loadSize = ftello(file);
-    if(loadSize > 0 && AddMem2Area(loadSize+1024, MEM2_EXTFONT))
-    {
-        fallback_ttf = (u8 *)mem2_memalign(32, loadSize, MEM2_EXTFONT);
-        fseeko(file, 0, SEEK_SET);
-        if(fallback_ttf && fread(fallback_ttf, 1, loadSize, file) != loadSize)
-        {
-            mem2_free(fallback_ttf, MEM2_EXTFONT);
-            fallback_ttf = NULL;
-        }
-    }
-    fclose(file);
-    *size = loadSize;
-    return fallback_ttf;
-}
 
 void ChangeLanguage()
 {
@@ -1754,14 +1673,6 @@ restart:
 
         if(file)
         {
-            if(fallback_ttf) // the language font needs this memory
-            {
-                SuspendGui();
-                DropFallbackFont();
-                mem2_free(fallback_ttf, MEM2_EXTFONT);
-                fallback_ttf = NULL;
-            }
-
             fseeko(file,0,SEEK_END);
             u32 loadSize = ftello(file);
 
@@ -1799,10 +1710,10 @@ restart:
             if(ext_font_ttf)
             {
                 SuspendGui();
-                DeinitFreeType();
+                FreeFont();
 
                 currentFont = newFont;
-                if(InitFreeType(ext_font_ttf, loadSize))
+                if(InitFont(ext_font_ttf, loadSize))
                 {
                     ResetText();
                     ResumeGui();
@@ -1828,11 +1739,11 @@ error:
     if(currentFont != FONT_DEFAULT)
     {
         SuspendGui();
-        DeinitFreeType();
+        FreeFont();
         if(ext_font_ttf) mem2_free(ext_font_ttf, MEM2_EXTFONT);
         ext_font_ttf = NULL;
         RemoveMem2Area(MEM2_EXTFONT); // hand the language font's memory back
-        InitFreeType((u8*)font_ttf, font_ttf_size);
+        InitFont((u8*)font_ttf, font_ttf_size);
         currentFont = FONT_DEFAULT;
         ResetText();
         ResumeGui();
@@ -1884,14 +1795,10 @@ void ChangeTheme()
             theme = 0;
         bgImg->setAlpha(200);
         bgImg->Render(theme);
-        navDivider->setImage(nav_divider_png);
-        ThemeTint(navDivider, theme);
-        btnBottom->setImage(button_bottom_png);
-        ThemeTint(btnBottom, theme);
-        btnBottomOver->setImage(button_bottom_over_png);
-        ThemeTint(btnBottomOver, theme);
-        arrowRightSmall->setImage(arrow_right_small_png);
-        ThemeTint(arrowRightSmall, theme);
+        ThemeTint(navDivider, nav_divider_png, theme);
+        ThemeTint(btnBottom, button_bottom_png, theme);
+        ThemeTint(btnBottomOver, button_bottom_over_png, theme);
+        ThemeTint(arrowRightSmall, arrow_right_small_png, theme);
     }
     ResumeGui();
 }
@@ -1919,7 +1826,7 @@ static void RenderBackgroundAgain()
  * presenting a user with a choice
  ***************************************************************************/
 int
-WindowPrompt(const char *title, wchar_t *msg, const char *btn1Label, const char *btn2Label)
+WindowPrompt(const char *title, const char *msg, const char *btn1Label, const char *btn2Label)
 {
     if(!mainWindow || ExitRequested)
         return 0;
@@ -1930,16 +1837,14 @@ WindowPrompt(const char *title, wchar_t *msg, const char *btn1Label, const char 
     promptWindow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     promptWindow.setPosition(0, -10);
     GuiImageData dialogBox(dialogue_box_png);
-    dialogBox.setStretch(556, 244, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.setAlpha(220);
 
     GuiText titleTxt(title, 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     titleTxt.setPosition(0,18);
     GuiText msgTxt(NULL, 20, (PixelColor){255, 255, 255, 255});
-    msgTxt.setWText(msg);
+    msgTxt.setText(msg);
     msgTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     msgTxt.setPosition(0,-20);
     msgTxt.setWrap(true, 430);
@@ -2009,17 +1914,15 @@ WindowPrompt(const char *title, wchar_t *msg, const char *btn1Label, const char 
         // screen, so a press that just misses Cancel doesn't mean OK, and not
         // when the D-pad is on a button, which answers through its own trigger.
         // B takes the second button anywhere.
-        u32 wbtns = userInput[0].wpad->btns_d;
         bool onButton = btn1.getState() == STATE::SELECTED || btn1.getState() == STATE::CLICKED ||
                         btn2.getState() == STATE::SELECTED || btn2.getState() == STATE::CLICKED;
 
-        if(btn1.getState() == STATE::CLICKED || userInput[0].pad.btns_d == PAD_BUTTON_A ||
-                userInput[0].cpad.data.down == CTR_BUTTON_A ||
-                ((wbtns & (WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A)) && !userInput[0].wpad->ir.valid && !onButton))
+        const InputPadData &pad = controller[0]->getPadData();
+
+        if(btn1.getState() == STATE::CLICKED ||
+                ((pad.buttons_d & INPUT_BTN_A) && !pad.validPointer && !onButton))
             choice = 1;
-        else if(btn2.getState() == STATE::CLICKED || userInput[0].pad.btns_d == PAD_BUTTON_B ||
-                userInput[0].cpad.data.down == CTR_BUTTON_B ||
-                (wbtns & (WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B)))
+        else if(btn2.getState() == STATE::CLICKED || (pad.buttons_d & INPUT_BTN_B))
             choice = 0;
 
         if(guiShutdown)
@@ -2035,14 +1938,6 @@ WindowPrompt(const char *title, wchar_t *msg, const char *btn1Label, const char 
     mainWindow->setState(STATE::DEFAULT);
     ResumeGui();
     return choice;
-}
-
-int WindowPrompt(const char *title, const char *msg, const char *btn1Label, const char *btn2Label)
-{
-    wchar_t *tempmsg = charToWideChar(gettext(msg));
-    int res = WindowPrompt(title, tempmsg, btn1Label, btn2Label);
-    delete[] tempmsg;
-    return res;
 }
 
 /****************************************************************************
@@ -2062,7 +1957,6 @@ ProgressWindow(char *title, char *msg)
     promptWindow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     promptWindow.setPosition(0, -10);
     GuiImageData dialogBox(dialogue_box_png);
-    dialogBox.setStretch(556, 244, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.setAlpha(220);
 
@@ -2097,7 +1991,6 @@ ProgressWindow(char *title, char *msg)
     throbberImg.setPosition(0, 40);
 
     GuiText titleTxt(title, 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     titleTxt.setPosition(0,18);
     GuiText msgTxt(msg, 20, (PixelColor){255, 255, 255, 255});
@@ -2352,16 +2245,6 @@ int ErrorPromptRetry(const char *msg)
     return WindowPrompt("Error", gettext(msg), "Retry", "Cancel");
 }
 
-void ErrorPrompt(wchar_t *msg)
-{
-    WindowPrompt("Error", msg, "OK", NULL);
-}
-
-int ErrorPromptRetry(wchar_t *msg)
-{
-    return WindowPrompt("Error", msg, "Retry", "Cancel");
-}
-
 void InfoPrompt(const char *msg)
 {
     WindowPrompt("Information", gettext(msg), "OK", NULL);
@@ -2370,16 +2253,6 @@ void InfoPrompt(const char *msg)
 void InfoPrompt(const char *title, const char *msg)
 {
     WindowPrompt(title, gettext(msg), "OK", NULL);
-}
-
-void InfoPrompt(wchar_t *msg)
-{
-    WindowPrompt("Information", msg, "OK", NULL);
-}
-
-void InfoPrompt(const char *title, wchar_t *msg)
-{
-    WindowPrompt(title, msg, "OK", NULL);
 }
 
 /****************************************************************************
@@ -2531,12 +2404,10 @@ SettingWindow(const char *title, GuiWindow *w)
     GuiWindow promptWindow(556,244);
     promptWindow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     GuiImageData dialogBox(dialogue_box_png);
-    dialogBox.setStretch(556, 244, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.setAlpha(220);
 
     GuiText titleTxt(title, 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     titleTxt.setPosition(0,18);
 
@@ -2589,12 +2460,9 @@ SettingWindow(const char *title, GuiWindow *w)
         else if(cancelBtn.getState() == STATE::CLICKED)
             save = 0;
 
-        else if(userInput[0].pad.btns_d == PAD_BUTTON_A ||
-                userInput[0].cpad.data.down == CTR_BUTTON_A)
+        else if((PadDown(INPUT_BTN_A) && !controller[0]->getPadData().validPointer))
             save = 1;
-        else if(userInput[0].pad.btns_d == PAD_BUTTON_B ||
-                userInput[0].cpad.data.down == CTR_BUTTON_B ||
-                userInput[0].wpad->btns_d & WPAD_CLASSIC_BUTTON_B)
+        else if(PadDown(INPUT_BTN_B))
             save = 0;
     }
     SuspendGui();
@@ -2651,15 +2519,15 @@ static void CreditsWindow()
     int numEntries = 19;
     GuiText *txt[numEntries];
 
-    wchar_t appVersion[20];
-    swprintf(appVersion, 20, L"%s %s", gettext("Version"), APPVERSION);
+    char appVersion[128];
+    snprintf(appVersion, sizeof(appVersion), "%s %s", gettext("Version"), APPVERSION);
 
     char iosVersion[30];
 
     sprintf(iosVersion, "IOS: %d", IOS_GetVersion());
 
     txt[i] = new GuiText(NULL, 16, (PixelColor){255, 255, 255, 255});
-    txt[i]->setWText(appVersion);
+    txt[i]->setRawText(appVersion);
     txt[i]->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
     txt[i]->setPosition((screenwidth/2)-45,30); i++;
 
@@ -2770,7 +2638,7 @@ static void CreditsWindow()
         usleep(THREAD_SLEEP);
 
         // without the pointer, A is on the only button there is
-        if(!GuiPointerOn(&userInput[0]) && backBtn.getState() == STATE::DEFAULT)
+        if(!GuiPointerOn(controller[0]) && backBtn.getState() == STATE::DEFAULT)
             backBtn.setState(STATE::SELECTED);
 
         if(backBtn.getState() == STATE::CLICKED)
@@ -3430,15 +3298,15 @@ static void *ThumbThread (void *arg)
                 if((read > 0 && loadIndex == thumbIndex) || (pos_pic && embedded_pic) || (read > 0 && banner_pic)) // file loaded and index has not changed
                 {
                     if(!embedded_pic)
-                        thumb = new GuiImageData((u8 *)thumbBuffer, read, GX_TF_RGB565);
+                        thumb = LoadPicture((u8 *)thumbBuffer, read);
                     else {
-                        thumb = new GuiImageData((u8 *)pos_pic, 1.5*1024*1024, GX_TF_RGB565);
+                        thumb = LoadPicture((u8 *)pos_pic, 1.5*1024*1024);
                         if(pos_pic) mem2_free(pos_pic, MEM2_OTHER);
                     }
                     embedded_pic = 0;
                     banner_pic = 0;
 
-                    if(thumb->getImage())
+                    if(thumb)
                     {
                         //Store current height for screensaver
                         thumbHeight = thumb->getHeight();
@@ -3475,7 +3343,7 @@ static void *ThumbThread (void *arg)
                                     for(int j = 255; j >= 0; j -= 15)
                                     {
                                         mainWindow->draw();
-                                        Menu_DrawRectangle(0,0,screenwidth,screenheight,(GXColor){0, 0, 0, j},1);
+                                        DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(j)});
                                         Menu_Render();
                                     }
                                     break;
@@ -3713,10 +3581,10 @@ static void MenuBrowse(int menu)
     browser.menu = menu;
 
     GuiTrigger trigPlus;
-    trigPlus.setButtonOnlyTrigger(-1, WPAD_BUTTON_PLUS | WPAD_CLASSIC_BUTTON_PLUS, PAD_BUTTON_Y, CTR_BUTTON_Y);
+    trigPlus.setButtonOnlyTrigger(-1, INPUT_BTN_PLUS);
 
     GuiTrigger trigMinus;
-    trigMinus.setButtonOnlyTrigger(-1, WPAD_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_MINUS, PAD_BUTTON_X, CTR_BUTTON_X);
+    trigMinus.setButtonOnlyTrigger(-1, INPUT_BTN_MINUS);
 
     GuiButton upOneLevelBtn(0,0);
     upOneLevelBtn.setTrigger(trigB);
@@ -4608,7 +4476,7 @@ static void MenuDVD()
             usleep(THREAD_SLEEP);
 
             // without the pointer, A is on the only button there is
-            if(!GuiPointerOn(&userInput[0]) && !TabHighlighted() && playBtn.getState() == STATE::DEFAULT)
+            if(!GuiPointerOn(controller[0]) && !TabHighlighted() && playBtn.getState() == STATE::DEFAULT)
                 playBtn.setState(STATE::SELECTED);
         }
 
@@ -4729,7 +4597,6 @@ static void MenuSettingsGlobal()
     }
 
     GuiText titleTxt("Settings - Global", 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     titleTxt.setPosition(49, 100);
 
@@ -5069,13 +4936,14 @@ static void ScreenZoomWindow()
     GuiWindow *w = new GuiWindow(200,200);
     w->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
 
-    // The other arrows are the up arrow, mirrored and turned. A plain arrow
+    // The other arrows are the up arrow, turned. A plain arrow
     // is the highlighted one, dimmed
     GuiImageData arrowLeft(arrow_up_png);
-    arrowLeft.setTurn(3, true);
     GuiImage arrowLeftImg(&arrowLeft);
+    arrowLeftImg.setAngle(270);
     arrowLeftImg.setAlpha(ARROW_PLAIN_ALPHA);
     GuiImage arrowLeftOverImg(&arrowLeft);
+    arrowLeftOverImg.setAngle(270);
     GuiButton arrowLeftBtn(arrowLeft.getWidth(), arrowLeft.getHeight());
     arrowLeftBtn.setImage(&arrowLeftImg);
     arrowLeftBtn.setImageOver(&arrowLeftOverImg);
@@ -5087,10 +4955,11 @@ static void ScreenZoomWindow()
     arrowLeftBtn.setUpdateCallback(ScreenZoomWindowLeftClick);
 
     GuiImageData arrowRight(arrow_up_png);
-    arrowRight.setTurn(1);
     GuiImage arrowRightImg(&arrowRight);
+    arrowRightImg.setAngle(90);
     arrowRightImg.setAlpha(ARROW_PLAIN_ALPHA);
     GuiImage arrowRightOverImg(&arrowRight);
+    arrowRightOverImg.setAngle(90);
     GuiButton arrowRightBtn(arrowRight.getWidth(), arrowRight.getHeight());
     arrowRightBtn.setImage(&arrowRightImg);
     arrowRightBtn.setImageOver(&arrowRightOverImg);
@@ -5116,10 +4985,11 @@ static void ScreenZoomWindow()
     arrowUpBtn.setUpdateCallback(ScreenZoomWindowUpClick);
 
     GuiImageData arrowDown(arrow_up_png);
-    arrowDown.setTurn(2, true);
     GuiImage arrowDownImg(&arrowDown);
+    arrowDownImg.setAngle(180);
     arrowDownImg.setAlpha(ARROW_PLAIN_ALPHA);
     GuiImage arrowDownOverImg(&arrowDown);
+    arrowDownOverImg.setAngle(180);
     GuiButton arrowDownBtn(arrowDown.getWidth(), arrowDown.getHeight());
     arrowDownBtn.setImage(&arrowDownImg);
     arrowDownBtn.setImageOver(&arrowDownOverImg);
@@ -5195,10 +5065,11 @@ static void ScreenPositionWindow()
     w->setPosition(0, 0);
 
     GuiImageData arrowLeft(arrow_up_png);
-    arrowLeft.setTurn(3, true);
     GuiImage arrowLeftImg(&arrowLeft);
+    arrowLeftImg.setAngle(270);
     arrowLeftImg.setAlpha(ARROW_PLAIN_ALPHA);
     GuiImage arrowLeftOverImg(&arrowLeft);
+    arrowLeftOverImg.setAngle(270);
     GuiButton arrowLeftBtn(arrowLeft.getWidth(), arrowLeft.getHeight());
     arrowLeftBtn.setImage(&arrowLeftImg);
     arrowLeftBtn.setImageOver(&arrowLeftOverImg);
@@ -5209,10 +5080,11 @@ static void ScreenPositionWindow()
     arrowLeftBtn.setUpdateCallback(ScreenPositionWindowLeftClick);
 
     GuiImageData arrowRight(arrow_up_png);
-    arrowRight.setTurn(1);
     GuiImage arrowRightImg(&arrowRight);
+    arrowRightImg.setAngle(90);
     arrowRightImg.setAlpha(ARROW_PLAIN_ALPHA);
     GuiImage arrowRightOverImg(&arrowRight);
+    arrowRightOverImg.setAngle(90);
     GuiButton arrowRightBtn(arrowRight.getWidth(), arrowRight.getHeight());
     arrowRightBtn.setImage(&arrowRightImg);
     arrowRightBtn.setImageOver(&arrowRightOverImg);
@@ -5236,10 +5108,11 @@ static void ScreenPositionWindow()
     arrowUpBtn.setUpdateCallback(ScreenPositionWindowUpClick);
 
     GuiImageData arrowDown(arrow_up_png);
-    arrowDown.setTurn(2, true);
     GuiImage arrowDownImg(&arrowDown);
+    arrowDownImg.setAngle(180);
     arrowDownImg.setAlpha(ARROW_PLAIN_ALPHA);
     GuiImage arrowDownOverImg(&arrowDown);
+    arrowDownOverImg.setAngle(180);
     GuiButton arrowDownBtn(arrowDown.getWidth(), arrowDown.getHeight());
     arrowDownBtn.setImage(&arrowDownImg);
     arrowDownBtn.setImageOver(&arrowDownOverImg);
@@ -5283,12 +5156,10 @@ static void LanguageWindow(char *lang)
     GuiWindow promptWindow(556,352);
     promptWindow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     GuiImageData dialogBox(dialogue_box_png);
-    dialogBox.setStretch(556, 352, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.setAlpha(220);
 
     GuiText titleTxt(NULL, 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
 
     if(lang == WiiSettings.subtitleLanguage)
         titleTxt.setText("Subtitle Language");
@@ -5420,7 +5291,6 @@ static void MenuSettingsVideos()
     }
 
     GuiText titleTxt("Settings - Videos", 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     titleTxt.setPosition(49, 100);
 
@@ -5670,7 +5540,6 @@ static void MenuSettingsMusic()
     }
 
     GuiText titleTxt("Settings - Music", 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     titleTxt.setPosition(49, 100);
 
@@ -5809,7 +5678,6 @@ static void MenuSettingsDVD()
     }
 
     GuiText titleTxt("Settings - DVD", 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     titleTxt.setPosition(49, 100);
 
@@ -5987,7 +5855,6 @@ static void MenuSettingsOnlineMedia()
     }
 
     GuiText titleTxt("Settings - Online Media", 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     titleTxt.setPosition(49, 100);
 
@@ -6186,7 +6053,6 @@ static void MenuSettingsNetwork()
     options.length = i;
 
     GuiText titleTxt("Settings - Network", 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     titleTxt.setPosition(49, 100);
 
@@ -6294,7 +6160,7 @@ static void MenuSettingsNetworkSMB()
     int i = 0;
     bool firstRun = true;
     OptionList options;
-    wchar_t titleStr[100];
+    char titleStr[200];
     char shareName[100];
     bool ip_failed = false; //try to use disp name for IP lookup
 
@@ -6319,11 +6185,10 @@ static void MenuSettingsNetworkSMB()
     else
         sprintf(shareName, "%s", WiiSettings.smbConf[netEditIndex].share);
 
-    swprintf(titleStr, 100, L"%s - %s", gettext("Settings - Network"), gettext(shareName));
+    snprintf(titleStr, sizeof(titleStr), "%s - %s", gettext("Settings - Network"), gettext(shareName));
 
     GuiText titleTxt(NULL, 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
-    titleTxt.setWText(titleStr);
+    titleTxt.setRawText(titleStr);
     titleTxt.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     titleTxt.setPosition(49, 100);
 
@@ -6505,7 +6370,7 @@ static void MenuSettingsNetworkFTP()
     int i = 0;
     bool firstRun = true;
     OptionList options;
-    wchar_t titleStr[100];
+    char titleStr[200];
     char siteName[100];
 
     sprintf(options.name[i++], "Display Name");
@@ -6535,11 +6400,10 @@ static void MenuSettingsNetworkFTP()
         WiiSettings.ftpConf[netEditIndex].port,
         WiiSettings.ftpConf[netEditIndex].folder);
 
-    swprintf(titleStr, 100, L"%s - %s", gettext("Settings - Network"), gettext(siteName));
+    snprintf(titleStr, sizeof(titleStr), "%s - %s", gettext("Settings - Network"), gettext(siteName));
 
     GuiText titleTxt(NULL, 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
-    titleTxt.setWText(titleStr);
+    titleTxt.setRawText(titleStr);
     titleTxt.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     titleTxt.setPosition(49, 100);
 
@@ -6717,12 +6581,10 @@ static void CodepageWindow()
     GuiWindow promptWindow(556,352);
     promptWindow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     GuiImageData dialogBox(dialogue_box_png);
-    dialogBox.setStretch(556, 352, 32, 32);
     GuiImage dialogBoxImg(&dialogBox);
     dialogBoxImg.setAlpha(220);
 
     GuiText titleTxt("Subtitle Codepage", 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     titleTxt.setPosition(0,18);
 
@@ -6834,7 +6696,6 @@ static void MenuSettingsSubtitles()
     }
 
     GuiText titleTxt("Settings - Subtitles", 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     titleTxt.setPosition(49, 100);
 
@@ -6997,7 +6858,6 @@ static void MenuSettings()
     }
 
     GuiText titleTxt("Settings", 28, (PixelColor){255, 255, 255, 255});
-    titleTxt.setBold(true);
     titleTxt.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     titleTxt.setPosition(49, 100);
 
@@ -7095,7 +6955,7 @@ static void VideoProgressCallback(void *ptr)
         if(b->getStateChan() >= 0 && total > 0)
         {
             guiDelay = 4;
-            percent_2 = (userInput[b->getStateChan()].wpad->ir.x - b->getLeft())/560.0;
+            percent_2 = (controller[b->getStateChan()]->getPadData().cursor_x - b->getLeft())/560.0;
             if(percent_2 > 1.0) percent_2 = 1.0;
             else if(percent_2 < 0) percent_2 = 0;
             done = total*percent_2;
@@ -7162,7 +7022,7 @@ static void VideoVolumeLevelCallback(void *ptr)
     {
         if(b->getStateChan() >= 0)
         {
-            WiiSettings.volume = 100 - 100*((userInput[b->getStateChan()].wpad->ir.y-5 - b->getTop())/140.0);
+            WiiSettings.volume = 100 - 100*((controller[b->getStateChan()]->getPadData().cursor_y-5 - b->getTop())/140.0);
 
             if(WiiSettings.volume > 94)
                 WiiSettings.volume = 100;
@@ -7197,8 +7057,8 @@ static void VideoVolumeLevelCallback(void *ptr)
         videobarVolumeLevelLineImg->setVisible(true);
         videobarVolumeLevelTopImg->setVisible(false);
     }
-    videobarVolumeLevelMidImg->setTileVertical(tile);
-    videobarVolumeLevelMidImg->setPosition(20, -90-tile*4);
+    videobarVolumeLevelMidImg->setScaleY(tile);
+    videobarVolumeLevelMidImg->setPosition(20, -90-tile*4 + (tile-1)*2);
 }
 
 bool VideoVolumeLevelBarVisible()
@@ -7217,7 +7077,7 @@ void HideVideoVolumeLevelBar()
     videobarVolumeLevelBtn->setVisible(false);
     videobarVolumeLevelBtn->setState(STATE::DISABLED);
     videobarVolumeLevelTopImg->setVisible(false);
-    videobarVolumeLevelMidImg->setTileVertical(0);
+    videobarVolumeLevelMidImg->setScaleY(0);
     videobarVolumeLevelLineImg->setVisible(false);
     videobarVolumeLevelBottomImg->setVisible(false);
 }
@@ -7281,12 +7141,12 @@ class SettingsPanel : public GuiWindow
         {
             if(!this->isVisible())
                 return;
-            Menu_DrawRectangle(this->getLeft(), this->getTop(), this->getWidth(),
-                this->getHeight(), (GXColor){ 24, 24, 28, 230 }, 1);
+            DrawRect(this->getLeft(), this->getTop(), this->getWidth(),
+                this->getHeight(), (PixelColor){ 24, 24, 28, 230 });
             for(int i = 0; i < SET_ROWS; i++)
                 if(row[i]->isVisible() && (row[i]->getState() == STATE::SELECTED || i == cursor))
-                    Menu_DrawRectangle(row[i]->getLeft(), row[i]->getTop(), row[i]->getWidth(),
-                        row[i]->getHeight(), (GXColor){ 255, 255, 255, 40 }, 1);
+                    DrawRect(row[i]->getLeft(), row[i]->getTop(), row[i]->getWidth(),
+                        row[i]->getHeight(), (PixelColor){ 255, 255, 255, 40 });
             GuiWindow::draw();
         }
         int cursor; // the row the d-pad is on, -1 when the pointer opened the panel
@@ -7816,7 +7676,7 @@ static void AudioProgressCallback(void *ptr)
     {
         if(b->getStateChan() >= 0)
         {
-/*          percent = (userInput[b->getStateChan()].wpad->ir.x - b->getLeft())/360.0;
+/*          percent = (controller[b->getStateChan()]->getPadData().cursor_x - b->getLeft())/360.0;
             if(percent > 1.0) percent = 1.0;
             else if(percent < 0) percent = 0;
             done = total*percent;
@@ -7825,7 +7685,7 @@ static void AudioProgressCallback(void *ptr)
             // Figure out why above is glitchin'
             // the idea of percent_2 is to skip the progress bar
             // stuff from below and go directly to showing the current position.
-            percent_2 = (userInput[b->getStateChan()].wpad->ir.x - b->getLeft())/360.0;
+            percent_2 = (controller[b->getStateChan()]->getPadData().cursor_x - b->getLeft())/360.0;
             if(percent_2 > 1.0) percent_2 = 1.0;
             else if(percent_2 < 0) percent_2 = 0;
             done = total*percent_2;
@@ -7875,7 +7735,7 @@ static void AudioVolumeLevelCallback(void *ptr)
     {
         if(b->getStateChan() >= 0)
         {
-            WiiSettings.volume = 100 - 100*((userInput[b->getStateChan()].wpad->ir.y-5 - b->getTop())/140.0);
+            WiiSettings.volume = 100 - 100*((controller[b->getStateChan()]->getPadData().cursor_y-5 - b->getTop())/140.0);
 
             if(WiiSettings.volume > 94)
                 WiiSettings.volume = 100;
@@ -7910,8 +7770,8 @@ static void AudioVolumeLevelCallback(void *ptr)
         audiobarVolumeLevelLineImg->setVisible(true);
         audiobarVolumeLevelTopImg->setVisible(false);
     }
-    audiobarVolumeLevelMidImg->setTileVertical(tile);
-    audiobarVolumeLevelMidImg->setPosition(320, -90-tile*4);
+    audiobarVolumeLevelMidImg->setScaleY(tile);
+    audiobarVolumeLevelMidImg->setPosition(320, -90-tile*4 + (tile-1)*2);
 }
 
 static void ShowAudioVolumeLevelBar()
@@ -7925,7 +7785,7 @@ static void HideAudioVolumeLevelBar()
     audiobarVolumeLevelBtn->setVisible(false);
     audiobarVolumeLevelBtn->setState(STATE::DISABLED);
     audiobarVolumeLevelTopImg->setVisible(false);
-    audiobarVolumeLevelMidImg->setTileVertical(0);
+    audiobarVolumeLevelMidImg->setScaleY(0);
     audiobarVolumeLevelLineImg->setVisible(false);
     audiobarVolumeLevelBottomImg->setVisible(false);
 }
@@ -8212,31 +8072,31 @@ static void SetupGui()
     // triggers
 
     trigA = new GuiTrigger;
-    trigA->setSimpleTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigA->setSimpleTrigger(-1, INPUT_BTN_A);
 
     trigHeldA = new GuiTrigger;
-    trigHeldA->setHeldTrigger(-1, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, PAD_BUTTON_A, CTR_BUTTON_A);
+    trigHeldA->setHeldTrigger(-1, INPUT_BTN_A);
 
     trigB = new GuiTrigger;
-    trigB->setButtonOnlyTrigger(-1, WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B, PAD_BUTTON_B, CTR_BUTTON_B);
+    trigB->setButtonOnlyTrigger(-1, INPUT_BTN_B);
 
     trigLeft = new GuiTrigger;
-    trigLeft->setButtonOnlyTrigger(-1, WPAD_BUTTON_LEFT | WPAD_CLASSIC_BUTTON_LEFT, PAD_BUTTON_LEFT, CTR_BUTTON_LEFT);
+    trigLeft->setButtonOnlyTrigger(-1, INPUT_BTN_LEFT);
 
     trigRight = new GuiTrigger;
-    trigRight->setButtonOnlyTrigger(-1, WPAD_BUTTON_RIGHT | WPAD_CLASSIC_BUTTON_RIGHT, PAD_BUTTON_RIGHT, CTR_BUTTON_RIGHT);
+    trigRight->setButtonOnlyTrigger(-1, INPUT_BTN_RIGHT);
 
     trigUp = new GuiTrigger;
-    trigUp->setButtonOnlyTrigger(-1, WPAD_BUTTON_UP | WPAD_CLASSIC_BUTTON_UP, PAD_BUTTON_UP, CTR_BUTTON_UP);
+    trigUp->setButtonOnlyTrigger(-1, INPUT_BTN_UP);
 
     trigDown = new GuiTrigger;
-    trigDown->setButtonOnlyTrigger(-1, WPAD_BUTTON_DOWN | WPAD_CLASSIC_BUTTON_DOWN, PAD_BUTTON_DOWN, CTR_BUTTON_DOWN);
+    trigDown->setButtonOnlyTrigger(-1, INPUT_BTN_DOWN);
 
     trigPlus = new GuiTrigger;
-    trigPlus->setButtonOnlyTrigger(-1, WPAD_BUTTON_PLUS | WPAD_CLASSIC_BUTTON_PLUS, PAD_BUTTON_Y, CTR_BUTTON_Y);
+    trigPlus->setButtonOnlyTrigger(-1, INPUT_BTN_PLUS);
 
     trigMinus = new GuiTrigger;
-    trigMinus->setButtonOnlyTrigger(-1, WPAD_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_MINUS, PAD_BUTTON_X, CTR_BUTTON_X);
+    trigMinus->setButtonOnlyTrigger(-1, INPUT_BTN_MINUS);
 
     // images
     throbber = new GuiImageData(throbber_png);
@@ -8245,37 +8105,24 @@ static void SetupGui()
     // The right end is the left end mirrored, and the volume bar is the
     // progress bar turned upright
     progressRight = new GuiImageData(progressbar_left_png);
-    progressRight->setTurn(0, true);
     // One image holds the two ends of an empty bar, at any length
     progressEmpty = new GuiImageData(progressbar_empty_png);
-    progressEmpty->setStretch(360, 16, 8);
     progressLongEmpty = new GuiImageData(progressbar_empty_png);
-    progressLongEmpty->setStretch(560, 16, 8);
     progressLine = new GuiImageData(progressbar_line_png);
     volumeTop = new GuiImageData(progressbar_left_png);
-    volumeTop->setTurn(1);
     volumeMid = new GuiImageData(progressbar_mid_png);
-    volumeMid->setTurn(1);
     volumeBottom = new GuiImageData(progressbar_left_png);
-    volumeBottom->setTurn(1, true);
     volumeEmpty = new GuiImageData(volume_empty_png);
-    volumeEmpty->setStretch(16, 140, 0, 8);
     volumeLine = new GuiImageData(progressbar_line_png);
-    volumeLine->setTurn(1);
 
-    navDivider = new GuiImageData(nav_divider_png, nav_divider_png_size);
-    btnBottom = new GuiImageData(button_bottom_png, button_bottom_png_size);
-    btnBottom->setStretch(768, 72); // the bar is a strip, the same all the way across
-    btnBottomOver = new GuiImageData(button_bottom_over_png, button_bottom_over_png_size);
-    btnBottomOver->setStretch(768, 72);
-    arrowRightSmall = new GuiImageData(arrow_right_small_png, arrow_right_small_png_size);
+    navDivider = new GuiImageData(nav_divider_png);
+    btnBottom = new GuiImageData(button_bottom_png);
+    btnBottomOver = new GuiImageData(button_bottom_over_png);
+    arrowRightSmall = new GuiImageData(arrow_right_small_png);
     // The dialog button's image holds its two round ends and a short middle.
     // The plain button is the highlighted one drawn darker
     btnOutline = new GuiImageData(button_over_png);
-    btnOutline->setStretch(232, 44, 24);
-    btnOutline->setShade(194);
     btnOutlineOver = new GuiImageData(button_over_png);
-    btnOutlineOver->setStretch(232, 44, 24);
 
     // When using 854x screenwidth, this becomes garbled.
     disabled = new GuiImage(768,screenheight,(PixelColor){0, 0, 0, 100});
@@ -8284,14 +8131,12 @@ static void SetupGui()
     actionbarLeft = new GuiImageData(actionbar_left_png);
     actionbarMid = new GuiImageData(actionbar_mid_png);
     actionbarRight = new GuiImageData(actionbar_left_png);
-    actionbarRight->setTurn(0, true);
     actionbarBackward = new GuiImageData(actionbar_backward_png);
     actionbarPause = new GuiImageData(actionbar_pause_png);
     actionbarStop = new GuiImageData(actionbar_stop_png);
     actionbarSettings = new GuiImageData(actionbar_settings_png);
     actionbarPlay = new GuiImageData(actionbar_play_png);
     actionbarForward = new GuiImageData(actionbar_backward_png);
-    actionbarForward->setTurn(0, true);
     actionbarRotate = new  GuiImageData(actionbar_continuous_png);
     actionbarSingle = new GuiImageData(actionbar_single_png);
     actionbarContinuous = new GuiImageData(actionbar_continuous_png);
@@ -8301,7 +8146,6 @@ static void SetupGui()
     actionbarPlaylist = new GuiImageData(actionbar_playlist_png);
     actionbarVolume = new GuiImageData(actionbar_volume_png);
     actionbarThrough = new GuiImageData(actionbar_single_png);
-    actionbarThrough->setTurn(1);
 
     // video bar
 
@@ -8344,7 +8188,7 @@ static void SetupGui()
     videobarVolumeLevelTopImg->setVisible(false);
     videobarVolumeLevelMidImg = new GuiImage(volumeMid);
     videobarVolumeLevelMidImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
-    videobarVolumeLevelMidImg->setTileVertical(0);
+    videobarVolumeLevelMidImg->setScaleY(0);
     videobarVolumeLevelLineImg = new GuiImage(volumeLine);
     videobarVolumeLevelLineImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     videobarVolumeLevelLineImg->setPosition(20, 0);
@@ -8550,7 +8394,7 @@ static void SetupGui()
     audiobarVolumeLevelTopImg->setVisible(false);
     audiobarVolumeLevelMidImg = new GuiImage(volumeMid);
     audiobarVolumeLevelMidImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
-    audiobarVolumeLevelMidImg->setTileVertical(0);
+    audiobarVolumeLevelMidImg->setScaleY(0);
     audiobarVolumeLevelLineImg = new GuiImage(volumeLine);
     audiobarVolumeLevelLineImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     audiobarVolumeLevelLineImg->setPosition(320, 0);
@@ -8737,7 +8581,6 @@ static void SetupGui()
     // The logo lights up as the tabs beside it do: it grows under the
     // pointer, and their glow shows under it, stretched to its width
     logoBtnHighlightImg = new GuiImage(navHighlight);
-    logoBtnHighlightImg->setStretch(logo->getWidth() + 36, navHighlight->getHeight(), 30);
     logoBtnHighlightImg->setPosition(-18, logo->getHeight() - 18);
     logoBtnHighlightImg->setAlpha(128);
     logoBtn->setIconOver(logoBtnHighlightImg);
@@ -9146,9 +8989,9 @@ void SetBufferingStatus(int s)
     }
 
     statusText->setVisible(true);
-    wchar_t txt[50];
-    swprintf(txt, 50, L"%s (%02d%%)", gettext("Buffering"), s);
-    statusText->setWText(txt);
+    char txt[128];
+    snprintf(txt, sizeof(txt), "%s (%02d%%)", gettext("Buffering"), s);
+    statusText->setRawText(txt);
 }
 
 /****************************************************************************
@@ -9174,30 +9017,21 @@ static void PausedVideoUndim()
 void PausedVideoDim()
 {
     static u64 still = 0; // when the controller last moved
-    static u32 btns, pbtns, cbtns;
-    static int irx, iry, ax, ay, az, sx, sy;
+    static u32 btns;
+    static float px, py, gx, gy, gz;
 
     // anything pressed, the pointer moved, the remote picked up, or a stick pushed
-    WPADData *w = userInput[0].wpad;
-    bool moved = false;
-    if(w)
-    {
-        int x = w->ir.valid ? (int)w->ir.x : -100, y = w->ir.valid ? (int)w->ir.y : -100;
-        moved = w->btns_h != btns || abs(x - irx) > 4 || abs(y - iry) > 4 ||
-            abs(w->accel.x - ax) > 20 || abs(w->accel.y - ay) > 20 || abs(w->accel.z - az) > 20;
-        btns = w->btns_h;
-        irx = x;
-        iry = y;
-        ax = w->accel.x;
-        ay = w->accel.y;
-        az = w->accel.z;
-    }
-    moved = moved || userInput[0].pad.btns_h != pbtns || userInput[0].cpad.data.held != cbtns ||
-        abs(userInput[0].pad.stickX - sx) > 36 || abs(userInput[0].pad.stickY - sy) > 36;
-    pbtns = userInput[0].pad.btns_h;
-    cbtns = userInput[0].cpad.data.held;
-    sx = userInput[0].pad.stickX;
-    sy = userInput[0].pad.stickY;
+    const InputPadData &pad = controller[0]->getPadData();
+    float x = pad.validPointer ? pad.cursor_x : -100, y = pad.validPointer ? pad.cursor_y : -100;
+    bool moved = pad.buttons_h != btns || fabsf(x - px) > 4 || fabsf(y - py) > 4 ||
+        fabsf(pad.gforceX - gx) > 0.2f || fabsf(pad.gforceY - gy) > 0.2f || fabsf(pad.gforceZ - gz) > 0.2f ||
+        fabsf(pad.stickX) > 0.28f || fabsf(pad.stickY) > 0.28f;
+    btns = pad.buttons_h;
+    px = x;
+    py = y;
+    gx = pad.gforceX;
+    gy = pad.gforceY;
+    gz = pad.gforceZ;
 
     if(!wiiIsPaused() || WiiSettings.screenDim != 1 || moved || still == 0)
     {

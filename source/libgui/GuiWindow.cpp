@@ -1,477 +1,491 @@
 /****************************************************************************
  * libgui
- *
- * Tantric 2009-2012
- *
+ * Daryl Borth 2009-2026
  * GuiWindow.cpp
- *
- * GUI class definitions
  ***************************************************************************/
 
 #include "Gui.h"
 
 GuiWindow::GuiWindow()
 {
-    width = 0;
-    height = 0;
-    focus = 0; // allow focus
+	width = 0;
+	height = 0;
+	focus = 0; // allow focus
 }
 
 GuiWindow::GuiWindow(int w, int h)
 {
-    width = w;
-    height = h;
-    focus = 0; // allow focus
+	width = w;
+	height = h;
+	focus = 0; // allow focus
 }
 
 GuiWindow::~GuiWindow()
 {
-}
-
-// overloaded new operator
-void *GuiWindow::operator new(size_t size)
-{
-    void *p = gui_malloc(size);
-
-    if (!p)
-    {
-        bad_alloc ba;
-        throw ba;
-    }
-    return p;
-}
-
-// overloaded delete operator
-void GuiWindow::operator delete(void *p)
-{
-    gui_free(p);
-}
-
-// overloaded new operator for arrays
-void *GuiWindow::operator new[](size_t size)
-{
-    void *p = gui_malloc(size);
-
-    if (!p)
-    {
-        bad_alloc ba;
-        throw ba;
-    }
-    return p;
-}
-
-// overloaded delete operator for arrays
-void GuiWindow::operator delete[](void *p)
-{
-    gui_free(p);
+	// Orphan all children if the window is destroyed first to prevent dangling pointer
+	for (GuiElement* e : _elements) {
+		e->setParent(nullptr);
+	}
 }
 
 void GuiWindow::append(GuiElement* e)
 {
-    if (e == NULL)
-        return;
+	if (e == nullptr)
+		return;
 
-    remove(e);
-    _elements.push_back(e);
-    e->setParent(this);
+	remove(e);
+	_elements.push_back(e);
+	e->setParent(this);
+	// A child destroyed before its window takes itself out, so the window never holds a dead pointer
+	e->setRemoveOnDestroy(true);
 }
 
-void GuiWindow::insert(GuiElement* e, u32 index)
+void GuiWindow::appendWithAutoRemove(GuiElement* e)
 {
-    if (e == NULL || index > (_elements.size() - 1))
-        return;
+    if (e == nullptr) return;
+    append(e);
+    e->setRemoveOnDestroy(true);
+}
 
-    remove(e);
-    _elements.insert(_elements.begin()+index, e);
-    e->setParent(this);
+void GuiWindow::insert(GuiElement* e, uint32_t index)
+{
+	if (e == nullptr || index > (_elements.size() - 1))
+		return;
+
+	remove(e);
+	_elements.insert(_elements.begin()+index, e);
+	e->setParent(this);
+	e->setRemoveOnDestroy(true);
 }
 
 void GuiWindow::remove(GuiElement* e)
 {
-    if (e == NULL)
-        return;
+	if (e == nullptr)
+		return;
 
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; ++i)
-    {
-        if(e == _elements.at(i))
-        {
-            _elements.erase(_elements.begin()+i);
-            break;
-        }
-    }
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; ++i)
+	{
+		if(e == _elements.at(i))
+		{
+			e->setParent(nullptr);
+			_elements.erase(_elements.begin()+i);
+			break;
+		}
+	}
 }
 
 void GuiWindow::removeAll()
 {
-    _elements.clear();
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; ++i)
+	{
+		_elements.at(i)->setParent(nullptr);
+	}
+	_elements.clear();
 }
 
 bool GuiWindow::find(GuiElement* e)
 {
-    if (e == NULL)
-        return false;
+	if (e == nullptr)
+		return false;
 
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; ++i)
-        if(e == _elements.at(i))
-            return true;
-    return false;
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; ++i)
+		if(e == _elements.at(i))
+			return true;
+	return false;
 }
 
-GuiElement* GuiWindow::getGuiElementAt(u32 index) const
+GuiElement* GuiWindow::getGuiElementAt(uint32_t index) const
 {
-    if (index >= _elements.size())
-        return NULL;
-    return _elements.at(index);
+	if (index >= _elements.size())
+		return nullptr;
+	return _elements.at(index);
 }
 
-u32 GuiWindow::getSize()
+uint32_t GuiWindow::getSize()
 {
-    return _elements.size();
+	return _elements.size();
 }
 
 void GuiWindow::draw()
 {
-    if(_elements.size() == 0 || !this->isVisible())
-        return;
+	if(_elements.size() == 0 || !this->isVisible())
+		return;
 
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; ++i)
-    {
-        try { _elements.at(i)->draw(); }
-        catch (const std::exception& e) { }
-    }
+	// A disabled window (and everything inside it) is washed over, once: the wash goes on after the last of a run of
+	// disabled child windows, before whatever is drawn over them (a dialog opened above a disabled screen)
+	const bool washed = parentElement && state == STATE::DISABLED;
+	const bool rootDisabled = !parentElement && state == STATE::DISABLED;
+	bool washPending = false;
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; ++i)
+	{
+		GuiElement * e = _elements.at(i);
+		GuiWindow * child = e->getAsWindow();
+		const bool disabledChild = e->isVisible() && e->getState() == STATE::DISABLED && (child || rootDisabled);
+		if(washPending && !disabledChild)
+		{
+			drawWash();
+			washPending = false;
+		}
+		e->draw();
+		if(disabledChild && !washed)
+			washPending = true;
+	}
+	if(washPending)
+		drawWash();
 
-    this->updateEffects();
+	// over everything on the screen
+	if(!parentElement)
+		GuiTooltip::drawPending();
+
+	this->updateEffects();
 }
 
-void GuiWindow::drawTooltip()
+//!The one dimming drawn over a disabled screen
+void GuiWindow::drawWash()
 {
-    if(_elements.size() == 0 || !this->isVisible())
-        return;
-
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; i++)
-    {
-        try { _elements.at(i)->drawTooltip(); }
-        catch (const std::exception& e) { }
-    }
+	platform->getVideo()->getImageRenderer()->drawRectangle(0, 0, platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight(), (PixelColor){0x00, 0x00, 0x00, 0x80});
 }
 
 void GuiWindow::resetState()
 {
-    if(state != STATE::DISABLED)
-        state = STATE::DEFAULT;
+	if(state != STATE::DISABLED)
+		state = STATE::DEFAULT;
 
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; ++i)
-    {
-        try { _elements.at(i)->resetState(); }
-        catch (const std::exception& e) { }
-    }
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; ++i)
+	{
+		_elements.at(i)->resetState();
+	}
 }
 
 void GuiWindow::setState(STATE s, int c)
 {
-    state = s;
+	state = s;
 
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; ++i)
-    {
-        try { _elements.at(i)->setState(s, c); }
-        catch (const std::exception& e) { }
-    }
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; ++i)
+	{
+		_elements.at(i)->setState(s, c);
+	}
 }
 
 void GuiWindow::setVisible(bool v)
 {
-    visible = v;
+	visible = v;
 
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; ++i)
-    {
-        try { _elements.at(i)->setVisible(v); }
-        catch (const std::exception& e) { }
-    }
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; ++i)
+	{
+		_elements.at(i)->setVisible(v);
+	}
 }
 
 void GuiWindow::setFocus(int f)
 {
-    focus = f;
+	focus = f;
 
-    if(f == 1)
-        this->moveSelectionVert(1);
-    else
-        this->resetState();
+	if(f == 1)
+		this->moveSelectionVert(1);
+	else
+		this->resetState();
 }
 
 void GuiWindow::changeFocus(GuiElement* e)
 {
-    if(parentElement)
-        return; // this is only intended for the main window
+	if(parentElement)
+		return; // this is only intended for the main window
 
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; ++i)
-    {
-        if(e == _elements.at(i))
-            _elements.at(i)->setFocus(1);
-        else if(_elements.at(i)->isFocused() == 1)
-            _elements.at(i)->setFocus(0);
-    }
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; ++i)
+	{
+		if(e == _elements.at(i))
+			_elements.at(i)->setFocus(1);
+		else if(_elements.at(i)->isFocused() == 1)
+			_elements.at(i)->setFocus(0);
+	}
 }
 
-void GuiWindow::toggleFocus(GuiTrigger * t)
+void GuiWindow::toggleFocus(InputController * controller)
 {
-    if(parentElement)
-        return; // this is only intended for the main window
+	if(parentElement)
+		return; // this is only intended for the main window
 
-    int found = -1;
-    int i;
+	int found = -1;
+	int newfocus = -1;
+	int i;
 
-    int elemSize = _elements.size();
+	int elemSize = _elements.size();
 
-    // look for currently in focus element
-    for (i = 0; i < elemSize; ++i)
-    {
-        try
-        {
-            if(_elements.at(i)->isFocused() == 1)
-            {
-                found = i;
-                break;
-            }
-        }
-        catch (const std::exception& e) { }
-    }
+	// look for currently in focus element
+	for (i = 0; i < elemSize; ++i)
+	{
+		if(_elements.at(i)->isFocused() == 1)
+		{
+			found = i;
+			break;
+		}
+	}
 
-    // element with focus not found, try to give focus
-    if(found == -1)
-    {
-        for (i = 0; i < elemSize; ++i)
-        {
-            try
-            {
-                if(_elements.at(i)->isFocused() == 0 && _elements.at(i)->getState() != STATE::DISABLED) // focus is possible (but not set)
-                {
-                    _elements.at(i)->setFocus(1); // give this element focus
-                    break;
-                }
-            }
-            catch (const std::exception& e) { }
-        }
-    }
+	// element with focus not found, try to give focus
+	if(found == -1)
+	{
+		for (i = 0; i < elemSize; ++i)
+		{
+			if(_elements.at(i)->isFocused() == 0 && _elements.at(i)->getState() != STATE::DISABLED) // focus is possible (but not set)
+			{
+				_elements.at(i)->setFocus(1); // give this element focus
+				break;
+			}
+		}
+	}
+
+	// change focus
+	else if(controller->isSecondaryPressed())
+	{
+		for (i = found; i < elemSize; ++i)
+		{
+			if(_elements.at(i)->isFocused() == 0 && _elements.at(i)->getState() != STATE::DISABLED) // focus is possible (but not set)
+			{
+				newfocus = i;
+				_elements.at(i)->setFocus(1); // give this element focus
+				_elements.at(found)->setFocus(0); // disable focus on other element
+				break;
+			}
+		}
+
+		if(newfocus == -1)
+		{
+			for (i = 0; i < found; ++i)
+			{
+				if(_elements.at(i)->isFocused() == 0 && _elements.at(i)->getState() != STATE::DISABLED) // focus is possible (but not set)
+				{
+					_elements.at(i)->setFocus(1); // give this element focus
+					_elements.at(found)->setFocus(0); // disable focus on other element
+					break;
+				}
+			}
+		}
+	}
 }
 
 int GuiWindow::getSelected()
 {
-    // find selected element
-    int found = -1;
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; ++i)
-    {
-        try
-        {
-            if(_elements.at(i)->getState() == STATE::SELECTED)
-            {
-                found = int(i);
-                break;
-            }
-        }
-        catch (const std::exception& e) { }
-    }
-    return found;
-}
-
-void GuiWindow::selectOnly(int n)
-{
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; ++i)
-    {
-        try
-        {
-            if(int(i) == n)
-                _elements.at(i)->setState(STATE::SELECTED);
-            else if(_elements.at(i)->getState() == STATE::SELECTED)
-                _elements.at(i)->resetState();
-        }
-        catch (const std::exception& e) { }
-    }
+	// find selected element
+	int found = -1;
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; ++i)
+	{
+		if(_elements.at(i)->getState() == STATE::SELECTED)
+		{
+			found = int(i);
+			break;
+		}
+	}
+	return found;
 }
 
 // set element to left/right as selected
 // there's probably a more clever way to do this, but this way works
+bool GuiWindow::collectNavigation(std::vector<GuiElement*>& out)
+{
+	bool nested = false;
+	for (GuiElement* e : _elements)
+	{
+		size_t before = out.size();
+		e->collectNavigable(out);
+		if(!(out.size() == before + 1 && out.back() == e))
+			nested = true; // the element contributed its children, not itself
+	}
+	return nested;
+}
+
+void GuiWindow::moveSelectionIn(std::vector<GuiElement*>& list, NAV_DIR d)
+{
+	int current = -1;
+	std::vector<GuiNavItem> items(list.size());
+	for (size_t i = 0; i < list.size(); ++i)
+	{
+		if(current < 0 && list[i]->getState() == STATE::SELECTED)
+			current = int(i);
+		items[i].r.x = (float)list[i]->getLeft();
+		items[i].r.y = (float)list[i]->getTop();
+		items[i].r.w = (float)list[i]->getWidth();
+		items[i].r.h = (float)list[i]->getHeight();
+		items[i].selectable = list[i]->isSelectable() && list[i]->isVisible() && list[i]->getState() != STATE::DISABLED;
+	}
+
+	int next = GuiNavigate(items, current, d);
+	if(next >= 0 && next != current)
+	{
+		list[next]->setState(STATE::SELECTED);
+		if(current >= 0)
+			list[current]->resetState();
+	}
+}
+
 void GuiWindow::moveSelectionHor(int dir)
 {
-    int found = -1;
-    u16 left = 0;
-    u16 top = 0;
-    u32 i;
-    u32 elemSize = _elements.size();
+	std::vector<GuiElement*> nav;
+	if(this->collectNavigation(nav))
+	{
+		this->moveSelectionIn(nav, dir > 0 ? NAV_DIR::RIGHT : NAV_DIR::LEFT);
+		return;
+	}
 
-    int selected = this->getSelected();
+	int found = -1;
+	uint16_t left = 0;
+	uint16_t top = 0;
+	uint32_t i;
+	uint32_t elemSize = _elements.size();
 
-    if(selected >= 0)
-    {
-        left = _elements.at(selected)->getLeft();
-        top = _elements.at(selected)->getTop();
-    }
+	int selected = this->getSelected();
 
+	if(selected >= 0)
+	{
+		left = _elements.at(selected)->getLeft();
+		top = _elements.at(selected)->getTop();
+	}
 
-    // look for a button on the same row, to the left/right
-    for (i = 0; i < elemSize; ++i)
-    {
-        try
-        {
-            if(_elements.at(i)->isSelectable())
-            {
-                if(_elements.at(i)->getLeft()*dir > left*dir && _elements.at(i)->getTop() == top)
-                {
-                    if(found == -1)
-                        found = int(i);
-                    else if(_elements.at(i)->getLeft()*dir < _elements.at(found)->getLeft()*dir)
-                        found = int(i); // this is a better match
-                }
-            }
-        }
-        catch (const std::exception& e) { }
-    }
-    if(found >= 0)
-        goto matchfound;
+	
+	// look for a button on the same row, to the left/right
+	for (i = 0; i < elemSize; ++i)
+	{
+		if(_elements.at(i)->isSelectable())
+		{
+			if(_elements.at(i)->getLeft()*dir > left*dir && _elements.at(i)->getTop() == top)
+			{
+				if(found == -1)
+					found = int(i);
+				else if(_elements.at(i)->getLeft()*dir < _elements.at(found)->getLeft()*dir)
+					found = int(i); // this is a better match
+			}
+		}
+	}
+	if(found >= 0)
+		goto matchfound;
 
-    // match still not found, let's try the first button in the next row
-    for (i = 0; i < elemSize; ++i)
-    {
-        try
-        {
-            if(_elements.at(i)->isSelectable())
-            {
-                if(_elements.at(i)->getTop()*dir > top*dir)
-                {
-                    if(found == -1)
-                        found = i;
-                    else if(_elements.at(i)->getTop()*dir < _elements.at(found)->getTop()*dir)
-                        found = i; // this is a better match
-                    else if(_elements.at(i)->getTop()*dir == _elements.at(found)->getTop()*dir
-                        &&
-                        _elements.at(i)->getLeft()*dir < _elements.at(found)->getLeft()*dir)
-                        found = i; // this is a better match
-                }
-            }
-        }
-        catch (const std::exception& e) { }
-    }
+	// match still not found, let's try the first button in the next row
+	for (i = 0; i < elemSize; ++i)
+	{
+		if(_elements.at(i)->isSelectable())
+		{
+			if(_elements.at(i)->getTop()*dir > top*dir)
+			{
+				if(found == -1)
+					found = i;
+				else if(_elements.at(i)->getTop()*dir < _elements.at(found)->getTop()*dir)
+					found = i; // this is a better match
+				else if(_elements.at(i)->getTop()*dir == _elements.at(found)->getTop()*dir
+					&&
+					_elements.at(i)->getLeft()*dir < _elements.at(found)->getLeft()*dir)
+					found = i; // this is a better match
+			}
+		}
+	}
 
-    // match found
-    matchfound:
-    if(found >= 0)
-        this->selectOnly(found);
+	// match found
+	matchfound:
+	if(found >= 0)
+	{
+		_elements.at(found)->setState(STATE::SELECTED);
+		if(selected >= 0)
+			_elements.at(selected)->resetState();
+	}
 }
 
-bool guiUpMoved = false;
-bool guiUpAtTop = false;
-bool guiHideSelection = false;
-
-bool GuiPointerOn(GuiTrigger *t)
+void GuiWindow::moveSelectionVert(int dir)
 {
-    static u64 seen = 0;
+	std::vector<GuiElement*> nav;
+	if(this->collectNavigation(nav))
+	{
+		this->moveSelectionIn(nav, dir > 0 ? NAV_DIR::DOWN : NAV_DIR::UP);
+		return;
+	}
 
-    if(t->wpad->ir.valid)
-    {
-        seen = gettime();
-        return true;
-    }
-    return seen && diff_usec(seen, gettime()) < 500000;
-}
+	int found = -1;
+	uint16_t left = 0;
+	uint16_t top = 0;
 
-bool GuiWindow::moveSelectionVert(int dir)
-{
-    int found = -1;
-    u16 left = 0;
-    u16 top = 0;
+	int selected = this->getSelected();
 
-    int selected = this->getSelected();
+	if(selected >= 0)
+	{
+		left = _elements.at(selected)->getLeft();
+		top = _elements.at(selected)->getTop();
+	}
 
-    if(selected >= 0)
-    {
-        left = _elements.at(selected)->getLeft();
-        top = _elements.at(selected)->getTop();
-    }
+	// look for a button above/below, with the least horizontal difference
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; ++i)
+	{
+		if(_elements.at(i)->isSelectable())
+		{
+			if(_elements.at(i)->getTop()*dir > top*dir)
+			{
+				if(found == -1)
+					found = i;
+				else if(_elements.at(i)->getTop()*dir < _elements.at(found)->getTop()*dir)
+					found = i; // this is a better match
+				else if(_elements.at(i)->getTop()*dir == _elements.at(found)->getTop()*dir
+						&&
+						abs(_elements.at(i)->getLeft() - left) <
+						abs(_elements.at(found)->getLeft() - left))
+					found = i;
+			}
+		}
+	}
+	if(found >= 0)
+		goto matchfound;
 
-    // look for a button above/below, with the least horizontal difference
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; ++i)
-    {
-        try
-        {
-            if(_elements.at(i)->isSelectable())
-            {
-                if(_elements.at(i)->getTop()*dir > top*dir)
-                {
-                    if(found == -1)
-                        found = i;
-                    else if(_elements.at(i)->getTop()*dir < _elements.at(found)->getTop()*dir)
-                        found = i; // this is a better match
-                    else if(_elements.at(i)->getTop()*dir == _elements.at(found)->getTop()*dir
-                            &&
-                            abs(_elements.at(i)->getLeft() - left) <
-                            abs(_elements.at(found)->getLeft() - left))
-                        found = i;
-                }
-            }
-        }
-        catch (const std::exception& e) { }
-    }
-    if(found >= 0)
-        this->selectOnly(found);
-
-    return found >= 0;
+	// match found
+	matchfound:
+	if(found >= 0)
+	{
+		_elements.at(found)->setState(STATE::SELECTED);
+		if(selected >= 0)
+			_elements.at(selected)->resetState();
+	}
 }
 
 void GuiWindow::resetText()
 {
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; i++)
-    {
-        try { _elements.at(i)->resetText(); }
-        catch (const std::exception& e) { }
-    }
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; i++)
+	{
+		_elements.at(i)->resetText();
+	}
 }
 
-void GuiWindow::update(GuiTrigger * t)
+void GuiWindow::update(InputController * controller)
 {
-    if(_elements.size() == 0 || (state == STATE::DISABLED && parentElement))
-        return;
+	if(_elements.size() == 0 || (state == STATE::DISABLED && parentElement))
+		return;
 
-    u32 elemSize = _elements.size();
-    for (u32 i = 0; i < elemSize; ++i)
-    {
-        try { _elements.at(i)->update(t); }
-        catch (const std::exception& e) { }
-    }
+	uint32_t elemSize = _elements.size();
+	for (uint32_t i = 0; i < elemSize; ++i)
+	{
+		_elements.at(i)->update(controller);
+	}
 
-    this->toggleFocus(t);
+	this->toggleFocus(controller);
 
-    // only send actions to this window if it's in focus; the pointer owns the
-    // highlight while it's on screen
-    if(focus && !t->wpad->ir.valid)
-    {
-        // pad/joystick navigation
-        if(t->right())
-            this->moveSelectionHor(1);
-        else if(t->left())
-            this->moveSelectionHor(-1);
-        else if(t->down())
-            this->moveSelectionVert(1);
-        else if(t->up())
-        {
-            if(this->moveSelectionVert(-1))
-                guiUpMoved = true;
-            else
-                guiUpAtTop = true;
-        }
-    }
+	if(focus) // only send actions to this window if it's in focus
+	{
+		// pad/joystick navigation
+		if(controller->right())
+			this->moveSelectionHor(1);
+		else if(controller->left())
+			this->moveSelectionHor(-1);
+		else if(controller->down())
+			this->moveSelectionVert(1);
+		else if(controller->up())
+			this->moveSelectionVert(-1);
+	}
 
-    if(updateCB)
-        updateCB(this);
+	if(updateCB)
+		updateCB(this);
 }

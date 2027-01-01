@@ -15,7 +15,7 @@
 #include <wiiuse/wpad.h>
 
 #include "input.h"
-#include "libgui/Gui.h"
+#include "gui.h"
 #include "menu.h"
 #include "wiimc.h"
 #include "utils/mem2_manager.h"
@@ -125,6 +125,10 @@ void ResetVideo_Menu()
     guOrtho(p,0,screenheight,0,screenwidth,0,300);
     GX_LoadProjectionMtx(p, GX_ORTHOGRAPHIC);
     GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
+    Menu_BlendStraight();
+
+    // the player may have used the text's vertex format
+    static_cast<OgcGlyphRenderer *>(Video()->getGlyphRenderer())->setVertexFormat(GX_VTXFMT1);
 }
 
 /****************************************************************************
@@ -291,11 +295,6 @@ void Menu_ClearBuffers()
 }
 
 /****************************************************************************
- * Menu_DrawImg
- *
- * Draws the specified image on screen using GX
- ***************************************************************************/
-/****************************************************************************
  * The menu's textures hold colour already multiplied by alpha, so filtering
  * never mixes in the colour of a transparent neighbour. The video picture
  * keeps the plain blend, so every menu draw switches and switches back.
@@ -308,90 +307,6 @@ void Menu_BlendPremultiplied()
 void Menu_BlendStraight()
 {
     GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
-}
-
-GXColor Menu_Premultiply(GXColor c)
-{
-    c.r = (c.r * c.a + 127) / 255;
-    c.g = (c.g * c.a + 127) / 255;
-    c.b = (c.b * c.a + 127) / 255;
-    return c;
-}
-
-void Menu_DrawImg(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
-    f32 degrees, f32 scaleX, f32 scaleY, u8 alpha, u8 format, u8 shade)
-{
-    if(data == NULL)
-        return;
-
-    // The colour is already multiplied by alpha, so a darker image takes
-    // less of the colour and the same alpha
-    const u8 light = (alpha * shade + 127) / 255;
-
-    // if width/height are not multiples of 4, assume that we correctly
-    // padded the texture and also pad the dimensions
-    if(width%4) width += (4-width%4);
-    if(height%4) height += (4-height%4);
-
-    GXTexObj texObj;
-
-    //u8 mipmap = GX_FALSE;
-    //if(width == 600 && height == 600)
-    //  mipmap = GX_TRUE;
-
-    GX_InitTexObj(&texObj, data, width, height, format, GX_CLAMP, GX_CLAMP, GX_FALSE);
-
-    // An image drawn at its own size takes each pixel from one texel. With
-    // smoothing each pixel also takes a little from the texels beside it and
-    // is rounded down, which wears away detail one step tall, such as the
-    // background's dither.
-    if(scaleX == 1 && scaleY == 1 && degrees == 0 && screenwidth == vmode->fbWidth)
-        GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
-
-    GX_LoadTexObj(&texObj, GX_TEXMAP0);
-    GX_InvalidateTexAll();
-
-    GX_SetTevOp (GX_TEVSTAGE0, GX_MODULATE);
-    GX_SetVtxDesc (GX_VA_TEX0, GX_DIRECT);
-    Menu_BlendPremultiplied();
-
-    Mtx m,m1,m2, mv;
-    width  >>= 1;
-    height >>= 1;
-
-    guMtxIdentity (m1);
-    guMtxScaleApply(m1,m1,scaleX,scaleY,1.0);
-    guVector axis = (guVector) {0 , 0, 1 };
-    guMtxRotAxisDeg (m2, &axis, degrees);
-    guMtxConcat(m2,m1,m);
-
-    guMtxTransApply(m,m, xpos+width,ypos+height,0);
-    guMtxConcat (GXmodelView2D, m, mv);
-    GX_LoadPosMtxImm (mv, GX_PNMTX0);
-
-    GX_Begin(GX_QUADS, GX_VTXFMT0,4);
-    GX_Position3f32(-width, -height,  0);
-    GX_Color4u8(light,light,light,alpha);
-    GX_TexCoord2f32(0, 0);
-
-    GX_Position3f32(width, -height,  0);
-    GX_Color4u8(light,light,light,alpha);
-    GX_TexCoord2f32(1, 0);
-
-    GX_Position3f32(width, height,  0);
-    GX_Color4u8(light,light,light,alpha);
-    GX_TexCoord2f32(1, 1);
-
-    GX_Position3f32(-width, height,  0);
-    GX_Color4u8(light,light,light,alpha);
-    GX_TexCoord2f32(0, 1);
-    GX_End();
-
-    GX_LoadPosMtxImm (GXmodelView2D, GX_PNMTX0);
-
-    GX_SetTevOp (GX_TEVSTAGE0, GX_PASSCLR);
-    GX_SetVtxDesc (GX_VA_TEX0, GX_NONE);
-    Menu_BlendStraight();
 }
 
 /****************************************************************************
@@ -415,7 +330,7 @@ void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height,
     {
         GXTexObj texObj;
         GX_InitTexObj(&texObj, layers[i], width, height, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-        // Each pixel takes one texel whole, as Menu_DrawImg does at an
+        // Each pixel takes one texel whole, as the menu's images do at an
         // image's own size. The image is made to be drawn pixel for pixel.
         GX_InitTexObjFilterMode(&texObj, GX_NEAR, GX_NEAR);
         GX_LoadTexObj(&texObj, GX_TEXMAP0 + i);
@@ -476,157 +391,6 @@ void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height,
     GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_1);
     GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
     GX_SetVtxDesc (GX_VA_TEX0, GX_NONE);
-    Menu_BlendStraight();
-}
-
-/****************************************************************************
- * StretchCuts
- *
- * Splits one side of a stretched image into its two ends and its middle.
- * Fills in where each part starts and stops on screen and in the texture,
- * and returns how many parts there are.
- ***************************************************************************/
-static int StretchCuts(int size, int texSize, int edge, f32 pos[3][2], f32 tex[3][2])
-{
-    const int mid = texSize - 2*edge;
-    const int span = size - 2*edge;
-    const f32 texel = 1.0f / texSize;
-    int n = 0;
-
-    if(edge > 0)
-    {
-        pos[n][0] = 0;
-        pos[n][1] = edge;
-        tex[n][0] = 0;
-        tex[n][1] = edge * texel;
-        ++n;
-    }
-    if(mid > 0 && span > 0)
-    {
-        // The first and last pixels of the middle take the first and last
-        // texels of the middle whole, so the ends do not blend into it
-        const f32 step = span > 1 ? (f32)(mid - 1) / (span - 1) : 0;
-        pos[n][0] = edge;
-        pos[n][1] = size - edge;
-        tex[n][0] = (edge + 0.5f - 0.5f*step) * texel;
-        tex[n][1] = (texSize - edge - 0.5f + 0.5f*step) * texel;
-        ++n;
-    }
-    if(edge > 0)
-    {
-        pos[n][0] = size - edge;
-        pos[n][1] = size;
-        tex[n][0] = (texSize - edge) * texel;
-        tex[n][1] = 1;
-        ++n;
-    }
-    return n;
-}
-
-/****************************************************************************
- * Menu_DrawImgStretched
- *
- * Draws a small image over a larger area. edgeX columns at the left and
- * right and edgeY rows at the top and bottom keep their size, and the
- * middle stretches over the rest. The texture's sides must be multiples
- * of 4.
- ***************************************************************************/
-void Menu_DrawImgStretched(f32 xpos, f32 ypos, u16 width, u16 height, u8 data[],
-    u16 texWidth, u16 texHeight, u16 edgeX, u16 edgeY,
-    f32 scaleX, f32 scaleY, u8 alpha, u8 format, u8 shade)
-{
-    if(data == NULL)
-        return;
-
-    const u8 light = (alpha * shade + 127) / 255;
-
-    f32 px[3][2], py[3][2], s[3][2], t[3][2];
-    const int nx = StretchCuts(width, texWidth, edgeX, px, s);
-    const int ny = StretchCuts(height, texHeight, edgeY, py, t);
-
-    if(nx == 0 || ny == 0)
-        return;
-
-    GXTexObj texObj;
-
-    GX_InitTexObj(&texObj, data, texWidth, texHeight, format, GX_CLAMP, GX_CLAMP, GX_FALSE);
-    GX_LoadTexObj(&texObj, GX_TEXMAP0);
-    GX_InvalidateTexAll();
-
-    GX_SetTevOp (GX_TEVSTAGE0, GX_MODULATE);
-    GX_SetVtxDesc (GX_VA_TEX0, GX_DIRECT);
-    Menu_BlendPremultiplied();
-
-    // Scale around the centre, as Menu_DrawImg does
-    const f32 halfWidth = width * 0.5f;
-    const f32 halfHeight = height * 0.5f;
-    Mtx m, mv;
-
-    guMtxIdentity (m);
-    guMtxScaleApply(m,m,scaleX,scaleY,1.0);
-    guMtxTransApply(m,m, xpos+halfWidth,ypos+halfHeight,0);
-    guMtxConcat (GXmodelView2D, m, mv);
-    GX_LoadPosMtxImm (mv, GX_PNMTX0);
-
-    GX_Begin(GX_QUADS, GX_VTXFMT0, 4*nx*ny);
-    for(int j=0; j < ny; ++j)
-    {
-        for(int i=0; i < nx; ++i)
-        {
-            GX_Position3f32(px[i][0]-halfWidth, py[j][0]-halfHeight, 0);
-            GX_Color4u8(light,light,light,alpha);
-            GX_TexCoord2f32(s[i][0], t[j][0]);
-
-            GX_Position3f32(px[i][1]-halfWidth, py[j][0]-halfHeight, 0);
-            GX_Color4u8(light,light,light,alpha);
-            GX_TexCoord2f32(s[i][1], t[j][0]);
-
-            GX_Position3f32(px[i][1]-halfWidth, py[j][1]-halfHeight, 0);
-            GX_Color4u8(light,light,light,alpha);
-            GX_TexCoord2f32(s[i][1], t[j][1]);
-
-            GX_Position3f32(px[i][0]-halfWidth, py[j][1]-halfHeight, 0);
-            GX_Color4u8(light,light,light,alpha);
-            GX_TexCoord2f32(s[i][0], t[j][1]);
-        }
-    }
-    GX_End();
-
-    GX_LoadPosMtxImm (GXmodelView2D, GX_PNMTX0);
-
-    GX_SetTevOp (GX_TEVSTAGE0, GX_PASSCLR);
-    GX_SetVtxDesc (GX_VA_TEX0, GX_NONE);
-    Menu_BlendStraight();
-}
-
-/****************************************************************************
- * Menu_DrawRectangle
- *
- * Draws a rectangle at the specified coordinates using GX
- ***************************************************************************/
-void Menu_DrawRectangle(f32 x, f32 y, f32 width, f32 height, GXColor color, u8 filled)
-{
-    long n = 4;
-    f32 x2 = x+width;
-    f32 y2 = y+height;
-    guVector v[] = {{x,y,0.0f}, {x2,y,0.0f}, {x2,y2,0.0f}, {x,y2,0.0f}, {x,y,0.0f}};
-    u8 fmt = GX_TRIANGLEFAN;
-
-    if(!filled)
-    {
-        fmt = GX_LINESTRIP;
-        n = 5;
-    }
-
-    color = Menu_Premultiply(color);
-    Menu_BlendPremultiplied();
-    GX_Begin(fmt, GX_VTXFMT0, n);
-    for(long i=0; i<n; ++i)
-    {
-        GX_Position3f32(v[i].x, v[i].y,  v[i].z);
-        GX_Color4u8(color.r, color.g, color.b, color.a);
-    }
-    GX_End();
     Menu_BlendStraight();
 }
 

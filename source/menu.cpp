@@ -66,7 +66,6 @@ u32 getipbyname(char *domain)
 
 static u8 guistack[GSTACK] ATTRIBUTE_ALIGN (32);
 static u8 screensaverstack[GUITH_STACK] ATTRIBUTE_ALIGN (32);
-static u8 creditsstack[GUITH_STACK] ATTRIBUTE_ALIGN (32);
 
 extern char streamtitle[128]; // ICY data (http.c)
 extern char streamurl[128]; // ICY data (http.c)
@@ -283,11 +282,10 @@ static int netEditIndex = 0; // current index of FTP/SMB share being edited
 // threads
 static lwp_t guithread = LWP_THREAD_NULL;
 static lwp_t screensaverthread = LWP_THREAD_NULL;
-static lwp_t creditsthread = LWP_THREAD_NULL;
 static lwp_t thumbthread = LWP_THREAD_NULL;
 
 static int screensaverThreadHalt = 0;
-static int creditsThreadHalt = 0;
+static bool creditsRequested = false;
 static int thumbThreadHalt = 0;
 
 static int guiHalt = 0;
@@ -911,9 +909,6 @@ done:
         //artwork
         w.remove(thumbImg);
 
-        // To fix cover art appearing in the credits screen, exit immediately.
-        if(creditsThreadHalt == 0)
-            creditsThreadHalt = 1;
         if(thumbImg) {
             oldWindow->append(thumbImg);
             thumbImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
@@ -947,8 +942,7 @@ done:
         // Fixes volume bar covered by artwork.
         if(menuCurrent == MENU_BROWSE_MUSIC || (menuCurrent == MENU_BROWSE_ONLINEMEDIA &&
                 audiobarNowPlayingBtn->isVisible() && wiiAudioOnly())) {
-            if(creditsThreadHalt != 0)
-                oldWindow->append(audiobar);
+            oldWindow->append(audiobar);
         }
 
         // Check layer order, dolphin fails disconnecting remote in real-time.
@@ -987,6 +981,8 @@ static void DrawRect(int x, int y, int w, int h, PixelColor color)
 // Prevent hang if loading a file.
 static bool isLoadingFile = false;
 
+static void CloseCreditsWindow();
+
 static void ResumeScreensaverThread()
 {
     if(screensaverthread == LWP_THREAD_NULL || guiShutdown)
@@ -1004,6 +1000,8 @@ static void ResumeScreensaverThread()
             DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)(i)});
             Menu_Render();
         }
+        // the screensaver takes the menu's widgets, and ends on the menu
+        CloseCreditsWindow();
         Menu_ClearBuffers();
         // Solution for screensaverThreadHalt not always being accurate.
         ssIsActive = true;
@@ -1119,7 +1117,7 @@ extern char onlinePLS[];
 
 static int tabHighlight = -1; // the menu whose tab is highlighted, or -1
 
-static void ResumeCreditsThread();
+static void ShowCredits();
 
 static GuiButton *TabButton(int menu)
 {
@@ -1299,7 +1297,7 @@ static void TabBarInput()
         // the tab already open goes into its screen.
         // GC controller can crash if screensaver is active.
         if(tabHighlight == TAB_LOGO)
-            ResumeCreditsThread();
+            ShowCredits();
         else if(tabHighlight != CurrentTab() && screensaverThreadHalt != 0)
             ChangeMenu(tabHighlight);
         else
@@ -1377,6 +1375,7 @@ static void DrawDimmedMenu(int dim)
  * Returns false once the app is leaving, after the fade to black.
  ***************************************************************************/
 static void UpdateProgress();
+static void UpdateCredits();
 
 static bool UpdateGui()
 {
@@ -1605,6 +1604,7 @@ else
         return false;
     }
 
+    UpdateCredits();
     UpdateProgress();
 
     return true;
@@ -2537,28 +2537,43 @@ int lp3 = 0;
 //int getMESS = 0;
 int cntReconnect = 0;
 
-static void CreditsWindow()
+#define CREDITS_LINES 19
+
+struct CreditsWindow
+{
+    GuiImage logoImg;
+    GuiText *txt[CREDITS_LINES];
+    GuiWindow alignWindow;
+    GuiText backBtnTxt;
+    GuiImage backBtnImg, backBtnImgOver, backBtnArrow;
+    GuiButton backBtn;
+    GuiWindow window;
+
+    GuiWindow *oldWindow; // the window it was opened over
+
+    CreditsWindow();
+    ~CreditsWindow();
+};
+
+CreditsWindow::CreditsWindow() :
+    logoImg(logo), alignWindow(0, screenheight),
+    backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255}),
+    backBtnImg(btnBottom), backBtnImgOver(btnBottomOver), backBtnArrow(arrowRightSmall),
+    backBtn(screenwidth, btnBottom->getHeight()),
+    window(screenwidth, screenheight), oldWindow(NULL)
 {
     int i = 0;
     int y = 76;
 
-    GuiWindow *oldWindow = mainWindow;
-    GuiWindow creditsWindow(screenwidth, screenheight);
+    window.append(bgImg);
 
-    creditsWindow.append(bgImg);
-
-    GuiImage logoImg(logo);
     logoImg.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     logoImg.setPosition(0, 30);
 
-    creditsWindow.append(&logoImg);
+    window.append(&logoImg);
 
-    GuiWindow alignWindow(0, screenheight);
     alignWindow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
-    creditsWindow.append(&alignWindow);
-
-    int numEntries = 19;
-    GuiText *txt[numEntries];
+    window.append(&alignWindow);
 
     char appVersion[128];
     snprintf(appVersion, sizeof(appVersion), "%s %s", gettext("Version"), APPVERSION);
@@ -2643,22 +2658,17 @@ static void CreditsWindow()
     txt[i]->setPosition(0,y);
     txt[i]->setWrap(true, 500);
 
-    for(i=0; i < numEntries; i++)
+    for(i=0; i < CREDITS_LINES; i++)
         alignWindow.append(txt[i]);
 
-    GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
     if(screenwidth > 640) {
         backBtnImg.setScaleX(1.112f);
         backBtnImgOver.setScaleX(1.112f);
     }
-    GuiImage backBtnArrow(arrowRightSmall);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, btnBottom->getHeight());
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -2668,63 +2678,72 @@ static void CreditsWindow()
     backBtn.setTrigger(trigA);
     backBtn.setTrigger(trigB);
 
-    creditsWindow.append(&backBtn);
+    window.append(&backBtn);
+}
 
-    SuspendGui();
-    mainWindow = &creditsWindow;
-    ResumeGui();
+CreditsWindow::~CreditsWindow()
+{
+    for(int i=0; i < CREDITS_LINES; i++)
+        delete txt[i];
+}
 
-    while(creditsThreadHalt == 0)
-    {
-        usleep(THREAD_SLEEP);
+static CreditsWindow *creditsWindow = NULL;
 
-        // without the pointer, A is on the only button there is
-        if(!GuiPointerOn(controller[0]) && backBtn.getState() == STATE::DEFAULT)
-            backBtn.setState(STATE::SELECTED);
+static void OpenCreditsWindow()
+{
+    creditsWindow = new CreditsWindow();
+    creditsWindow->oldWindow = mainWindow;
+    mainWindow = &creditsWindow->window;
+}
 
-        if(backBtn.getState() == STATE::CLICKED)
-            break;
-    }
+// only from the GUI's thread, or with it halted
+static void CloseCreditsWindow()
+{
+    if(!creditsWindow)
+        return;
 
-    SuspendGui();
-    mainWindow = oldWindow;
-    ResumeGui();
+    // it comes back over the window behind
+    if(progressWindow && progressWindow->host == &creditsWindow->window)
+        CloseProgressWindow();
+
+    mainWindow = creditsWindow->oldWindow;
 
     if(isDynamic) {
         sprintf(curTheme, "%s", "dynamic");
         ChangeTheme();
     }
 
-    for(i=0; i < numEntries; i++)
-        delete txt[i];
-
-/*  FILE* fp = fopen("sd1:/REGS_VI.bin", "wb");
-    fwrite((void*)0xCC002000, 1, 0x40, fp);
-    fclose(fp); */
+    delete creditsWindow;
+    creditsWindow = NULL;
 }
 
-static void *CreditsThread(void *arg)
+// once a frame
+static void UpdateCredits()
 {
-    while(1)
+    bool requested = creditsRequested;
+    creditsRequested = false;
+
+    if(!creditsWindow)
     {
-        LWP_SuspendThread (creditsthread);
-
-        if(creditsThreadHalt == 2)
-            break;
-
-        CreditsWindow();
-        usleep(THREAD_SLEEP);
+        if(requested)
+            OpenCreditsWindow();
+        return;
     }
-    return NULL;
+
+    GuiButton *backBtn = &creditsWindow->backBtn;
+
+    // without the pointer, A is on the only button there is
+    if(!GuiPointerOn(controller[0]) && backBtn->getState() == STATE::DEFAULT)
+        backBtn->setState(STATE::SELECTED);
+
+    if(backBtn->getState() == STATE::CLICKED)
+        CloseCreditsWindow();
 }
 
-static void ResumeCreditsThread()
+// the credits open at the end of the frame, as the tree is being updated now
+static void ShowCredits()
 {
-    if(creditsthread == LWP_THREAD_NULL || guiShutdown)
-        return;
-
-    creditsThreadHalt = 0;
-    LWP_ResumeThread(creditsthread);
+    creditsRequested = true;
 }
 
 static void DisplayCredits(void *ptr)
@@ -2733,7 +2752,7 @@ static void DisplayCredits(void *ptr)
         return;
 
     logoBtn->resetState();
-    ResumeCreditsThread();
+    ShowCredits();
 }
 
 static void UpdateAudiobarModeBtn()
@@ -8763,11 +8782,10 @@ static void StartGuiThreads()
     if(progressLock == LWP_MUTEX_NULL)
         LWP_MutexInit(&progressLock, false);
     screensaverThreadHalt = 1;
-    creditsThreadHalt = 1;
+    creditsRequested = false;
 
     LWP_CreateThread (&guithread, GuiThread, NULL, guistack, GSTACK, 60);
     LWP_CreateThread (&screensaverthread, ScreensaverThread, NULL, screensaverstack, GUITH_STACK, 60);
-    LWP_CreateThread (&creditsthread, CreditsThread, NULL, creditsstack, GUITH_STACK, 60);
 }
 
 static void StopGuiThreads()
@@ -8788,20 +8806,6 @@ static void StopGuiThreads()
         screensaverthread = LWP_THREAD_NULL;
     }
 
-    creditsThreadHalt = 2;
-
-    if(creditsthread != LWP_THREAD_NULL)
-    {
-        while(!LWP_ThreadIsSuspended(creditsthread))
-            usleep(THREAD_SLEEP);
-
-        LWP_ResumeThread (creditsthread);
-
-        // wait for thread to finish
-        LWP_JoinThread(creditsthread, NULL);
-        creditsthread = LWP_THREAD_NULL;
-    }
-
     guiHalt = 2;
 
     if(guithread != LWP_THREAD_NULL)
@@ -8815,6 +8819,7 @@ static void StopGuiThreads()
     }
 
     CloseProgressWindow();
+    CloseCreditsWindow();
 }
 
 /****************************************************************************

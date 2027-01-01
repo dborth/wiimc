@@ -33,16 +33,15 @@ static Mtx GXmodelView2D;
 GXRModeObj *vmode; // the video mode in use
 int screenheight = 480;
 int screenwidth = 640;
-u32 FrameTimer = 0;
 bool drawGui = false;
 u8 night = 22;
 bool fade_boot = false;
 bool fade_not = false;
 
-bool delayrender = true; //fixes bottom screen garbage when loaded by channel.
-//bool menu_black = false;
-bool tiledBlack = false;
-unsigned timerBlack = 12;
+// the screen is blank until this many menu frames are drawn, which keeps
+// garbage off it when a channel loads the app
+static int bootFrames = 4;
+
 extern bool wiiTiledRender;
 extern bool ssIsActive;
 extern int sync_interlace;
@@ -184,7 +183,7 @@ void nofade_cb()
     fade_boot = false;
 }
 
-void fadein_copyfilter()
+static void fadein_copyfilter()
 {
     night++;
     if (night > 21 && fade_not) {
@@ -206,7 +205,7 @@ void fadein_copyfilter()
     VIDEO_Flush();
 }
 
-void fadeout_copyfilter()
+static void fadeout_copyfilter()
 {
     night--;
     if (night < 1 && fade_boot) {
@@ -225,35 +224,20 @@ void fadeout_copyfilter()
 }
 
 /****************************************************************************
- * Menu_Render
+ * UpdateMenuVideo
  *
- * Renders everything current sent to GX, and flushes video
+ * Called once per GUI frame, after it is rendered: steps the Night Filter
+ * fade, and unblanks the screen once the first frames after boot are drawn.
  ***************************************************************************/
-void Menu_Render()
+void UpdateMenuVideo()
 {
-    //This fixes some noticeable garbage flicker when a video ends.
-    if(tiledBlack) {
-        VIDEO_SetBlack(TRUE);
-        --timerBlack;
-        if(!AutobootExit && timerBlack == 0)
-            VIDEO_SetBlack(FALSE);
-        if(timerBlack == 0)
-            tiledBlack = false;
-    }
-
-    Video()->renderMenu();
-
-    if (fade_boot)
+    if(fade_boot)
         fadeout_copyfilter();
-    else if (fade_not)
+    else if(fade_not)
         fadein_copyfilter();
-    ++FrameTimer;
 
-    if(delayrender && FrameTimer > 4) {
-        if(!AutobootExit)
-            VIDEO_SetBlack(FALSE);
-        delayrender = false;
-    }
+    if(bootFrames > 0 && --bootFrames == 0 && !AutobootExit)
+        VIDEO_SetBlack(FALSE);
 }
 
 /****************************************************************************

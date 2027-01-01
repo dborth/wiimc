@@ -131,8 +131,6 @@ void wiiSetLoopOn();
 void wiiSpecialLoops(int val);
 void nightfade_cb();
 void nofade_cb();
-void fadein_copyfilter();
-void fadeout_copyfilter();
 void wiiSetTiledVar();
 void wiiSetTiledAuto();
 void wiiSetTiledOFF();

@@ -33,7 +33,7 @@ void UpdateCopyFilter();
 bool MenuFlickerFilter(); // whether the menus are copied to the TV picture with the flicker filter
 int MenuCopyLight(); // how much of the picture that copy keeps, of 64
 void SetCopyFilterForMenu(bool menu);
-void Menu_Render();
+void UpdateMenuVideo();
 void Menu_RenderTiled(void (*draw)(int), int arg);
 void Menu_ClearBuffers();
 void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height,
@@ -49,7 +49,6 @@ void SetInterlace();
 extern GXRModeObj *vmode;
 extern int screenheight;
 extern int screenwidth;
-extern u32 FrameTimer;
 extern bool drawGui;
 extern u8 night;
 

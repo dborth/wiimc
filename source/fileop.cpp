@@ -910,6 +910,10 @@ bool IsAllowedExt(char *ext)
         if(IsVideoExt(ext)) return true;
     if(menuCurrent == MENU_BROWSE_MUSIC || menuCurrent == MENU_BROWSE_ONLINEMEDIA)
         if(IsAudioExt(ext)) return true;
+    // the formats the viewer reads
+    if(menuCurrent == MENU_BROWSE_PICTURES)
+        if(strcasecmp(ext, "jpg") == 0 || strcasecmp(ext, "jpeg") == 0 || strcasecmp(ext, "png") == 0)
+            return true;
 
     return false;
 }
@@ -1140,7 +1144,7 @@ static bool ParseDirEntries(int batchSize, bool * overflow)
                 }
             }
 
-            if(!IsAllowedExt(ext) && (!IsPlaylistExt(ext)))
+            if(!IsAllowedExt(ext) && (!IsPlaylistExt(ext) || menuCurrent == MENU_BROWSE_PICTURES))
                 continue;
         }
 

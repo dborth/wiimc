@@ -51,6 +51,7 @@
 #include "nav_videos_on_png.h"
 #include "nav_music_on_png.h"
 #include "nav_dvd_on_png.h"
+#include "nav_pictures_on_png.h"
 #include "nav_onlinemedia_on_png.h"
 #include "nav_settings_on_png.h"
 #include "nav_highlight_png.h"

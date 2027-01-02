@@ -167,6 +167,8 @@ struct SWiiSettings {
     int     screensaverArt;
     int     nativeLoops; //adx/brstm/ogg
     char    musicFolder[MAXPATHLEN];
+    char    picturesFolder[MAXPATHLEN];
+    int     slideshowDelay; // seconds
     // DVD
     int     dvdMenu;
     int     dvdDisabled;

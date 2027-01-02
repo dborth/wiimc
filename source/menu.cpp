@@ -24,6 +24,7 @@
 
 #include "widgets/GuiWidgets.h"
 #include "menu.h"
+#include "pictures.h"
 #include "drivers/ogc/wii/WiiPlatform.h"
 #include "wiimc.h"
 #include "mplayersupport.h"
@@ -93,6 +94,14 @@ static GuiTrigger *trigPlus = NULL;
 static GuiButton *videosBtn = NULL;
 static GuiButton *musicBtn = NULL;
 static GuiButton *dvdBtn = NULL;
+static GuiButton *picturesBtn = NULL;
+static GuiImage *picturesBtnImg = NULL;
+static GuiImage *picturesBtnOnImg = NULL;
+static GuiImageData *picturesOn = NULL;
+static GuiTooltip *picturesBtnTip = NULL;
+static GuiImage *picturesBtnOverImg = NULL;
+static GuiImage *picturesBtnHighlightImg = NULL;
+static bool viewerOpen = false; // the full screen picture viewer
 static GuiButton *onlineBtn = NULL;
 static GuiButton *settingsBtn = NULL;
 
@@ -307,6 +316,8 @@ static void UpdateMenuImages(int oldBtn, int newBtn)
             videosBtn->setImage(videosBtnImg); break;
         case MENU_BROWSE_MUSIC:
             musicBtn->setImage(musicBtnImg); break;
+        case MENU_BROWSE_PICTURES:
+            picturesBtn->setImage(picturesBtnImg); break;
         case MENU_DVD:
             dvdBtn->setImage(dvdBtnImg); break;
         case MENU_BROWSE_ONLINEMEDIA:
@@ -321,6 +332,8 @@ static void UpdateMenuImages(int oldBtn, int newBtn)
             videosBtn->setImage(videosBtnOnImg); break;
         case MENU_BROWSE_MUSIC:
             musicBtn->setImage(musicBtnOnImg); break;
+        case MENU_BROWSE_PICTURES:
+            picturesBtn->setImage(picturesBtnOnImg); break;
         case MENU_DVD:
             dvdBtn->setImage(dvdBtnOnImg); break;
         case MENU_BROWSE_ONLINEMEDIA:
@@ -342,6 +355,9 @@ static void SaveFolder()
             break;
         case MENU_BROWSE_MUSIC:
             strcpy(WiiSettings.musicFolder, browser.dir);
+            break;
+        case MENU_BROWSE_PICTURES:
+            strcpy(WiiSettings.picturesFolder, browser.dir);
             break;
         case MENU_BROWSE_ONLINEMEDIA:
             strcpy(WiiSettings.onlinemediaFolder, browser.dir);
@@ -407,7 +423,7 @@ static void ChangeMenu(void *ptr, int menu)
 // the row at the top: Videos, Music, DVD, Online Media, Settings, and the logo
 bool IsMenuTab(GuiElement *e)
 {
-    return e && (e == videosBtn || e == musicBtn || e == dvdBtn || e == onlineBtn || e == settingsBtn ||
+    return e && (e == videosBtn || e == musicBtn || e == picturesBtn || e == dvdBtn || e == onlineBtn || e == settingsBtn ||
         e == logoBtn);
 }
 
@@ -425,6 +441,7 @@ int MenuTabClicks()
 
 static void ChangeMenuVideos(void *ptr) { ChangeMenu(ptr, MENU_BROWSE_VIDEOS); }
 static void ChangeMenuMusic(void *ptr) { ChangeMenu(ptr, MENU_BROWSE_MUSIC); }
+static void ChangeMenuPictures(void *ptr) { ChangeMenu(ptr, MENU_BROWSE_PICTURES); }
 static void ChangeMenuDVD(void *ptr) { ChangeMenu(ptr, MENU_DVD); }
 static void ChangeMenuOnline(void *ptr) { ChangeMenu(ptr, MENU_BROWSE_ONLINEMEDIA); }
 static void ChangeMenuSettings(void *ptr) { ChangeMenu(ptr, MENU_SETTINGS); }
@@ -1164,6 +1181,7 @@ static GuiButton *TabButton(int menu)
         case TAB_LOGO:                  return logoBtn;
         case MENU_BROWSE_VIDEOS:        return videosBtn;
         case MENU_BROWSE_MUSIC:         return musicBtn;
+        case MENU_BROWSE_PICTURES:      return picturesBtn;
         case MENU_DVD:                  return dvdBtn;
         case MENU_BROWSE_ONLINEMEDIA:   return onlineBtn;
         default:                        return settingsBtn;
@@ -1419,10 +1437,12 @@ static bool UpdateGui()
 
     DrawPointer();
 
-    TabBarInput();
+    if(!viewerOpen)
+        TabBarInput();
     UpdateWindow();
 
-    TabBarAfterInput();
+    if(!viewerOpen)
+        TabBarAfterInput();
     //! render to screen
     platform->getVideo()->renderMenu();
     ApplyVideoSettings();
@@ -3596,6 +3616,157 @@ static int BrowseYouTube()
     return res;
 }
 
+// fits a picture into a box, turned by the camera's angle and by turn
+static void ShowPicture(GuiImage &img, const Picture *p, int turn, int boxW, int boxH, float zoom)
+{
+    if(!p || !p->image)
+    {
+        img.setVisible(false);
+        img.setImage((GuiImageData *)NULL);
+        return;
+    }
+
+    int angle = (p->angle + turn) % 360;
+    bool sideways = angle == 90 || angle == 270;
+    float w = sideways ? p->image->getHeight() : p->image->getWidth();
+    float h = sideways ? p->image->getWidth() : p->image->getHeight();
+    float scale = boxW / w < boxH / h ? boxW / w : boxH / h;
+
+    img.setImage(p->image);
+    img.setAngle(angle);
+    img.setScale(scale * zoom);
+    img.setVisible(true);
+}
+
+static u32 AnyPadDown()
+{
+    u32 buttons = 0;
+
+    for(int i = 0; i < 4; i++)
+        buttons |= controller[i]->getPadData().buttons_d;
+    return buttons;
+}
+
+/****************************************************************************
+ * PictureViewer
+ *
+ * The highlighted picture, full screen.
+ * Left/Right: previous/next    A: slideshow    Up: rotate
+ * +/-: zoom (the d-pad then moves the picture)    B: back
+ ***************************************************************************/
+static void PictureViewer()
+{
+    const int sw = platform->getVideo()->getScreenWidth();
+    const int sh = platform->getVideo()->getScreenHeight();
+
+    GuiImage back(sw, sh, (PixelColor){0, 0, 0, 255});
+    GuiImage picture;
+    picture.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+    picture.setVisible(false);
+    GuiText status(NULL, 18, (PixelColor){255, 255, 255, 255});
+    status.setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
+    status.setPosition(0, -30);
+
+    GuiWindow w(sw, sh);
+    w.append(&back);
+    w.append(&picture);
+    w.append(&status);
+
+    GuiWindow *oldWindow = mainWindow;
+    mainWindow = &w;
+    viewerOpen = true;
+
+    int shown = -1, turn = 0, x = 0, y = 0;
+    float zoom = 1;
+    u64 since = gettime(), message = 0;
+
+    while(!guiShutdown && menuCurrent == MENU_BROWSE_PICTURES)
+    {
+        const Picture *p = UpdatePictures(browser.selIndex);
+
+        if(browser.selIndex != shown)
+        {
+            shown = browser.selIndex;
+            turn = x = y = 0;
+            zoom = 1;
+            since = gettime();
+        }
+
+        ShowPicture(picture, p, turn, sw, sh, zoom);
+        picture.setPosition(x, y);
+
+        // the delay starts once the picture is up
+        if(!p)
+            since = gettime();
+
+        if(!p)
+            status.setText("Loading...");
+        else if(!p->image)
+            status.setText("This picture can't be shown");
+        else if(message && diff_sec(message, gettime()) < 2)
+            status.setText(slideshow ? "Slideshow started" : "Slideshow stopped");
+        else
+            status.setText(NULL);
+
+        GuiFrame();
+
+        u32 down = AnyPadDown();
+        int step = 0;
+
+        if(down & INPUT_BTN_B)
+            break;
+
+        if(down & INPUT_BTN_A)
+        {
+            slideshow = !slideshow;
+            since = message = gettime();
+
+            if(slideshow) // wake the screen, and don't count down to the screensaver
+            {
+                ssTimer = 0;
+                screensaverHalt = 1;
+            }
+        }
+
+        if((down & INPUT_BTN_PLUS) && zoom < 4)
+            zoom *= 2;
+
+        if((down & INPUT_BTN_MINUS) && zoom > 1)
+        {
+            zoom /= 2;
+            x = y = 0;
+        }
+
+        if(zoom > 1)
+        {
+            if(down & INPUT_BTN_LEFT) x += 80;
+            if(down & INPUT_BTN_RIGHT) x -= 80;
+            if(down & INPUT_BTN_UP) y += 60;
+            if(down & INPUT_BTN_DOWN) y -= 60;
+        }
+        else
+        {
+            if(down & INPUT_BTN_LEFT) step = -1;
+            if(down & INPUT_BTN_RIGHT) step = 1;
+            if(down & INPUT_BTN_UP) turn = (turn + 90) % 360;
+        }
+
+        if(slideshow && diff_sec(since, gettime()) >= (u32)WiiSettings.slideshowDelay)
+        {
+            step = 1;
+            since = gettime();
+        }
+
+        if(step)
+            browser.selIndex = NextPicture(browser.selIndex, step);
+    }
+
+    slideshow = 0;
+    viewerOpen = false;
+    mainWindow = oldWindow;
+    fileBrowser->triggerUpdate(); // the highlight follows the last picture
+}
+
 static void MenuBrowse(int menu)
 {
     ShutoffRumble();
@@ -3608,6 +3779,9 @@ static void MenuBrowse(int menu)
             break;
         case MENU_BROWSE_MUSIC:
             strcpy(browser.dir, WiiSettings.musicFolder);
+            break;
+        case MENU_BROWSE_PICTURES:
+            strcpy(browser.dir, WiiSettings.picturesFolder);
             break;
         case MENU_BROWSE_ONLINEMEDIA:
             strcpy(browser.dir, WiiSettings.onlinemediaFolder);
@@ -3646,10 +3820,24 @@ static void MenuBrowse(int menu)
         fileBrowser->setRightCutoff();
         LWP_CreateThread (&thumbthread, ThumbThread, NULL, NULL, 0, 60);
     }
+    else if(menu == MENU_BROWSE_PICTURES)
+    {
+        fileBrowser = new GuiFileBrowser(388, pagesize);
+        fileBrowser->setRightCutoff();
+    }
     else
     {
         fileBrowser = new GuiFileBrowser(platform->getVideo()->getScreenWidth(), pagesize);
     }
+
+    // the preview, right of the list
+    const int previewW = platform->getVideo()->getScreenWidth() - 425;
+    const int previewH = 370;
+    GuiImage preview;
+    preview.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+    preview.setPosition(395 + previewW/2 - platform->getVideo()->getScreenWidth()/2,
+        90 + previewH/2 - platform->getVideo()->getScreenHeight()/2);
+    preview.setVisible(false);
 
     fileBrowser->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     fileBrowser->setPosition(0, 90);
@@ -3786,6 +3974,12 @@ static void MenuBrowse(int menu)
     mainWindow->append(fileBrowser);
     mainWindow->append(&upOneLevelBtn);
 
+    if(menu == MENU_BROWSE_PICTURES)
+    {
+        OpenPictures();
+        mainWindow->append(&preview);
+    }
+
     if(menu == MENU_BROWSE_MUSIC || menu == MENU_BROWSE_ONLINEMEDIA)
     {
         audiobar->setState(STATE::DEFAULT);
@@ -3839,6 +4033,9 @@ static void MenuBrowse(int menu)
     while(menuCurrent == menu && !guiShutdown)
     {
         ShowPostedPrompt();
+
+        if(menu == MENU_BROWSE_PICTURES)
+            ShowPicture(preview, UpdatePictures(browser.selIndex), 0, previewW, previewH, 1);
 
         GuiFrame();
 
@@ -3916,6 +4113,14 @@ static void MenuBrowse(int menu)
                         goto done;
 
                     fileBrowser->resetState();
+                    continue;
+                }
+
+                if(menu == MENU_BROWSE_PICTURES)
+                {
+                    preview.setVisible(false);
+                    preview.setImage((GuiImageData *)NULL);
+                    PictureViewer();
                     continue;
                 }
 
@@ -4411,6 +4616,13 @@ done:
     delete fileBrowser;
     fileBrowser = NULL;
 
+    if(menu == MENU_BROWSE_PICTURES)
+    {
+        mainWindow->remove(&preview);
+        preview.setImage((GuiImageData *)NULL);
+        ClosePictures();
+    }
+
     if(menu == MENU_BROWSE_MUSIC || menu == MENU_BROWSE_ONLINEMEDIA)
         mainWindow->remove(audiobar);
 
@@ -4552,6 +4764,7 @@ static void MenuSettingsGlobal()
         sprintf(options.name[i++], nulo);
     sprintf(options.name[i++], "Enhanced Resolution");
     sprintf(options.name[i++], "Theme");
+    sprintf(options.name[i++], "Slideshow Delay");
 
     options.length = i;
 
@@ -4765,6 +4978,11 @@ static void MenuSettingsGlobal()
                     WiiSettings.theme = 0;
                 ApplyThemeSetting();
                 break;
+            case 21:
+                WiiSettings.slideshowDelay++;
+                if(WiiSettings.slideshowDelay > 10)
+                    WiiSettings.slideshowDelay = 1;
+                break;
         }
 
         if(ret >= 0 || firstRun)
@@ -4816,6 +5034,7 @@ static void MenuSettingsGlobal()
             {
                 case MENU_BROWSE_VIDEOS:        sprintf(options.value[9], "Videos"); break;
                 case MENU_BROWSE_MUSIC:         sprintf(options.value[9], "Music"); break;
+                case MENU_BROWSE_PICTURES:      sprintf(options.value[9], "Pictures"); break;
                 case MENU_DVD:                  sprintf(options.value[9], "DVD"); break;
                 case MENU_BROWSE_ONLINEMEDIA:   sprintf(options.value[9], "Online Media"); break;
             }
@@ -4847,6 +5066,7 @@ static void MenuSettingsGlobal()
             }
             else
                 sprintf(options.value[20], "%s", gettext("Random"));
+            sprintf(options.value[21], "%d %s", WiiSettings.slideshowDelay, gettext("sec"));
 
             optionBrowser.triggerUpdate();
         }
@@ -5748,13 +5968,13 @@ static void MenuSettingsDVD()
     {
         dvdBtn->setVisible(false);
         dvdBtn->setState(STATE::DISABLED);
-        onlineBtn->setPosition(155, 30);
+        onlineBtn->setPosition(210, 30);
     }
     else
     {
         dvdBtn->setVisible(true);
         dvdBtn->setState(STATE::DEFAULT);
-        onlineBtn->setPosition(210, 30);
+        onlineBtn->setPosition(265, 30);
     }
 }
 
@@ -8244,6 +8464,7 @@ static void SetupGui()
     logoBtn->setEffectGrow();
     videosOn = new GuiImageData (nav_videos_on_png);
     musicOn = new GuiImageData (nav_music_on_png);
+    picturesOn = new GuiImageData (nav_pictures_on_png);
     dvdOn = new GuiImageData (nav_dvd_on_png);
     onlineOn = new GuiImageData (nav_onlinemedia_on_png);
     settingsOn = new GuiImageData (nav_settings_on_png);
@@ -8291,6 +8512,27 @@ static void SetupGui()
     musicBtn->setEffectGrow();
     musicBtn->setUpdateCallback(ChangeMenuMusic);
 
+    picturesBtnTip = new GuiTooltip ("Pictures");
+    picturesBtnImg = new GuiImage(picturesOn);
+    picturesBtnImg->setAlpha(NAV_PLAIN_ALPHA);
+    picturesBtnOnImg = new GuiImage(picturesOn);
+    picturesBtnOverImg = new GuiImage (picturesOn);
+    picturesBtnOverImg->setAlpha(NAV_OVER_ALPHA);
+    picturesBtnHighlightImg = new GuiImage (navHighlight);
+    picturesBtnHighlightImg->setPosition(-20, 30);
+    picturesBtnHighlightImg->setAlpha(128);
+    picturesBtn = new GuiButton(picturesBtnImg->getWidth(), picturesBtnImg->getHeight());
+    picturesBtn->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
+    picturesBtn->setPosition(155, 30);
+    picturesBtn->setTooltip(picturesBtnTip);
+    picturesBtn->setImage(picturesBtnImg);
+    picturesBtn->setImageOver(picturesBtnOverImg);
+    picturesBtn->setIconOver(picturesBtnHighlightImg);
+    picturesBtn->setTrigger(trigA);
+    picturesBtn->setSelectable(false);
+    picturesBtn->setEffectGrow();
+    picturesBtn->setUpdateCallback(ChangeMenuPictures);
+
     dvdBtnTip = new GuiTooltip ("DVD");
     dvdBtnImg = new GuiImage(dvdOn);
     dvdBtnImg->setAlpha(NAV_PLAIN_ALPHA);
@@ -8302,7 +8544,7 @@ static void SetupGui()
     dvdBtnHighlightImg->setAlpha(128);
     dvdBtn = new GuiButton(dvdBtnImg->getWidth(), dvdBtnImg->getHeight());
     dvdBtn->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
-    dvdBtn->setPosition(155, 30);
+    dvdBtn->setPosition(210, 30);
     dvdBtn->setTooltip(dvdBtnTip);
     dvdBtn->setImage(dvdBtnImg);
     dvdBtn->setImageOver(dvdBtnOverImg);
@@ -8323,7 +8565,7 @@ static void SetupGui()
     onlineBtnHighlightImg->setAlpha(128);
     onlineBtn = new GuiButton(onlineBtnImg->getWidth(), onlineBtnImg->getHeight());
     onlineBtn->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
-    onlineBtn->setPosition(210, 30);
+    onlineBtn->setPosition(265, 30);
     onlineBtnTip->setPosition(1, 0); //fixes misalignment in anamorphic mode
     if(platform->getVideo()->getScreenWidth() > 640)
         onlineBtnTip->setPosition(4, 0); //same
@@ -8360,6 +8602,7 @@ static void SetupGui()
 
     menuWindow->append(videosBtn);
     menuWindow->append(musicBtn);
+    menuWindow->append(picturesBtn);
     menuWindow->append(dvdBtn);
     menuWindow->append(onlineBtn);
     menuWindow->append(settingsBtn);
@@ -8466,7 +8709,7 @@ void WiiMenu()
     {
         dvdBtn->setVisible(false);
         dvdBtn->setState(STATE::DISABLED);
-        onlineBtn->setPosition(155, 30);
+        onlineBtn->setPosition(210, 30);
     }
 
     // Init MPlayer path and vars (only happens once)
@@ -8517,7 +8760,8 @@ void WiiMenu()
     while(!guiShutdown)
     {
         // Settings lies over the tab it was opened from, and ends nothing
-        if(CurrentTab() != MENU_SETTINGS && CurrentTab() != playbackTab)
+        if(CurrentTab() != MENU_SETTINGS && CurrentTab() != playbackTab &&
+            !(CurrentTab() == MENU_BROWSE_PICTURES && wiiAudioOnly()))
         {
             if(playbackTab != -1)
                 StopLoadedFile();
@@ -8530,6 +8774,7 @@ void WiiMenu()
         {
             case MENU_BROWSE_VIDEOS:
             case MENU_BROWSE_MUSIC:
+            case MENU_BROWSE_PICTURES:
             case MENU_BROWSE_ONLINEMEDIA:
                 MenuBrowse(menuCurrent);
                 break;

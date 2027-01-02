@@ -382,6 +382,8 @@ prepareSettingsData ()
     createXMLSetting("screensaverArt", "Display Art on Screensaver", toStr(WiiSettings.screensaverArt));
     createXMLSetting("nativeLoops", "Number of loops", toStr(WiiSettings.nativeLoops));
     createXMLSetting("musicFolder", "Music folder", WiiSettings.musicFolder);
+    createXMLSetting("picturesFolder", "Pictures folder", WiiSettings.picturesFolder);
+    createXMLSetting("slideshowDelay", "Slideshow delay", toStr(WiiSettings.slideshowDelay));
     // DVD
     createXMLSection("DVD", "DVD Settings");
     createXMLSetting("dvdMenu", "DVD Menu", toStr(WiiSettings.dvdMenu));
@@ -837,6 +839,8 @@ void DefaultSettings ()
     WiiSettings.screensaverArt = ART_NONE;
     WiiSettings.nativeLoops = 1;
     WiiSettings.musicFolder[0] = 0;
+    WiiSettings.picturesFolder[0] = 0;
+    WiiSettings.slideshowDelay = 5;
     // DVD
     WiiSettings.dvdMenu = 1;
     WiiSettings.dvdDisabled = 0;
@@ -997,6 +1001,9 @@ static void FixInvalidSettings()
     if(WiiSettings.nativeLoops < 0 || WiiSettings.nativeLoops > 9999)
         WiiSettings.nativeLoops = 0;
     CleanupPath(WiiSettings.musicFolder);
+    CleanupPath(WiiSettings.picturesFolder);
+    if(WiiSettings.slideshowDelay < 1 || WiiSettings.slideshowDelay > 10)
+        WiiSettings.slideshowDelay = 5;
 
     // DVD
     if(WiiSettings.dvdMenu != 0 && WiiSettings.dvdMenu > 12)
@@ -1351,6 +1358,8 @@ static bool LoadSettingsFile(char * filepath)
                 loadXMLSetting(&WiiSettings.screensaverArt, "screensaverArt");
                 loadXMLSetting(&WiiSettings.nativeLoops, "nativeLoops");
                 loadXMLSetting(WiiSettings.musicFolder, "musicFolder", sizeof(WiiSettings.musicFolder));
+                loadXMLSetting(WiiSettings.picturesFolder, "picturesFolder", sizeof(WiiSettings.picturesFolder));
+                loadXMLSetting(&WiiSettings.slideshowDelay, "slideshowDelay");
                 // DVD
                 loadXMLSetting(&WiiSettings.dvdMenu, "dvdMenu");
                 loadXMLSetting(&WiiSettings.dvdDisabled, "dvdDisabled");

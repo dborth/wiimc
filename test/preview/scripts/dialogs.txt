@@ -1,0 +1,17 @@
+# An error prompt and the on-screen keyboard. The clicks on the settings
+# gear are placed for 4:3.
+wait 120
+click 178 55
+wait 200
+snap dvd
+press b
+wait 60
+click c+80 55
+wait 60
+click 60 324
+wait 60
+click 190 368
+wait 60
+click 60 164
+wait 60
+snap keyboard

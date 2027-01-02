@@ -33,9 +33,10 @@ class GuiFileBrowser : public GuiElement
     protected:
         void makeEntry(int i);
         GuiText * fileListText[FILE_PAGESIZE];
-        GuiImage * fileListBg[FILE_PAGESIZE];
-        GuiImage * fileListBgOver[FILE_PAGESIZE];
+        GuiDrawn * fileListBg[FILE_PAGESIZE];
+        GuiDrawn * fileListBgOver[FILE_PAGESIZE];
         GuiImage * fileListIcon[FILE_PAGESIZE];
+        GuiDrawn * fileListShape[FILE_PAGESIZE];
 
         int size;
 
@@ -43,35 +44,19 @@ class GuiFileBrowser : public GuiElement
         GuiButton * arrowDownBtn;
         GuiButton * scrollbarBoxBtn;
 
-        GuiImage * scrollbarTopImg;
-        GuiImage * scrollbarMidImg;
-        GuiImage * scrollbarBottomImg;
-        GuiImage * arrowDownImg;
-        GuiImage * arrowDownOverImg;
-        GuiImage * arrowUpImg;
-        GuiImage * arrowUpOverImg;
-        GuiImage * scrollbarBoxImg;
-        GuiImage * scrollbarBoxOverImg;
+        GuiShape * scrollbarTrack;
+        GuiDrawn * arrowDownImg;
+        GuiDrawn * arrowDownOverImg;
+        GuiDrawn * arrowUpImg;
+        GuiDrawn * arrowUpOverImg;
+        GuiDrawn * scrollbarBoxImg;
+        GuiDrawn * scrollbarBoxOverImg;
 
-        GuiImageData * bgBrowseEntry;
-        GuiImageData * bgBrowseEntryOver;
-        GuiImageData * iconFolder;
-        GuiImageData * iconFolderChecked;
-        GuiImageData * iconFile;
-        GuiImageData * iconFileChecked;
-        GuiImageData * iconCheck;
-        GuiImageData * iconPlay;
         GuiImageData * iconSD;
         GuiImageData * iconUSB;
         GuiImageData * iconDVD;
         GuiImageData * iconSMB;
         GuiImageData * iconFTP;
-        GuiImageData * scrollbarTop;
-        GuiImageData * scrollbarMid;
-        GuiImageData * scrollbarBottom;
-        GuiImageData * arrowDown;
-        GuiImageData * arrowUp;
-        GuiImageData * scrollbarBoxOver;
 
         GuiSound * btnSoundOver;
         GuiSound * btnSoundClick;

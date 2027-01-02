@@ -29,42 +29,23 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
     trigA = new GuiTrigger;
     trigA->setSimpleTrigger(-1, INPUT_BTN_A);
 
-    bgOptionsEntry = new GuiImageData(bg_entry_png);
-    bgOptionsEntryOver = new GuiImageData(bg_entry_over_png);
 
     iconSMB = new GuiImageData(icon_smb_png);
     iconFTP = new GuiImageData(icon_ftp_png);
 
-    scrollbarTop = new GuiImageData(scrollbar_top_png);
-    scrollbarMid = new GuiImageData(scrollbar_mid_png);
-    scrollbarBottom = new GuiImageData(scrollbar_top_png);
-    scrollbarTopImg = new GuiImage(scrollbarTop);
-    scrollbarTopImg->setParent(this);
-    scrollbarTopImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
-    scrollbarTopImg->setPosition(-45, 35);
-    scrollbarMidImg = new GuiImage(scrollbarMid);
-    scrollbarMidImg->setParent(this);
-    scrollbarMidImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
-    scrollbarMidImg->setPosition(-45, 55);
-    scrollbarMidImg->setScaleY((s*32-112)/16);
-    scrollbarMidImg->setPosition(-45, 55 + (((s*32-112)/16) - 1) * 8);
-    scrollbarBottomImg = new GuiImage(scrollbarBottom);
-    scrollbarBottomImg->setParent(this);
-    scrollbarBottomImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
-    scrollbarBottomImg->setPosition(-45, height-57);
+    scrollbarTrack = new GuiShape;
+    SetScrollTrack(*scrollbarTrack, height);
+    scrollbarTrack->setParent(this);
+    scrollbarTrack->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
+    scrollbarTrack->setPosition(-46, 36);
 
-    // The down arrow is the up arrow turned. A plain arrow is
-    // the highlighted one, dimmed
-    arrowDown = new GuiImageData(arrow_up_png);
-    arrowDownImg = new GuiImage(arrowDown);
-    arrowDownImg->setAngle(180);
+    // A plain arrow is the highlighted one, dimmed
+    arrowDownImg = new GuiDrawn(GuiDrawn::ARROW_DOWN);
     arrowDownImg->setAlpha(ARROW_PLAIN_ALPHA);
-    arrowDownOverImg = new GuiImage(arrowDown);
-    arrowDownOverImg->setAngle(180);
-    arrowUp = new GuiImageData(arrow_up_png);
-    arrowUpImg = new GuiImage(arrowUp);
+    arrowDownOverImg = new GuiDrawn(GuiDrawn::ARROW_DOWN);
+    arrowUpImg = new GuiDrawn(GuiDrawn::ARROW_UP);
     arrowUpImg->setAlpha(ARROW_PLAIN_ALPHA);
-    arrowUpOverImg = new GuiImage(arrowUp);
+    arrowUpOverImg = new GuiDrawn(GuiDrawn::ARROW_UP);
 
     arrowUpBtn = new GuiButton(arrowUpImg->getWidth(), arrowUpImg->getHeight());
     arrowUpBtn->setParent(this);
@@ -86,9 +67,7 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
 
     if(options->length <= size) // we don't need a scrollbar
     {
-        scrollbarTopImg->setVisible(false);
-        scrollbarMidImg->setVisible(false);
-        scrollbarBottomImg->setVisible(false);
+        scrollbarTrack->setVisible(false);
         arrowUpBtn->setVisible(false);
         arrowUpBtn->setState(STATE::DISABLED);
         arrowDownBtn->setVisible(false);
@@ -106,12 +85,10 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
         optionVal[i]->setPosition(340,-2);
         optionVal[i]->setMaxWidth(screenwidth-340-90);
 
-        optionBg[i] = new GuiImage(bgOptionsEntry);
-        optionBg[i]->setTile(w/16);
+        optionBg[i] = new GuiDrawn(GuiDrawn::ROW, w);
         optionBg[i]->setPosition(-45, 0);
 
-        optionBgOver[i] = new GuiImage(bgOptionsEntryOver);
-        optionBgOver[i]->setTile(w/16);
+        optionBgOver[i] = new GuiDrawn(GuiDrawn::ROW_LIT, w);
         optionBgOver[i]->setPosition(-45, -2);
 
         optionIcon[i] = new GuiImage;
@@ -137,15 +114,11 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
  */
 GuiOptionBrowser::~GuiOptionBrowser()
 {
-    delete bgOptionsEntry;
-    delete bgOptionsEntryOver;
 
     delete arrowUpBtn;
     delete arrowDownBtn;
 
-    delete scrollbarTopImg;
-    delete scrollbarMidImg;
-    delete scrollbarBottomImg;
+    delete scrollbarTrack;
     delete arrowDownImg;
     delete arrowDownOverImg;
     delete arrowUpImg;
@@ -153,11 +126,6 @@ GuiOptionBrowser::~GuiOptionBrowser()
 
     delete iconSMB;
     delete iconFTP;
-    delete scrollbarTop;
-    delete scrollbarMid;
-    delete scrollbarBottom;
-    delete arrowDown;
-    delete arrowUp;
 
     delete trigA;
 
@@ -308,9 +276,7 @@ void GuiOptionBrowser::draw()
             break;
     }
 
-    scrollbarTopImg->draw();
-    scrollbarMidImg->draw();
-    scrollbarBottomImg->draw();
+    scrollbarTrack->draw();
     arrowUpBtn->draw();
     arrowDownBtn->draw();
 

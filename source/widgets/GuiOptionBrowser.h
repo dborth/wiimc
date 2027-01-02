@@ -47,8 +47,8 @@ class GuiOptionBrowser : public GuiElement
         int optionIndex[PAGESIZE];
         GuiButton * optionBtn[PAGESIZE];
         GuiText * optionTxt[PAGESIZE];
-        GuiImage * optionBg[PAGESIZE];
-        GuiImage * optionBgOver[PAGESIZE];
+        GuiDrawn * optionBg[PAGESIZE];
+        GuiDrawn * optionBgOver[PAGESIZE];
         GuiImage * optionIcon[PAGESIZE];
 
         int size;
@@ -59,23 +59,14 @@ class GuiOptionBrowser : public GuiElement
         GuiButton * arrowUpBtn;
         GuiButton * arrowDownBtn;
 
-        GuiImage * scrollbarTopImg;
-        GuiImage * scrollbarMidImg;
-        GuiImage * scrollbarBottomImg;
-        GuiImage * arrowDownImg;
-        GuiImage * arrowDownOverImg;
-        GuiImage * arrowUpImg;
-        GuiImage * arrowUpOverImg;
+        GuiShape * scrollbarTrack;
+        GuiDrawn * arrowDownImg;
+        GuiDrawn * arrowDownOverImg;
+        GuiDrawn * arrowUpImg;
+        GuiDrawn * arrowUpOverImg;
 
-        GuiImageData * bgOptionsEntry;
-        GuiImageData * bgOptionsEntryOver;
         GuiImageData * iconSMB;
         GuiImageData * iconFTP;
-        GuiImageData * scrollbarTop;
-        GuiImageData * scrollbarMid;
-        GuiImageData * scrollbarBottom;
-        GuiImageData * arrowDown;
-        GuiImageData * arrowUp;
 
         GuiSound * btnSoundOver;
         GuiSound * btnSoundClick;

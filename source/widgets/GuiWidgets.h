@@ -9,6 +9,7 @@
 #pragma once
 
 #include "../gui.h"
+#include "GuiDrawn.h"
 
 #include "GuiKeyboard.h"
 #include "GuiKeypad.h"

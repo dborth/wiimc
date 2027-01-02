@@ -27,55 +27,29 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
     trigHeldA = new GuiTrigger;
     trigHeldA->setHeldTrigger(-1, INPUT_BTN_A);
 
-    bgBrowseEntry = new GuiImageData(bg_entry_png);
-    bgBrowseEntryOver = new GuiImageData(bg_entry_over_png);
-    iconFolder = new GuiImageData(icon_folder_png);
-    iconFolderChecked = new GuiImageData(icon_folder_checked_png);
-    iconFile = new GuiImageData(icon_file_png);
-    iconFileChecked = new GuiImageData(icon_file_checked_png);
-    iconCheck = new GuiImageData(icon_check_png);
-    iconPlay = new GuiImageData(icon_play_png);
     iconSD = new GuiImageData(icon_sd_png);
     iconUSB = new GuiImageData(icon_usb_png);
     iconDVD = new GuiImageData(icon_dvd_png);
     iconSMB = new GuiImageData(icon_smb_png);
     iconFTP = new GuiImageData(icon_ftp_png);
 
-    scrollbarTop = new GuiImageData(scrollbar_top_png);
-    scrollbarMid = new GuiImageData(scrollbar_mid_png);
-    scrollbarBottom = new GuiImageData(scrollbar_top_png);
-    scrollbarTopImg = new GuiImage(scrollbarTop);
-    scrollbarTopImg->setParent(this);
-    scrollbarTopImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
-    scrollbarTopImg->setPosition(-45, 35);
-    scrollbarMidImg = new GuiImage(scrollbarMid);
-    scrollbarMidImg->setParent(this);
-    scrollbarMidImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
-    scrollbarMidImg->setPosition(-45, 55);
-    scrollbarMidImg->setScaleY((s*32-112)/16);
-    scrollbarMidImg->setPosition(-45, 55 + (((s*32-112)/16) - 1) * 8);
-    scrollbarBottomImg = new GuiImage(scrollbarBottom);
-    scrollbarBottomImg->setParent(this);
-    scrollbarBottomImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
-    scrollbarBottomImg->setPosition(-45, height-57);
+    scrollbarTrack = new GuiShape;
+    SetScrollTrack(*scrollbarTrack, height);
+    scrollbarTrack->setParent(this);
+    scrollbarTrack->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
+    scrollbarTrack->setPosition(-46, 36);
 
-    // The down arrow is the up arrow turned. A plain arrow is
-    // the highlighted one, dimmed
-    arrowDown = new GuiImageData(arrow_up_png);
-    arrowDownImg = new GuiImage(arrowDown);
-    arrowDownImg->setAngle(180);
+    // A plain arrow is the highlighted one, dimmed
+    arrowDownImg = new GuiDrawn(GuiDrawn::ARROW_DOWN);
     arrowDownImg->setAlpha(ARROW_PLAIN_ALPHA);
-    arrowDownOverImg = new GuiImage(arrowDown);
-    arrowDownOverImg->setAngle(180);
-    arrowUp = new GuiImageData(arrow_up_png);
-    arrowUpImg = new GuiImage(arrowUp);
+    arrowDownOverImg = new GuiDrawn(GuiDrawn::ARROW_DOWN);
+    arrowUpImg = new GuiDrawn(GuiDrawn::ARROW_UP);
     arrowUpImg->setAlpha(ARROW_PLAIN_ALPHA);
-    arrowUpOverImg = new GuiImage(arrowUp);
+    arrowUpOverImg = new GuiDrawn(GuiDrawn::ARROW_UP);
     // The plain box is the highlighted one, dimmed
-    scrollbarBoxOver = new GuiImageData(scrollbar_box_over_png);
-    scrollbarBoxImg = new GuiImage(scrollbarBoxOver);
+    scrollbarBoxImg = new GuiDrawn(GuiDrawn::THUMB);
     scrollbarBoxImg->setAlpha(201);
-    scrollbarBoxOverImg = new GuiImage(scrollbarBoxOver);
+    scrollbarBoxOverImg = new GuiDrawn(GuiDrawn::THUMB);
 
     arrowUpBtn = new GuiButton(arrowUpImg->getWidth(), arrowUpImg->getHeight());
     arrowUpBtn->setParent(this);
@@ -113,9 +87,7 @@ GuiFileBrowser::GuiFileBrowser(int w, int s)
     scrollbarBoxBtn->setTrigger(trigHeldA);
 
     // hide scrollbar until we have sufficient entries
-    scrollbarTopImg->setVisible(false);
-    scrollbarMidImg->setVisible(false);
-    scrollbarBottomImg->setVisible(false);
+    scrollbarTrack->setVisible(false);
     arrowUpBtn->setVisible(false);
     arrowDownBtn->setVisible(false);
     scrollbarBoxBtn->setVisible(false);
@@ -133,9 +105,7 @@ GuiFileBrowser::~GuiFileBrowser()
     delete arrowDownBtn;
     delete scrollbarBoxBtn;
 
-    delete scrollbarTopImg;
-    delete scrollbarMidImg;
-    delete scrollbarBottomImg;
+    delete scrollbarTrack;
     delete arrowDownImg;
     delete arrowDownOverImg;
     delete arrowUpImg;
@@ -143,25 +113,11 @@ GuiFileBrowser::~GuiFileBrowser()
     delete scrollbarBoxImg;
     delete scrollbarBoxOverImg;
 
-    delete bgBrowseEntry;
-    delete bgBrowseEntryOver;
-    delete iconFolder;
-    delete iconFolderChecked;
-    delete iconFile;
-    delete iconFileChecked;
-    delete iconCheck;
-    delete iconPlay;
     delete iconSD;
     delete iconUSB;
     delete iconDVD;
     delete iconSMB;
     delete iconFTP;
-    delete scrollbarTop;
-    delete scrollbarMid;
-    delete scrollbarBottom;
-    delete arrowDown;
-    delete arrowUp;
-    delete scrollbarBoxOver;
 
     delete trigA;
     delete trigHeldA;
@@ -173,6 +129,7 @@ GuiFileBrowser::~GuiFileBrowser()
         delete fileListBg[i];
         delete fileListBgOver[i];
         delete fileListIcon[i];
+            delete fileListShape[i];
     }
 }
 
@@ -221,16 +178,17 @@ void GuiFileBrowser::makeEntry(int i)
     fileListText[i]->setPosition(32,-2);
     fileListText[i]->setMaxWidth(width-150);
 
-    fileListBg[i] = new GuiImage(bgBrowseEntry);
-    fileListBg[i]->setTile(width/16);
-    fileListBg[i]->setPosition(screenwidth > 640 ? -46 : -52, 0);
+    fileListBg[i] = new GuiDrawn(GuiDrawn::ROW, width);
+    fileListBg[i]->setPosition(-45, 0);
 
-    fileListBgOver[i] = new GuiImage(bgBrowseEntryOver);
-    fileListBgOver[i]->setTile(width/16);
-    fileListBgOver[i]->setPosition(screenwidth > 640 ? -46 : -52, -2);
+    fileListBgOver[i] = new GuiDrawn(GuiDrawn::ROW_LIT, width);
+    fileListBgOver[i]->setPosition(-45, -2);
 
     fileListIcon[i] = new GuiImage;
     fileListIcon[i]->setPosition(0, -2);
+
+    fileListShape[i] = new GuiDrawn(GuiDrawn::FOLDER);
+    fileListShape[i]->setPosition(0, -2);
 
     fileList[i] = new GuiButton(width-140, 32);
     fileList[i]->setParent(this);
@@ -273,8 +231,8 @@ void GuiFileBrowser::setRightCutoff()
 {
     for(int i=0; i<size; i++)
     {
-        fileListBg[i]->setTile(width/16-2);
-        fileListBgOver[i]->setTile(width/16-2);
+        fileListBg[i]->setRowWidth(width-32);
+        fileListBgOver[i]->setRowWidth(width-32);
     }
 }
 
@@ -292,6 +250,7 @@ void GuiFileBrowser::changeSize(int newsize)
             delete fileListBg[i];
             delete fileListBgOver[i];
             delete fileListIcon[i];
+            delete fileListShape[i];
         }
     }
     else
@@ -301,9 +260,7 @@ void GuiFileBrowser::changeSize(int newsize)
     }
     size = newsize;
     height = size*32;
-    scrollbarMidImg->setScaleY((size*32-112)/16);
-    scrollbarMidImg->setPosition(-45, 55 + (((size*32-112)/16) - 1) * 8);
-    scrollbarBottomImg->setPosition(-45, height-57);
+    SetScrollTrack(*scrollbarTrack, height);
     scrollbarBoxBtn->setMaxY(height-128);
     listChanged = true;
 }
@@ -316,9 +273,7 @@ void GuiFileBrowser::draw()
     for(int i=0; i<size; ++i)
         fileList[i]->draw();
 
-    scrollbarTopImg->draw();
-    scrollbarMidImg->draw();
-    scrollbarBottomImg->draw();
+    scrollbarTrack->draw();
     arrowUpBtn->draw();
     arrowDownBtn->draw();
     scrollbarBoxBtn->draw();
@@ -465,9 +420,7 @@ void GuiFileBrowser::update(InputController * c)
     {
         if(browser.numEntries > size)
         {
-            scrollbarTopImg->setVisible(true);
-            scrollbarMidImg->setVisible(true);
-            scrollbarBottomImg->setVisible(true);
+            scrollbarTrack->setVisible(true);
             arrowUpBtn->setVisible(true);
             arrowDownBtn->setVisible(true);
             scrollbarBoxBtn->setVisible(true);
@@ -481,9 +434,7 @@ void GuiFileBrowser::update(InputController * c)
         }
         else
         {
-            scrollbarTopImg->setVisible(false);
-            scrollbarMidImg->setVisible(false);
-            scrollbarBottomImg->setVisible(false);
+            scrollbarTrack->setVisible(false);
             arrowUpBtn->setVisible(false);
             arrowDownBtn->setVisible(false);
             scrollbarBoxBtn->setVisible(false);
@@ -512,44 +463,58 @@ void GuiFileBrowser::update(InputController * c)
                 GetDisplay(entry, disp, 255);
                 fileListText[i]->setText(disp);
 
+                // devices have pictures, the rest are drawn
+                GuiImageData *image = NULL;
+                int shape = -1;
+
                 switch(entry->icon)
                 {
                     case ICON_FOLDER:
-                        fileListIcon[i]->setImage(iconFolder);
+                        shape = GuiDrawn::FOLDER;
                         break;
                     case ICON_FOLDER_CHECKED:
-                        fileListIcon[i]->setImage(iconFolderChecked);
+                        shape = GuiDrawn::FOLDER_CHECKED;
                         break;
                     case ICON_FILE:
-                        fileListIcon[i]->setImage(iconFile);
+                        shape = GuiDrawn::BOX;
                         break;
                     case ICON_FILE_CHECKED:
-                        fileListIcon[i]->setImage(iconFileChecked);
+                        shape = GuiDrawn::BOX_CHECKED;
                         break;
                     case ICON_CHECK:
-                        fileListIcon[i]->setImage(iconCheck);
+                        shape = GuiDrawn::CHECK;
                         break;
                     case ICON_PLAY:
-                        fileListIcon[i]->setImage(iconPlay);
+                        shape = GuiDrawn::PLAY;
                         break;
                     case ICON_SD:
-                        fileListIcon[i]->setImage(iconSD);
+                        image = iconSD;
                         break;
                     case ICON_USB:
-                        fileListIcon[i]->setImage(iconUSB);
+                        image = iconUSB;
                         break;
                     case ICON_DVD:
-                        fileListIcon[i]->setImage(iconDVD);
+                        image = iconDVD;
                         break;
                     case ICON_SMB:
-                        fileListIcon[i]->setImage(iconSMB);
+                        image = iconSMB;
                         break;
                     case ICON_FTP:
-                        fileListIcon[i]->setImage(iconFTP);
+                        image = iconFTP;
                         break;
                     default:
-                        fileListIcon[i]->setImage(NULL);
                         break;
+                }
+
+                if(shape >= 0)
+                {
+                    fileListShape[i]->setKind((GuiDrawn::Kind)shape);
+                    fileList[i]->setIcon(fileListShape[i]);
+                }
+                else
+                {
+                    fileListIcon[i]->setImage(image);
+                    fileList[i]->setIcon(fileListIcon[i]);
                 }
             }
             else

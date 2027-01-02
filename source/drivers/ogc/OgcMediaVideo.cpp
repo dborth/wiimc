@@ -47,7 +47,6 @@ extern int sync_interlace;
 static OgcVideoDriver *videoDriver = NULL;
 static volatile bool flip_pending = false; // a frame waits to be shown
 static bool need_wait = false; // the GPU may still be drawing one
-static bool pal = false; // the console's mode is 50Hz, or 576p is on
 static bool pal60 = false;
 static bool want576i = false;
 static MediaVideoSettings settings;
@@ -427,6 +426,7 @@ static u64 *Yldst, *Yrdst, *Udst, *Vdst;
 
 static void draw_scaling()
 {
+    const GXRModeObj *vmode = videoDriver->getVideoMode();
     Mtx m, mv;
     memset(&view, 0, sizeof(Mtx));
     guLookAt(view, &cam.pos, &cam.up, &cam.view);
@@ -515,6 +515,7 @@ static void DrawOverlay(bool tiled)
 
 void DrawMPlayer()
 {
+    const GXRModeObj *vmode = videoDriver->getVideoMode(); // follows mode changes
     //PauseAndGotoGUI();
     if(timerFadeBlack) {
         --timerFadeBlack;
@@ -894,7 +895,7 @@ static void vblank_cb(u32 retraceCnt)
     // one extra blank. After that every frame keeps the same field parity as
     // the one before, counted in vertical blanks, which always alternate.
     if ((sync_interlace == 1 || sync_interlace == 2) &&
-        (vmode->viTVMode & 3) == VI_INTERLACE) {
+        (videoDriver->getVideoMode()->viTVMode & 3) == VI_INTERLACE) {
         if (parity_set) {
             if ((retraceCnt - last_flip) & 1)
                 return;
@@ -919,138 +920,104 @@ static void vblank_cb(u32 retraceCnt)
 
 /****************************************************************************
  * Video modes
+ *
+ * Each change is made to a copy of the mode in use, or of a stock mode, and
+ * set with setupVideoMode(). Playback changes leave a blank screen blank.
  ***************************************************************************/
-static void HOffset()
+static void SetViMode(const GXRModeObj *mode)
 {
-    if (pal)
-    {
-        vmode->viXOrigin = (VI_MAX_WIDTH_PAL - vmode->viWidth) / 2;
-        vmode->viYOrigin = (VI_MAX_HEIGHT_PAL - vmode->viHeight) / 2;
-    }
-    else
-    {
-        vmode->viXOrigin = (VI_MAX_WIDTH_NTSC - vmode->viWidth) / 2;
-        vmode->viYOrigin = (VI_MAX_HEIGHT_NTSC - vmode->viHeight) / 2;
-    }
+    videoDriver->setupVideoMode(mode, false);
+}
 
-    s8 hoffset = 0;
+// Sets the copy from the EFB up for `mode`, then the VI
+static void SetPlaybackMode(const GXRModeObj *mode, u16 copyWidth)
+{
+    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,mode->fbWidth,mode->efbHeight,0,1);
+    f32 yscale = GX_GetYScaleFactor(mode->efbHeight,mode->xfbHeight);
+    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
+    GX_SetScissor(0,0,mode->fbWidth,mode->efbHeight);
+    GX_SetDispCopySrc(0,0,copyWidth,mode->efbHeight);
+    GX_SetDispCopyDst(mode->fbWidth,xfbHeight);
+    GX_SetFieldMode(GX_DISABLE,((mode->viHeight==2*mode->xfbHeight)?GX_ENABLE:GX_DISABLE));
+    GX_Flush();
 
-    if (CONF_GetDisplayOffsetH(&hoffset) == 0)
-        vmode->viXOrigin += hoffset;
+    SetViMode(mode);
+}
+
+// Changes the width of the picture on the line, about the same centre
+static void SetViWidth(GXRModeObj *mode, u16 width)
+{
+    mode->viXOrigin += (mode->viWidth - width) / 2;
+    mode->viWidth = width;
+}
+
+// The width that leaves room for the TV's overscan
+static u16 OverscanViWidth()
+{
+    return videoDriver->isWidescreen() ? 711 : 704;
+}
+
+static u16 SettingViWidth()
+{
+    return settings.wideViWidth ? VI_MAX_WIDTH_NTSC : OverscanViWidth();
+}
+
+static void SetStockMode(const GXRModeObj *stock)
+{
+    GXRModeObj mode = *stock;
+    videoDriver->adjustMode(&mode, false);
+    SetViWidth(&mode, SettingViWidth());
+    SetPlaybackMode(&mode, mode.fbWidth);
+    VIDEO_WaitVSync();
+}
+
+static void SetConsoleMode()
+{
+    GXRModeObj mode = *videoDriver->findVideoMode();
+    SetViWidth(&mode, SettingViWidth());
+    SetPlaybackMode(&mode, mode.fbWidth);
+    VIDEO_WaitVSync();
 }
 
 void SetDoubleStrikeOff()
 {
-    CONF_GetVideo();
-    vmode = VIDEO_GetPreferredMode(NULL);
-
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE, GX_DISABLE);
-    GX_Flush();
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
+    SetConsoleMode();
 }
 
 void SetDoubleStrike()
 {
-    CONF_GetVideo();
-    if(pal60 || pal)
-        vmode = &TVEurgb60Hz240Ds;
-    else
-        vmode = &TVNtsc240Ds;
+    // 50Hz consoles and 60Hz PAL ones use the EURGB60 mode
+    const u32 tv = VIDEO_GetPreferredMode(NULL)->viTVMode >> 2;
 
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
+    SetStockMode(tv == VI_PAL || tv == VI_EURGB60 ? &TVEurgb60Hz240Ds : &TVNtsc240Ds);
     client->setDeflicker(false);
-    GX_SetFieldMode(GX_DISABLE, GX_ENABLE);
-    GX_Flush();
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
 }
 
 void Set576pOff()
 {
-    //Need to check for NTSC
-    pal = false;
-    CONF_GetVideo();
-    vmode = VIDEO_GetPreferredMode(NULL);
-
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE, GX_DISABLE);
-    GX_Flush();
-
-    // Clear framebuffers
-    videoDriver->clearBuffers();
-    videoDriver->showFrontBuffer();
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
+    SetConsoleMode();
 }
 
 void Set576p()
 {
-    CONF_GetVideo();
-    vmode = &TVPal576ProgScale;
+    SetStockMode(&TVPal576ProgScale);
+}
 
-    pal = true;
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,576);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE,GX_DISABLE);
-    GX_Flush();
-
-    // Clear framebuffers
-    videoDriver->clearBuffers();
-    videoDriver->showFrontBuffer();
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
+static void SetModeViWidth(u16 width)
+{
+    GXRModeObj mode = *videoDriver->getVideoMode();
+    SetViWidth(&mode, width);
+    SetViMode(&mode);
 }
 
 void SetVIscale()
 {
-    vmode->viWidth = VI_MAX_WIDTH_NTSC;
-    HOffset();
-    VIDEO_Configure (vmode);
-    VIDEO_Flush();
+    SetModeViWidth(VI_MAX_WIDTH_NTSC);
 }
 
 void SetVIscaleback()
 {
-    if (CONF_GetAspectRatio() == CONF_ASPECT_16_9)
-        vmode->viWidth = 711;
-    else
-        vmode->viWidth = 704;
-    HOffset();
-    VIDEO_Configure (vmode);
-    VIDEO_Flush();
+    SetModeViWidth(OverscanViWidth());
 }
 
 void SetInterlaceOff()
@@ -1074,6 +1041,8 @@ void SetInterlace()
     if(!settings.interlaceHandle)
         return;
 
+    const GXRModeObj *vmode = videoDriver->getVideoMode();
+
     if(settings.interlaceHandle == 2 && vmode->vfilter[0] == 0) //deflicker in video only to hide combing
         client->setDeflicker(true);
     else if(settings.interlaceHandle == 2 && vmode->vfilter[0] != 0)
@@ -1081,59 +1050,27 @@ void SetInterlace()
     if(settings.interlaceHandle != 1 || vmode->viTVMode != VI_PROGRESSIVE)
         return;
 
-    CONF_GetVideo();
     if (want576i)
-        vmode = &TVPal576IntDfScale;
+        SetStockMode(&TVPal576IntDfScale);
     else if(pal60)
-        vmode = &TVEurgb60Hz480IntDf;
+        SetStockMode(&TVEurgb60Hz480IntDf);
     else
-        vmode = &TVNtsc480IntDf;
-
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE, GX_DISABLE);
-    GX_Flush();
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
+        SetStockMode(&TVNtsc480IntDf);
 
     //otherwise we waste our time
     client->setDeflicker(false);
 }
 
-#if 1
 void SetMplTiled()
 {
-    if(vmode->fbWidth == 720 || !wiiTiledRender)
+    GXRModeObj mode = *videoDriver->getVideoMode();
+
+    if(mode.fbWidth == 720 || !wiiTiledRender)
         return;
 
-    vmode->viWidth = VI_MAX_WIDTH_NTSC;
-    vmode->fbWidth = VI_MAX_WIDTH_NTSC;
-    HOffset();
-
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    //GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0, 0, ((640) + 15) & ~15, vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
-    GX_Flush();
-
-    videoDriver->showFrontBuffer();
-
-    // TEST: If 480i is set this line can make line 21 cc work
-    //vmode->viYOrigin = -2;
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
+    mode.fbWidth = VI_MAX_WIDTH_NTSC;
+    SetViWidth(&mode, VI_MAX_WIDTH_NTSC);
+    SetPlaybackMode(&mode, 640); // each half sets its own source as it is drawn
 }
 
 void SetMplTiledOff()
@@ -1153,35 +1090,16 @@ void SetMplTiledOff()
 
     GX_SetScissorBoxOffset(0, 0);
 
-    if(settings.wideViWidth)
-        //SetVIscale();
-        vmode->viWidth = VI_MAX_WIDTH_NTSC;
-    else if (CONF_GetAspectRatio() == CONF_ASPECT_16_9)
-        vmode->viWidth = 711;
-    else
-        vmode->viWidth = 704;
-        //SetVIscaleback();
-    vmode->fbWidth = 640;
-    HOffset();
-
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
-    f32 yscale = GX_GetYScaleFactor(vmode->efbHeight,vmode->xfbHeight);
-    u32 xfbHeight = GX_SetDispCopyYScale(yscale);
-    GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
-    //GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
-    GX_SetDispCopySrc(0, 0, ((640) + 15) & ~15, vmode->efbHeight);
-    GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    GX_SetFieldMode(GX_DISABLE,((vmode->viHeight==2*vmode->xfbHeight)?GX_ENABLE:GX_DISABLE));
-
-    GX_Flush();
-
-    videoDriver->clearBuffers();
-    videoDriver->showFrontBuffer();
-
-    VIDEO_Configure(vmode);
-    VIDEO_Flush();
+    GXRModeObj mode = *videoDriver->getVideoMode();
+    mode.fbWidth = 640;
+    SetViWidth(&mode, SettingViWidth());
+    SetPlaybackMode(&mode, mode.fbWidth);
 }
-#endif
+
+int GX_GetModeWidth()
+{
+    return videoDriver->getVideoMode()->fbWidth;
+}
 
 }
 
@@ -1191,10 +1109,9 @@ void OgcMediaVideo::init(VideoDriver* videoDriver)
     ::videoDriver = static_cast<OgcVideoDriver *>(videoDriver);
 
     const GXRModeObj *preferred = VIDEO_GetPreferredMode(NULL);
-    if (preferred == &TVPal576IntDfScale || preferred == &TVPal576ProgScale) { // 50Hz
-        pal = true;
+    if (preferred == &TVPal576IntDfScale || preferred == &TVPal576ProgScale) // 50Hz
         want576i = preferred == &TVPal576IntDfScale;
-    } else if (CONF_GetVideo() == CONF_VIDEO_PAL) // 60Hz
+    else if (CONF_GetVideo() == CONF_VIDEO_PAL) // 60Hz
         pal60 = true;
 }
 
@@ -1222,4 +1139,13 @@ void OgcMediaVideo::stopVideo()
     GX_SetDrawDoneCallback(NULL);
     flip_pending = false;
     need_wait = false;
+
+    // tiled video can end with its 720-wide mode still set
+    GXRModeObj mode = *videoDriver->getVideoMode();
+    if(mode.fbWidth == 720) {
+        mode.fbWidth = 640;
+        SetViWidth(&mode, SettingViWidth());
+        GX_SetScissorBoxOffset(0, 0);
+        SetViMode(&mode);
+    }
 }

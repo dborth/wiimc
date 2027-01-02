@@ -33,7 +33,9 @@ class OgcVideoDriver : public VideoDriver
 		GlyphRenderer* getGlyphRenderer() override { return glyphRenderer; }
 		OgcMediaVideo* getMediaVideo() override { return mediaVideo; }
 
-		GXRModeObj* getVideoMode() const { return videoMode; };
+		//! The mode in use. The driver's own copy: to change it, change a copy of
+		//! this and give that to setupVideoMode()
+		const GXRModeObj* getVideoMode() const { return videoMode; };
 		//! The console's own preferred mode: the menu's, and the emulator's when no output mode is chosen
 		GXRModeObj* findVideoMode();
 		//! The mode emulation uses for an output mode setting (an index into
@@ -53,7 +55,13 @@ class OgcVideoDriver : public VideoDriver
 		//! The console is set to 16:9, so a 640-wide frame buffer is stretched
 		//! sideways on the screen. Known once findVideoMode() has run (init() does).
 		bool isWidescreen() const { return widescreen; }
-		void setupVideoMode(GXRModeObj* mode);
+		//! Sizes and centres a copy of a stock mode as every mode here is. A
+		//! stock mode itself is shared with libogc, so is never given to this
+		void adjustMode(GXRModeObj* mode, bool centreY);
+		//! Configures the VI with `mode`, which is copied. Does nothing if it
+		//! is the mode in use.
+		//! \param showPicture false leaves the screen blank or not, as it is
+		void setupVideoMode(const GXRModeObj* mode, bool showPicture = true);
 		//! Waits for the last presented frame to be copied out and displayed, and for
 		//! the GPU to finish with it. Leaves the buffer order alone.
 		void waitForIdle();
@@ -69,24 +77,16 @@ class OgcVideoDriver : public VideoDriver
 		u32* getBackBuffer() const;
 		//!Shows the back buffer from the next vertical blank. Safe in a retrace callback
 		void swapBuffers();
-		//!Points the VI back at the buffer last shown, after a mode change
-		void showFrontBuffer();
 		//!Blackens both buffers
 		void clearBuffers();
-		//!The caller has configured the VI with `mode` itself: startMenuVideo() keeps it
-		void adoptVideoMode(GXRModeObj* mode);
 
 	private:
-		void adjustMode(GXRModeObj* mode, bool centreY);
-
 		int screenWidth = 0;
 		float tvAspect = 4.0f / 3.0f;    // shape of the TV, fixed at init()
 		int screenHeight = 0;
-		GXRModeObj *videoMode = nullptr; // Current video mode
+		GXRModeObj *videoMode = nullptr; // &currentMode once a mode is set
 		GXRModeObj mediaMode;         // findMediaMode()'s copy of a stock mode
-		GXRModeObj *menuMode = nullptr;  // adoptVideoMode()'s, else the preferred mode
-		GXRModeObj appliedMode;          // what the VI was last configured with, to tell a changed mode at the same address
-		bool appliedValid = false;
+		GXRModeObj currentMode;          // what the VI was last configured with
 		bool vmode_60hz = true;
 		bool widescreen = false;
 

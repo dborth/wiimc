@@ -35,7 +35,8 @@ extern "C" {
 #define MAX_WIDTH 1280
 #define MAX_HEIGHT 1024
 
-extern GXRModeObj *vmode;
+//! Width of the frame buffer in the video mode in use
+int GX_GetModeWidth();
 
 void GX_InitVideo();
 void GX_SetScreenPos(int xshift, int yshift, float xzoom, float yzoom);

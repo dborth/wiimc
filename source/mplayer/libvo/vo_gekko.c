@@ -166,7 +166,7 @@ void wiiSetFullScreen()
 void wiiSetScreenNorm()
 {
     if (CONF_GetAspectRatio() != CONF_ASPECT_16_9)
-        mplayerwidth = vmode->fbWidth;
+        mplayerwidth = GX_GetModeWidth();
 }
 
 void reinit_video()

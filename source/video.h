@@ -39,7 +39,6 @@ void SetMplTiledOff();
 void SetInterlaceOff();
 void SetInterlace();
 
-extern GXRModeObj *vmode;
 extern int screenheight;
 extern int screenwidth;
 extern bool drawGui;

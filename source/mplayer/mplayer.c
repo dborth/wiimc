@@ -5141,7 +5141,7 @@ guiDelay = 1;
 http_block = false;
 // This way it only affects the video when it ends
 // and avoids a flicker when loading a new file.
-if(vmode->fbWidth == 720)
+if(GX_GetModeWidth() == 720)
   SetMplTiledOff();
 if(sync_interlace > 0)
   SetInterlaceOff();

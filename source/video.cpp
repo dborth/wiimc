@@ -31,7 +31,6 @@ extern "C" {
 
 static Mtx GXmodelView2D;
 
-GXRModeObj *vmode; // the video mode in use
 int screenheight = 480;
 int screenwidth = 640;
 bool drawGui = false;
@@ -51,10 +50,17 @@ static unsigned timerBlack = 0;
 int copyScreen = 0;
 extern int pause_gui;
 
-extern bool wiiTiledRender;
-extern int sync_interlace;
-
 static bool menuOnScreen = false;
+
+static OgcVideoDriver *Video()
+{
+    return static_cast<OgcVideoDriver *>(platform->getVideo());
+}
+
+static const GXRModeObj *Mode()
+{
+    return Video()->getVideoMode();
+}
 
 /****************************************************************************
  * UpdateCopyFilter
@@ -67,7 +73,7 @@ static bool menuOnScreen = false;
  ***************************************************************************/
 bool MenuFlickerFilter()
 {
-    bool interlaced = (vmode->viTVMode & 3) == VI_INTERLACE;
+    bool interlaced = (Mode()->viTVMode & 3) == VI_INTERLACE;
     return WiiSettings.videoDf == 1 || (interlaced && WiiSettings.night == 0);
 }
 
@@ -89,11 +95,6 @@ void SetCopyFilterForMenu(bool menu)
 {
     menuOnScreen = menu;
     UpdateCopyFilter();
-}
-
-static OgcVideoDriver *Video()
-{
-    return static_cast<OgcVideoDriver *>(platform->getVideo());
 }
 
 static void PushMediaVideoSettings()
@@ -142,7 +143,7 @@ void ResetVideo_Menu()
 
     guOrtho(p,0,screenheight,0,screenwidth,0,300);
     GX_LoadProjectionMtx(p, GX_ORTHOGRAPHIC);
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,vmode->fbWidth,vmode->efbHeight,0,1);
+    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,Mode()->fbWidth,Mode()->efbHeight,0,1);
     Menu_BlendStraight();
 
     // the player may have used the text's vertex format
@@ -160,23 +161,7 @@ void StartMenuVideo()
     GX_SetCurrentGXThread(); // back from the player's thread
 
     Video()->getMediaVideo()->stopVideo();
-
-    // a tiled video doesn't always switch back from its 720-wide mode
-    bool tiled = vmode->fbWidth == 720;
-    if(tiled)
-        vmode->fbWidth = 640;
-
-    Video()->adoptVideoMode(vmode);
     Video()->startMenuVideo();
-
-    if(tiled)
-    {
-        GX_SetScissorBoxOffset(0, 0);
-        if(WiiSettings.viWidth == 1)
-            SetVIscale();
-        else
-            SetVIscaleback();
-    }
     ResetVideo_Menu();
 }
 
@@ -210,14 +195,12 @@ static void fadein_copyfilter()
     u8 sharp[7] = {0, 0, 21, night, 21, 0, 0};
     u8* vfilter = sharp;
 
-    GX_SetCopyFilter(vmode->aa,vmode->sample_pattern,GX_TRUE,vfilter);
+    GX_SetCopyFilter(Mode()->aa,Mode()->sample_pattern,GX_TRUE,vfilter);
 
     if (!fade_not)
         UpdateCopyFilter(); // the fade is over
 
     GX_Flush();
-
-    VIDEO_Configure(vmode);
     VIDEO_Flush();
 }
 
@@ -232,10 +215,8 @@ static void fadeout_copyfilter()
     u8 sharp[7] = {0, 0, 21, night, 21, 0, 0};
     u8* vfilter = sharp;
 
-    GX_SetCopyFilter(vmode->aa,vmode->sample_pattern,GX_TRUE,vfilter);
+    GX_SetCopyFilter(Mode()->aa,Mode()->sample_pattern,GX_TRUE,vfilter);
     GX_Flush();
-
-    VIDEO_Configure(vmode);
     VIDEO_Flush();
 }
 
@@ -440,14 +421,14 @@ extern "C" {
 
 void SetDf()
 {
-    if (vmode == &TVNtsc240Ds || vmode == &TVEurgb60Hz240Ds) {
+    if ((Mode()->viTVMode & 3) == VI_NON_INTERLACE) { // 240p
         return;
     }
 
     u8 deflicker[7] = {8, 8, 10, 12, 10, 8, 8};
     u8* vfilter = deflicker;
 
-    GX_SetCopyFilter(vmode->aa,vmode->sample_pattern,GX_TRUE,vfilter);
+    GX_SetCopyFilter(Mode()->aa,Mode()->sample_pattern,GX_TRUE,vfilter);
     GX_Flush();
 }
 
@@ -456,7 +437,7 @@ void SetDfOff()
     u8 sharp[7] = {0, 0, 21, night, 21, 0, 0};
     u8* vfilter = sharp;
 
-    GX_SetCopyFilter(vmode->aa,vmode->sample_pattern,GX_TRUE,vfilter);
+    GX_SetCopyFilter(Mode()->aa,Mode()->sample_pattern,GX_TRUE,vfilter);
     GX_Flush();
 }
 
@@ -484,7 +465,6 @@ InitVideo2 ()
     static_cast<WiiPlatform *>(platform)->initVideo();
     Video()->getMediaVideo()->setClient(&playerVideoClient);
 
-    vmode = Video()->getVideoMode();
     screenwidth = Video()->getScreenWidth();
     screenheight = Video()->getScreenHeight();
 

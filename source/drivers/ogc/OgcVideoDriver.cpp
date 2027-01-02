@@ -138,32 +138,31 @@ static bool IsNonInterlaced(const GXRModeObj * mode)
 /****************************************************************************
  * setupVideoMode
  *
- * Applies the given video mode to the VI. Modes are compared by what is in
- * them: the preferred mode is a shared global that findVideoMode() rewrites,
- * and the emulator's mode is a copy that is rewritten for each choice, so
- * the same address can hold a different mode than it did.
+ * Applies the given video mode to the VI. The driver keeps its own copy, so
+ * the caller's can be a temporary, and modes are compared by what is in them:
+ * the preferred mode is a shared global that findVideoMode() rewrites.
  ***************************************************************************/
-void OgcVideoDriver::setupVideoMode(GXRModeObj * mode)
+void OgcVideoDriver::setupVideoMode(const GXRModeObj * mode, bool showPicture)
 {
-	if(appliedValid && SameMode(&appliedMode, mode))
-	{
-		videoMode = mode;
+	if(videoMode && SameMode(videoMode, mode))
 		return;
-	}
 
 	// Detect if we are transitioning between Progressive and Interlaced, or
 	// between TV standards (the signal changes, so the TV needs a moment too)
 	bool mode_switch = false;
-	if (appliedValid) {
-		if (IsNonInterlaced(&appliedMode) != IsNonInterlaced(mode)
-			|| (appliedMode.viTVMode >> 2) != (mode->viTVMode >> 2)) {
+	if (videoMode) {
+		if (IsNonInterlaced(videoMode) != IsNonInterlaced(mode)
+			|| (videoMode->viTVMode >> 2) != (mode->viTVMode >> 2)) {
 			mode_switch = true;
 		}
 	}
 
+	currentMode = *mode;
+	videoMode = &currentMode;
+
 	VIDEO_SetPostRetraceCallback (NULL);
 	copynow = GX_FALSE;
-	VIDEO_Configure (mode);
+	VIDEO_Configure (videoMode);
 	VIDEO_Flush();
 
 	// Clear framebuffers
@@ -179,24 +178,22 @@ void OgcVideoDriver::setupVideoMode(GXRModeObj * mode)
 	DCFlushRange(xfb[0], MAX_FB_WIDTH * MAX_FB_HEIGHT * 2);
 	DCFlushRange(xfb[1], MAX_FB_WIDTH * MAX_FB_HEIGHT * 2);
 
-	VIDEO_SetNextFramebuffer (xfb[0]);
+	VIDEO_SetNextFramebuffer (xfb[whichfb]);
 
 	// If the hardware sync is changing, hold the black screen for one extra frame
 	// to allow the TV DAC to lock before un-blanking.
-	if (mode_switch) {
+	if (showPicture && mode_switch) {
 		VIDEO_SetBlack(true);
 		VIDEO_Flush();
 		VIDEO_WaitForFlush();
 	}
 
-	VIDEO_SetBlack (false);
+	if (showPicture)
+		VIDEO_SetBlack (false);
 	VIDEO_Flush ();
 	VIDEO_WaitForFlush ();
 
 	VIDEO_SetPostRetraceCallback ((VIRetraceCallback)copy_to_xfb);
-	appliedMode = *mode;
-	appliedValid = true;
-	videoMode = mode;
 }
 
 /****************************************************************************
@@ -260,9 +257,8 @@ GXRModeObj* OgcVideoDriver::findVideoMode()
  * Output modes (Wii)
  *
  * Vi and the EFB are set up from a GXRModeObj, so a chosen mode is only
- * ever a different one of those. The menu is not affected: startMenuVideo()
- * keeps using findVideoMode(), and the mode changes when emulation takes the
- * display and again when the menu does, as in the other emulators.
+ * ever a different one of those. The mode changes only when setupVideoMode()
+ * is given another: the menus are drawn in whichever is in use.
  ***************************************************************************/
 bool OgcVideoDriver::outputModesSupported() const
 {
@@ -347,16 +343,13 @@ GXRModeObj* OgcVideoDriver::findMediaMode(int requested)
 /****************************************************************************
  * startMenuVideo
  *
- * Reset the video/rendering mode for the menu
+ * Reset the rendering state for the menu, in the video mode in use
 ****************************************************************************/
 void OgcVideoDriver::startMenuVideo()
 {
 	Mtx44 p;
 	f32 yscale;
 	u32 xfbHeight;
-	GXRModeObj * rmode = menuMode ? menuMode : findVideoMode();
-
-	setupVideoMode(rmode); // reconfigure VI
 
 	// clears the bg to color and clears the z buffer
 	GXColor background = {0, 0, 0, 255};
@@ -415,14 +408,6 @@ void OgcVideoDriver::startMenuVideo()
 	GX_SetAlphaUpdate(GX_TRUE);
 }
 
-void OgcVideoDriver::adoptVideoMode(GXRModeObj * mode)
-{
-	menuMode = mode;
-	videoMode = mode;
-	appliedMode = *mode;
-	appliedValid = true;
-}
-
 u32 * OgcVideoDriver::getBackBuffer() const
 {
 	return xfb[whichfb ^ 1];
@@ -433,11 +418,6 @@ void OgcVideoDriver::swapBuffers()
 	whichfb ^= 1;
 	VIDEO_SetNextFramebuffer(xfb[whichfb]);
 	VIDEO_Flush();
-}
-
-void OgcVideoDriver::showFrontBuffer()
-{
-	VIDEO_SetNextFramebuffer(xfb[whichfb]);
 }
 
 void OgcVideoDriver::clearBuffers()

@@ -31,6 +31,10 @@
 extern "C" {
 #endif
 
+// the largest video the textures hold
+#define MAX_WIDTH 1280
+#define MAX_HEIGHT 1024
+
 extern GXRModeObj *vmode;
 
 void GX_InitVideo();

@@ -41,8 +41,6 @@
 #include "libvo/csputils.h"
 #include "osdep/gx_supp.h"
 #include "utils/mem2_manager.h"
-#include "settings.h"
-#include "video.h"
 
 extern int sync_interlace;
 
@@ -52,23 +50,20 @@ static bool need_wait = false; // the GPU may still be drawing one
 static bool pal = false; // the console's mode is 50Hz, or 576p is on
 static bool pal60 = false;
 static bool want576i = false;
+static MediaVideoSettings settings;
+static MediaVideoClient *client = NULL;
 
 extern "C" {
 
 extern bool wiiTiledRender;
-extern bool tiledBlack;
-extern unsigned timerBlack;
 
 #define HASPECT 320
 #define VASPECT 240
 
-static int drawMode = 0;
-
-int DrawMPlayerGui();
-void wiiPause();
-int copyScreen = 0;
-extern int pause_gui;
-extern int controlledbygui;
+void SetInterlace();
+void SetInterlaceOff();
+void SetMplTiled();
+void SetMplTiledOff();
 
 //Global variables for brightness and contrast filters
 //Ranges for both should be constrained to [-1.0,1.0]
@@ -90,9 +85,6 @@ int levelconv = 1;
 
 /*** 3D GX ***/
 static u8 dlist[32] ATTRIBUTE_ALIGN(32);
-
-extern bool safe_gc;
-extern bool point_on;
 
 /*** Texture memory ***/
 static u8 *Yltexture = NULL;
@@ -495,8 +487,31 @@ void GX_ConfigTextureYUV(u16 width, u16 height, u16 chroma_width, u16 chroma_hei
     draw_initYUV();
     draw_scaling();
 }
-bool goBackto = false;
+// tiled rendering was switched off to draw the last frame before the menu
+static bool goBackto = false;
 extern unsigned timerFadeBlack; // not an actual fade, just delay drawing mplayer to avoid 1 frame flicker.
+
+// The app's turn after a frame is drawn, and the picture's state again after it
+static void DrawOverlay(bool tiled)
+{
+    if(!client->drawOverlay(tiled))
+        return;
+
+    // Fixes the controls not showing (the left chunk when tiled, and the seek
+    // bar left over from the last video) on the first frames
+    if(guiDelay != 0) {
+        client->drawOverlay(tiled);
+        client->drawOverlay(tiled);
+        --guiDelay;
+    }
+
+    // reconfigure GX for MPlayer
+    Mtx44 p;
+    draw_initYUV();
+    draw_scaling();
+    guOrtho(p, mplayerheight/2, -(mplayerheight/2), -(mplayerwidth/2), mplayerwidth/2, 10, 1000);
+    GX_LoadProjectionMtx (p, GX_ORTHOGRAPHIC);
+}
 
 void DrawMPlayer()
 {
@@ -545,58 +560,22 @@ void DrawMPlayer()
         GX_Position1x8(3); GX_Color1x8(0); GX_TexCoord1x8(3); GX_TexCoord1x8(7); GX_TexCoord1x8(3);
     GX_End();
 
-    if(copyScreen == 1)
+    if(client->menuRequested())
     {
-        copyScreen = 2;
-        if(goBackto) {
-            wiiPause();
-            wiiPause();
-            goBackto = false;
-        }
+        client->handOver(goBackto);
+        goBackto = false;
     }
     else
     {
-        drawMode = DrawMPlayerGui();
-    }
-
-    if(copyScreen == 2)
-    {
-        copyScreen = 0;
-        pause_gui = 1;
-    }
-    else if(drawMode != 0)
-    {
-        if(guiDelay != 0) {
-            // fixes seekbar info remaining after a new video.
-            DrawMPlayerGui();
-            DrawMPlayerGui();
-            --guiDelay;
-        }
-
-        // reconfigure GX for MPlayer
-        Mtx44 p;
-        draw_initYUV();
-        draw_scaling();
-        guOrtho(p, mplayerheight/2, -(mplayerheight/2), -(mplayerwidth/2), mplayerwidth/2, 10, 1000);
-        GX_LoadProjectionMtx (p, GX_ORTHOGRAPHIC);
-        drawMode = 0;
+        DrawOverlay(false);
     }
 
     //whichfb ^= 1; // flip framebuffer
     }
 #if 1
 else {
-    if(!point_on) {
-        if(copyScreen == 1) // For GC controller
-        {
-            ;
-        }
-        else
-        {
-            safe_gc = true;
-            drawMode = DrawMPlayerGui();
-        }
-    }
+    if(!client->menuRequested())
+        client->beginTiledFrame();
 
     //set interlace mode if needed
     if(sync_interlace > 0)
@@ -627,48 +606,20 @@ else {
             GX_SetDispCopySrc(0, 0, corr_wh, half_ht);
             GX_CallDispList(dlist, 32);
 
-        if(copyScreen == 1)
+        if(client->menuRequested())
         {
-            if(controlledbygui != 2) {
+            if(!client->stopRequested()) {
                 SetMplTiledOff();
                 if(sync_interlace > 0)
                     SetInterlaceOff();
                 goBackto = true;
                 break;
             }
-            copyScreen = 2;
+            client->handOver(false);
         }
         else
         {
-            safe_gc = false;
-            drawMode = DrawMPlayerGui();
-        }
-
-        if(copyScreen == 2)
-        {
-            copyScreen = 0;
-            pause_gui = 1;
-        }
-        else if(drawMode != 0)
-        {
-            //SetMplTiled();
-
-            // Fixes gui bar from not displaying
-            // the left chunk on the first frame.
-            if(guiDelay != 0) {
-                DrawMPlayerGui();
-                DrawMPlayerGui();
-                --guiDelay;
-            }
-
-            //DrawMPlayerGui(); //fixes left chunk seek bar from remaining after loading a new video.
-            // reconfigure GX for MPlayer
-            Mtx44 p;
-            draw_initYUV();
-            draw_scaling();
-            guOrtho(p, mplayerheight/2, -(mplayerheight/2), -(mplayerwidth/2), mplayerwidth/2, 10, 1000);
-            GX_LoadProjectionMtx (p, GX_ORTHOGRAPHIC);
-            drawMode = 0;
+            DrawOverlay(true);
         }
 
         //      GX_SetColorUpdate(GX_TRUE);
@@ -1022,9 +973,7 @@ void SetDoubleStrike()
     GX_SetScissor(0,0,vmode->fbWidth,vmode->efbHeight);
     GX_SetDispCopySrc(0,0,vmode->fbWidth,vmode->efbHeight);
     GX_SetDispCopyDst(vmode->fbWidth,xfbHeight);
-    u8 sharp[7] = {0,0,21,night,21,0,0};
-    u8* vfilter = sharp;
-    GX_SetCopyFilter(vmode->aa,vmode->sample_pattern,GX_TRUE,vfilter);
+    client->setDeflicker(false);
     GX_SetFieldMode(GX_DISABLE, GX_ENABLE);
     GX_Flush();
 
@@ -1106,30 +1055,30 @@ void SetVIscaleback()
 
 void SetInterlaceOff()
 {
-    if(!WiiSettings.interlaceHandle)
+    if(!settings.interlaceHandle)
         return;
-    else if(WiiSettings.interlaceHandle == 1)
+    else if(settings.interlaceHandle == 1)
         SetDoubleStrikeOff();
 
     //handle deflicker
-    UpdateCopyFilter();
+    client->restoreCopyFilter();
     //handle 240p and 576p
-    if(WiiSettings.doubleStrike == 1)
+    if(settings.doubleStrike)
         SetDoubleStrike();
-    if(WiiSettings.force576p == 1)
+    if(settings.force576p)
         Set576p();
 }
 
 void SetInterlace()
 {
-    if(!WiiSettings.interlaceHandle)
+    if(!settings.interlaceHandle)
         return;
 
-    if(WiiSettings.interlaceHandle == 2 && vmode->vfilter[0] == 0) //deflicker in video only to hide combing
-        SetDf();
-    else if(WiiSettings.interlaceHandle == 2 && vmode->vfilter[0] != 0)
+    if(settings.interlaceHandle == 2 && vmode->vfilter[0] == 0) //deflicker in video only to hide combing
+        client->setDeflicker(true);
+    else if(settings.interlaceHandle == 2 && vmode->vfilter[0] != 0)
         return;
-    if(WiiSettings.interlaceHandle != 1 || vmode->viTVMode != VI_PROGRESSIVE)
+    if(settings.interlaceHandle != 1 || vmode->viTVMode != VI_PROGRESSIVE)
         return;
 
     CONF_GetVideo();
@@ -1155,7 +1104,7 @@ void SetInterlace()
     VIDEO_WaitVSync();
 
     //otherwise we waste our time
-    SetDfOff();
+    client->setDeflicker(false);
 }
 
 #if 1
@@ -1189,7 +1138,7 @@ void SetMplTiled()
 
 void SetMplTiledOff()
 {
-    if(!WiiSettings.tiledRender || !wiiTiledRender)
+    if(!settings.tiledRender || !wiiTiledRender)
         return;
 
     // This fixes tearing when calling the menu.
@@ -1197,15 +1146,14 @@ void SetMplTiledOff()
     VIDEO_WaitVSync();
     videoDriver->clearBuffers();
 
-    timerBlack = 12; //12 is good, lower might be too annoying.
-    tiledBlack = true;
+    client->blankMenuFrames(12); // 12 is good, lower might be too annoying
     // VIDEO_SetBlack causes refresh message when in 576p
     // it also causes 0 fps when changing music in ss
     VIDEO_SetBlack(TRUE);
 
     GX_SetScissorBoxOffset(0, 0);
 
-    if(WiiSettings.viWidth)
+    if(settings.wideViWidth)
         //SetVIscale();
         vmode->viWidth = VI_MAX_WIDTH_NTSC;
     else if (CONF_GetAspectRatio() == CONF_ASPECT_16_9)
@@ -1248,6 +1196,16 @@ void OgcMediaVideo::init(VideoDriver* videoDriver)
         want576i = preferred == &TVPal576IntDfScale;
     } else if (CONF_GetVideo() == CONF_VIDEO_PAL) // 60Hz
         pal60 = true;
+}
+
+void OgcMediaVideo::setSettings(const MediaVideoSettings& newSettings)
+{
+    settings = newSettings;
+}
+
+void OgcMediaVideo::setClient(MediaVideoClient* newClient)
+{
+    client = newClient;
 }
 
 void OgcMediaVideo::resetVideo()

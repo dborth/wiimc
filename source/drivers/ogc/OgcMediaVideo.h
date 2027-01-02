@@ -16,6 +16,8 @@ class OgcMediaVideo : public MediaVideoDriver
 		void init(VideoDriver* videoDriver) override;
 		void resetVideo() override;
 		void stopVideo() override;
+		void setSettings(const MediaVideoSettings& settings) override;
+		void setClient(MediaVideoClient* client) override;
 
 	private:
 		VideoDriver* video = nullptr;

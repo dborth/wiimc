@@ -43,10 +43,13 @@ bool fade_not = false;
 // garbage off it when a channel loads the app
 static int bootFrames = 4;
 
-// set by the player as tiled video ends: the screen stays blank for this many
-// menu frames, which hides the garbage of the mode change
-bool tiledBlack = false;
-unsigned timerBlack = 12;
+// set as tiled video ends: the screen stays blank for this many menu frames,
+// which hides the garbage of the mode change
+static unsigned timerBlack = 0;
+
+// set by the player to ask for one clean frame and then the menus
+int copyScreen = 0;
+extern int pause_gui;
 
 extern bool wiiTiledRender;
 extern int sync_interlace;
@@ -91,6 +94,17 @@ void SetCopyFilterForMenu(bool menu)
 static OgcVideoDriver *Video()
 {
     return static_cast<OgcVideoDriver *>(platform->getVideo());
+}
+
+static void PushMediaVideoSettings()
+{
+    MediaVideoSettings settings;
+    settings.interlaceHandle = WiiSettings.interlaceHandle;
+    settings.doubleStrike = WiiSettings.doubleStrike == 1;
+    settings.force576p = WiiSettings.force576p == 1;
+    settings.tiledRender = WiiSettings.tiledRender != 0;
+    settings.wideViWidth = WiiSettings.viWidth != 0;
+    Video()->getMediaVideo()->setSettings(settings);
 }
 
 void ResetVideo_Menu()
@@ -168,6 +182,7 @@ void StartMenuVideo()
 
 void StartPlaybackVideo()
 {
+    PushMediaVideoSettings();
     Video()->getMediaVideo()->resetVideo();
     SetCopyFilterForMenu(false);
 }
@@ -240,12 +255,11 @@ void UpdateMenuVideo()
     if(bootFrames > 0 && --bootFrames == 0 && !AutobootExit)
         VIDEO_SetBlack(FALSE);
 
-    if(tiledBlack && --timerBlack == 0)
-    {
-        tiledBlack = false;
-        if(!AutobootExit)
-            VIDEO_SetBlack(FALSE);
-    }
+    if(timerBlack > 0 && --timerBlack == 0 && !AutobootExit)
+        VIDEO_SetBlack(FALSE);
+
+    // preferences only change while the menus are up
+    PushMediaVideoSettings();
 }
 
 /****************************************************************************
@@ -348,31 +362,81 @@ void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height,
     Menu_BlendStraight();
 }
 
-bool safe_gc;
+}
+
+/****************************************************************************
+ * PlayerVideoClient
+ *
+ * The player's controls, and the app's other business, while video plays
+ ***************************************************************************/
 extern bool point_on;
 
-int DrawMPlayerGui()
+class PlayerVideoClient : public MediaVideoClient
 {
-    UpdatePads(true);
-    PausedVideoDim();
-    if(safe_gc) { // GC controller reads 1 input as 2 inputs when using tiled rendering
-        MPlayerInput();
-        return 0;
-    } else if (!wiiTiledRender)
-        MPlayerInput();
-    else if(point_on)
-        MPlayerInput();
+    public:
+        bool drawOverlay(bool tiled) override
+        {
+            ReadInput();
 
-    if(!drawGui && wiiIsPaused())
-        return 1;
+            // a tiled frame's halves read it only while the pointer shows: a
+            // GameCube controller would register each press twice
+            if(!tiled || point_on)
+                MPlayerInput();
 
-    if(!drawGui)
-        return 0;
+            if(!drawGui)
+                return wiiIsPaused();
 
-    ResetVideo_Menu(); // reconfigure GX for GUI
-    DoMPlayerGuiDraw(); // draw GUI
-    return 1;
-}
+            ResetVideo_Menu(); // reconfigure GX for GUI
+            DoMPlayerGuiDraw(); // draw GUI
+            return true;
+        }
+
+        void beginTiledFrame() override
+        {
+            if(point_on)
+                return;
+
+            ReadInput();
+            MPlayerInput();
+        }
+
+        bool menuRequested() override { return copyScreen == 1; }
+        bool stopRequested() override { return controlledbygui == 2; }
+
+        void handOver(bool redraw) override
+        {
+            copyScreen = 0;
+            if(redraw)
+            {
+                wiiPause();
+                wiiPause();
+            }
+            pause_gui = 1;
+        }
+
+        void setDeflicker(bool on) override
+        {
+            if(on)
+                SetDf();
+            else
+                SetDfOff();
+        }
+
+        void restoreCopyFilter() override { UpdateCopyFilter(); }
+
+        void blankMenuFrames(unsigned frames) override { timerBlack = frames; }
+
+    private:
+        static void ReadInput()
+        {
+            UpdatePads(true);
+            PausedVideoDim();
+        }
+};
+
+static PlayerVideoClient playerVideoClient;
+
+extern "C" {
 
 void SetDf()
 {
@@ -418,6 +482,7 @@ void
 InitVideo2 ()
 {
     static_cast<WiiPlatform *>(platform)->initVideo();
+    Video()->getMediaVideo()->setClient(&playerVideoClient);
 
     vmode = Video()->getVideoMode();
     screenwidth = Video()->getScreenWidth();

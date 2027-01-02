@@ -18,9 +18,6 @@ extern "C" {
 #define MAX_TEX_WIDTH 854
 #define MAX_TEX_HEIGHT 480
 
-#define MAX_WIDTH 1280
-#define MAX_HEIGHT 1024
-
 void InitVideo();
 void InitVideo2();
 void SetDf();
@@ -37,7 +34,6 @@ void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height,
     u8 red[], u8 green[], u8 blue[], f32 scaleX, f32 scaleY, u8 alpha, u8 builtAlpha);
 void Menu_BlendPremultiplied();
 void Menu_BlendStraight();
-int DrawMPlayerGui();
 void SetMplTiled();
 void SetMplTiledOff();
 void SetInterlaceOff();

@@ -212,10 +212,10 @@ bool wiiFindRestorePoint(char *, char *) { return false; }
 void wiiGetDroppedFrames(char *b) { strcpy(b, ""); }
 void wiiGetFPS(char *b) { strcpy(b, ""); }
 void wiiGetMemory(char *b) { strcpy(b, ""); }
-char *wiiGetMetaTitle() { return meta[0]; }
-char *wiiGetMetaArtist() { return meta[1]; }
-char *wiiGetMetaAlbum() { return meta[2]; }
-char *wiiGetMetaYear() { return meta[3]; }
+char *wiiGetMetaTitle() { return strdup(meta[0]); }
+char *wiiGetMetaArtist() { return strdup(meta[1]); }
+char *wiiGetMetaAlbum() { return strdup(meta[2]); }
+char *wiiGetMetaYear() { return strdup(meta[3]); }
 float wiiGetSpeed() { return 1; }
 double wiiGetTimeLength() { return 1299; }
 double wiiGetTimePos() { return position; }

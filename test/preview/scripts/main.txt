@@ -1,12 +1,24 @@
-# The device list, a folder of videos and the selection moving down
+# The device list, a folder of videos and the selection moving down, then
+# music with a song playing
 wait 120
 snap devices
 click 150 104
 wait 60
 snap home
-click 150 138
+click 150 170
 wait 60
 snap videos
 press down
 wait 30
 snap selected
+click 124 55
+wait 60
+click 150 104
+wait 60
+click 150 136
+wait 60
+click 150 136
+wait 60
+click 150 170
+wait 90
+snap playing

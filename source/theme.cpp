@@ -12,6 +12,7 @@
 #include "gui.h"
 #include "theme.h"
 #include "theme_background.h"
+#include "theme_strip.h"
 #include "theme_art.h"
 #include "theme_noise.h"
 #include "video.h"
@@ -511,31 +512,68 @@ void ThemeBackground::draw()
     updateEffects();
 }
 
-void ThemeTint(GuiImageData *image, const u8 *png, int theme)
+static int colors = 0;
+
+void ThemeSetColors(int theme)
 {
-    if (!image->getTexture() || theme < 0 || theme >= THEMES)
-        return;
+    colors = theme >= 0 && theme < THEMES ? theme : 0;
+}
 
-    // from the art again each time; the texture stays, as GuiImages point to it
-    GuiImageData::DecodedImage art_ = GuiImageData::decodeToRgba(png);
-    if (!art_.valid() || art_.width != image->getWidth() || art_.height != image->getHeight())
-        return;
+static PixelColor Rgb(const u8 c[3])
+{
+    return (PixelColor){c[0], c[1], c[2], 255};
+}
 
-    const ThemeArt &art = theme_art[theme];
-    u8 *p = art_.rgba.get();
+ThemeStrip::ThemeStrip(Kind k, int w) : kind(k)
+{
+    width = k == ARROW ? 16 : w;
+    height = k == ARROW ? 20 : (k == DIVIDER ? 4 : 72);
+}
 
-    for (int n = art_.width * art_.height; n > 0; n--, p += 4) {
-        const int pos = p[0] * (THEME_RAMP - 1); // grey, so any channel
-        int seg = pos / 255;
-        if (seg > THEME_RAMP - 2)
-            seg = THEME_RAMP - 2;
-        const int f = pos - seg * 255;
-        const unsigned char *a = art.ramp[seg], *b = art.ramp[seg + 1];
-        for (int c = 0; c < 3; c++)
-            p[c] = (a[c] * (255 - f) + b[c] * f + 127) / 255;
+// Shapes with their top left corner at 0,0
+void ThemeStrip::build(GuiMesh &mesh) const
+{
+    const ThemeArt &art = theme_art[colors];
+    const float w = width;
+
+    if (kind == ARROW) {
+        mesh.addPolygon({{2, 2}, {5, 0}, {14, 10}, {5, 20}, {2, 18}, {10, 10}},
+            GuiFill::solid(Rgb(art.arrow)));
     }
-    platform->getVideo()->getImageRenderer()->loadTextureData(image->getTexture(), art_.rgba.get(),
-        art_.width, art_.height);
+    else if (kind == DIVIDER) {
+        for (int row = 0; row < 4; row++)
+            for (int i = 0; i < 4; i++)
+                mesh.addRect(GuiRect(w * i / 4, row, w / 4, 1),
+                    GuiFill::linear(Rgb(art.divider[row][i]), Rgb(art.divider[row][i + 1]), 0), false);
+    }
+    else {
+        const u8 (*c)[3] = kind == BUTTON_OVER ? art.buttonOver : art.button;
+        mesh.addRect(GuiRect(0, 0, w, 1), GuiFill::solid(Rgb(c[0])), false);
+        mesh.addRect(GuiRect(0, 1, w, 35), GuiFill::linear(Rgb(c[1]), Rgb(c[2]), 90), false);
+        mesh.addRect(GuiRect(0, 36, w, 36), GuiFill::linear(Rgb(c[2]), Rgb(c[3]), 90), false);
+    }
+}
+
+void ThemeStrip::draw()
+{
+    const int alpha = getAlpha();
+    if (!isVisible() || alpha == 0)
+        return;
+
+    VideoDriver *video = platform->getVideo();
+    const float scale = video->getUIScale();
+    GuiMesh mesh(scale > 0 ? 1.0f / scale : 1.0f);
+    build(mesh);
+
+    const float x = getLeft(), y = getTop();
+    scratch = mesh.vertices();
+    for (size_t i = 0; i < scratch.size(); i++) {
+        scratch[i].x += x;
+        scratch[i].y += y;
+        scratch[i].c.a = (scratch[i].c.a * alpha + 127) / 255;
+    }
+    video->getImageRenderer()->drawMesh(scratch.data(), scratch.size());
+    updateEffects();
 }
 
 // libgui's own colours and metrics, for what it draws itself (tooltips)
@@ -544,7 +582,8 @@ void GuiThemeInit(GuiTheme &t)
     t.background = t.surface = t.surfaceRaised = (PixelColor){24, 24, 28, 230};
     t.outline = t.outlineStrong = (PixelColor){90, 90, 100, 255};
     t.accent = t.accentLight = t.accentDark = t.mark = t.highlight = (PixelColor){120, 160, 220, 255};
-    t.text = t.textMuted = t.textOnAccent = t.textInverse = (PixelColor){255, 255, 255, 255};
+    t.text = t.textMuted = t.textOnAccent = (PixelColor){255, 255, 255, 255};
+    t.textInverse = (PixelColor){24, 24, 28, 255}; // on a tooltip
     t.shadow = (PixelColor){0, 0, 0, 150};
     t.radius = 12;
     t.strokeWidth = 2;

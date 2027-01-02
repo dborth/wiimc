@@ -36,6 +36,7 @@
 #include "youtube.h"
 #include "theme.h"
 #include "theme_background.h"
+#include "theme_strip.h"
 #include "utils/gettext.h"
 #include "utils/http.h"
 #include "utils/playlog.h"
@@ -62,6 +63,7 @@ u32 getipbyname(char *domain)
 }
 
 #define THREAD_SLEEP    200
+#define BOTTOM_BUTTON_HEIGHT 72
 
 extern char streamtitle[128]; // ICY data (http.c)
 extern char streamurl[128]; // ICY data (http.c)
@@ -75,10 +77,6 @@ extern char lavc_missing_video_feature[];
 
 // frequently used objects
 
-static GuiImageData *navDivider = NULL;
-static GuiImageData *btnBottom = NULL;
-static GuiImageData *btnBottomOver = NULL;
-static GuiImageData *arrowRightSmall = NULL;
 GuiImageData *btnOutline = NULL; // the button in the dialogs, plain
 GuiImageData *btnOutlineOver = NULL; // and highlighted
 static GuiImageData *pointer = NULL;
@@ -238,7 +236,7 @@ static GuiText *audiobarNowPlaying[4] = { NULL, NULL, NULL, NULL };
 static GuiButton *audiobarNowPlayingBtn = NULL;
 bool nowPlayingSet = false;
 
-static GuiImage *navDividerImg = NULL;
+static ThemeStrip *navDividerImg = NULL;
 static ThemeBackground *bgImg = NULL;
 static GuiTooltip *logoBtnTip = NULL;
 static GuiImageData *logo = NULL;
@@ -1777,10 +1775,7 @@ void ChangeTheme()
             theme = 0;
         bgImg->setAlpha(200);
         bgImg->Render(theme);
-        ThemeTint(navDivider, nav_divider_png, theme);
-        ThemeTint(btnBottom, button_bottom_png, theme);
-        ThemeTint(btnBottomOver, button_bottom_over_png, theme);
-        ThemeTint(arrowRightSmall, arrow_right_small_png, theme);
+        ThemeSetColors(theme);
     }
 }
 
@@ -2550,7 +2545,7 @@ struct CreditsWindow
     GuiText *txt[CREDITS_LINES];
     GuiWindow alignWindow;
     GuiText backBtnTxt;
-    GuiImage backBtnImg, backBtnImgOver, backBtnArrow;
+    ThemeStrip backBtnImg, backBtnImgOver, backBtnArrow;
     GuiButton backBtn;
     GuiWindow window;
 
@@ -2563,8 +2558,9 @@ struct CreditsWindow
 CreditsWindow::CreditsWindow() :
     logoImg(logo), alignWindow(0, screenheight),
     backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255}),
-    backBtnImg(btnBottom), backBtnImgOver(btnBottomOver), backBtnArrow(arrowRightSmall),
-    backBtn(screenwidth, btnBottom->getHeight()),
+    backBtnImg(ThemeStrip::BUTTON, screenwidth), backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth),
+    backBtnArrow(ThemeStrip::ARROW),
+    backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT),
     window(screenwidth, screenheight), oldWindow(NULL)
 {
     int i = 0;
@@ -2668,10 +2664,6 @@ CreditsWindow::CreditsWindow() :
 
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    if(screenwidth > 640) {
-        backBtnImg.setScaleX(1.112f);
-        backBtnImgOver.setScaleX(1.112f);
-    }
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
@@ -4558,16 +4550,12 @@ static void MenuDVD()
         GuiText playBtnTxt("Play", 18, (PixelColor){255, 255, 255, 255});
         playBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
         playBtnTxt.setPosition(-6, 10);
-        GuiImage playBtnImg(btnBottom);
-        GuiImage playBtnImgOver(btnBottomOver);
-        if(screenwidth > 640) {
-            playBtnImg.setScaleX(1.112f);
-            playBtnImgOver.setScaleX(1.112f);
-        }
-        GuiImage playBtnArrow(arrowRightSmall);
+        ThemeStrip playBtnImg(ThemeStrip::BUTTON, screenwidth);
+        ThemeStrip playBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+        ThemeStrip playBtnArrow(ThemeStrip::ARROW);
         playBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
         playBtnArrow.setPosition(playBtnTxt.getTextWidth()/2 + 6, 11);
-        GuiButton playBtn(screenwidth, btnBottom->getHeight());
+        GuiButton playBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
         playBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
         playBtn.setPosition(0, 0);
         playBtn.setLabel(&playBtnTxt);
@@ -4695,16 +4683,12 @@ static void MenuSettingsGlobal()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
-    if(screenwidth > 640) {
-        backBtnImg.setScaleX(1.112f);
-        backBtnImgOver.setScaleX(1.112f);
-    }
-    GuiImage backBtnArrow(arrowRightSmall);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, btnBottom->getHeight());
+    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -5385,16 +5369,12 @@ static void MenuSettingsVideos()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
-    if(screenwidth > 640) {
-        backBtnImg.setScaleX(1.112f);
-        backBtnImgOver.setScaleX(1.112f);
-    }
-    GuiImage backBtnArrow(arrowRightSmall);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, btnBottom->getHeight());
+    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -5631,16 +5611,12 @@ static void MenuSettingsMusic()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
-    if(screenwidth > 640) {
-        backBtnImg.setScaleX(1.112f);
-        backBtnImgOver.setScaleX(1.112f);
-    }
-    GuiImage backBtnArrow(arrowRightSmall);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, btnBottom->getHeight());
+    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -5766,16 +5742,12 @@ static void MenuSettingsDVD()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
-    if(screenwidth > 640) {
-        backBtnImg.setScaleX(1.112f);
-        backBtnImgOver.setScaleX(1.112f);
-    }
-    GuiImage backBtnArrow(arrowRightSmall);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, btnBottom->getHeight());
+    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -5940,16 +5912,12 @@ static void MenuSettingsOnlineMedia()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
-    if(screenwidth > 640) {
-        backBtnImg.setScaleX(1.112f);
-        backBtnImgOver.setScaleX(1.112f);
-    }
-    GuiImage backBtnArrow(arrowRightSmall);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, btnBottom->getHeight());
+    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -6138,16 +6106,12 @@ static void MenuSettingsNetwork()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
-    if(screenwidth > 640) {
-        backBtnImg.setScaleX(1.112f);
-        backBtnImgOver.setScaleX(1.112f);
-    }
-    GuiImage backBtnArrow(arrowRightSmall);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, btnBottom->getHeight());
+    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -6268,16 +6232,12 @@ static void MenuSettingsNetworkSMB()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
-    if(screenwidth > 640) {
-        backBtnImg.setScaleX(1.112f);
-        backBtnImgOver.setScaleX(1.112f);
-    }
-    GuiImage backBtnArrow(arrowRightSmall);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, btnBottom->getHeight());
+    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -6480,16 +6440,12 @@ static void MenuSettingsNetworkFTP()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
-    if(screenwidth > 640) {
-        backBtnImg.setScaleX(1.112f);
-        backBtnImgOver.setScaleX(1.112f);
-    }
-    GuiImage backBtnArrow(arrowRightSmall);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, btnBottom->getHeight());
+    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -6768,16 +6724,12 @@ static void MenuSettingsSubtitles()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
-    if(screenwidth > 640) {
-        backBtnImg.setScaleX(1.112f);
-        backBtnImgOver.setScaleX(1.112f);
-    }
-    GuiImage backBtnArrow(arrowRightSmall);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, btnBottom->getHeight());
+    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -6927,16 +6879,12 @@ static void MenuSettings()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    GuiImage backBtnImg(btnBottom);
-    GuiImage backBtnImgOver(btnBottomOver);
-    if(screenwidth > 640) {
-        backBtnImg.setScaleX(1.112f);
-        backBtnImgOver.setScaleX(1.112f);
-    }
-    GuiImage backBtnArrow(arrowRightSmall);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, btnBottom->getHeight());
+    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -8175,10 +8123,6 @@ static void SetupGui()
     volumeEmpty = new GuiImageData(volume_empty_png);
     volumeLine = new GuiImageData(progressbar_line_png);
 
-    navDivider = new GuiImageData(nav_divider_png);
-    btnBottom = new GuiImageData(button_bottom_png);
-    btnBottomOver = new GuiImageData(button_bottom_over_png);
-    arrowRightSmall = new GuiImageData(arrow_right_small_png);
     // The dialog button's image holds its two round ends and a short middle.
     // The plain button is the highlighted one drawn darker
     btnOutline = new GuiImageData(button_over_png);
@@ -8607,10 +8551,8 @@ static void SetupGui()
     bgImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     bgImg->setAlpha(200);
 
-    navDividerImg = new GuiImage (navDivider);
+    navDividerImg = new ThemeStrip(ThemeStrip::DIVIDER, screenwidth);
     navDividerImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
-    if(screenwidth > 640)
-        navDividerImg->setScaleX(1.112f);
     navDividerImg->setPosition(0, 85);
 
     //for dolphin

@@ -4099,7 +4099,7 @@ static void MenuBrowse(int menu)
                         // let's load this one file
                         if(numItems == 2 && IsPlaylistExt(ext) && !IsPlaylistExt(ext2))
                         {
-                            sprintf(loadedFile, browserList[1].file);
+                            snprintf(loadedFile, 1024, "%s", browserList[1].file);
                             GetDisplay(&browserList[1], loadedFileDisplay, 128);
                             browser.selIndex = 0; // go up one level
                             BrowserChangeFolder();

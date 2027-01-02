@@ -82,17 +82,6 @@ GuiImageData *btnOutline = NULL; // the button in the dialogs, plain
 GuiImageData *btnOutlineOver = NULL; // and highlighted
 static GuiImageData *pointer = NULL;
 static GuiImageData *throbber = NULL;
-static GuiImageData *progressLeft = NULL;
-static GuiImageData *progressMid = NULL;
-static GuiImageData *progressRight = NULL;
-static GuiImageData *progressEmpty = NULL;
-static GuiImageData *progressLongEmpty = NULL;
-static GuiImageData *progressLine = NULL;
-static GuiImageData *volumeTop = NULL;
-static GuiImageData *volumeMid = NULL;
-static GuiImageData *volumeBottom = NULL;
-static GuiImageData *volumeEmpty = NULL;
-static GuiImageData *volumeLine = NULL;
 static GuiImage *disabled = NULL;
 static GuiTrigger *trigA = NULL;
 static GuiTrigger *trigHeldA = NULL;
@@ -136,9 +125,6 @@ static GuiWindow *videobar = NULL;
 static GuiWindow *audiobar = NULL;
 static GuiWindow *audiobar2 = NULL;
 
-static GuiImageData *actionbarLeft = NULL;
-static GuiImageData *actionbarMid = NULL;
-static GuiImageData *actionbarRight = NULL;
 static GuiImageData *actionbarBackward = NULL;
 static GuiImageData *actionbarPause = NULL;
 static GuiImageData *actionbarStop = NULL;
@@ -155,20 +141,10 @@ static GuiImageData *actionbarClose = NULL;
 static GuiImageData *actionbarVolume = NULL;
 static GuiImageData *actionbarThrough = NULL;
 
-static GuiImage *videobarLeftImg = NULL;
-static GuiImage *videobarMidImg = NULL;
-static GuiImage *videobarRightImg = NULL;
-static GuiImage *videobarProgressImg = NULL;
-static GuiImage *videobarProgressLeftImg = NULL;
-static GuiImage *videobarProgressMidImg = NULL;
-static GuiImage *videobarProgressLineImg = NULL;
-static GuiImage *videobarProgressRightImg = NULL;
+static GuiShape *videobarPill = NULL;
+static GuiBar *videobarProgressBar = NULL;
+static GuiBar *videobarVolumeBar = NULL;
 static GuiImage *videobarVolumeImg = NULL;
-static GuiImage *videobarVolumeLevelImg = NULL;
-static GuiImage *videobarVolumeLevelTopImg = NULL;
-static GuiImage *videobarVolumeLevelMidImg = NULL;
-static GuiImage *videobarVolumeLevelLineImg = NULL;
-static GuiImage *videobarVolumeLevelBottomImg = NULL;
 static GuiImage *videobarBackwardImg = NULL;
 static GuiImage *videobarPauseImg = NULL;
 static GuiImage *videobarStopImg = NULL;
@@ -197,25 +173,15 @@ static GuiText *videobarFPS = NULL;
 static GuiText *fileYear = NULL;
 static GuiText *fileInfo = NULL;
 
-static GuiImage *audiobarLeftImg = NULL;
-static GuiImage *audiobarMidImg = NULL;
-static GuiImage *audiobarRightImg = NULL;
-static GuiImage *audiobarProgressImg = NULL;
-static GuiImage *audiobarProgressLeftImg = NULL;
-static GuiImage *audiobarProgressMidImg = NULL;
-static GuiImage *audiobarProgressLineImg = NULL;
-static GuiImage *audiobarProgressRightImg = NULL;
+static GuiShape *audiobarPill = NULL;
+static GuiBar *audiobarProgressBar = NULL;
+static GuiBar *audiobarVolumeBar = NULL;
 static GuiImage *audiobarPlaylistImg = NULL;
 static GuiImage *audiobarBackwardImg = NULL;
 static GuiImage *audiobarPauseImg = NULL;
 static GuiImage *audiobarForwardImg = NULL;
 static GuiImage *audiobarModeImg = NULL;
 static GuiImage *audiobarVolumeImg = NULL;
-static GuiImage *audiobarVolumeLevelImg = NULL;
-static GuiImage *audiobarVolumeLevelTopImg = NULL;
-static GuiImage *audiobarVolumeLevelMidImg = NULL;
-static GuiImage *audiobarVolumeLevelLineImg = NULL;
-static GuiImage *audiobarVolumeLevelBottomImg = NULL;
 
 static GuiTooltip *audiobarPlaylistTip = NULL;
 static GuiTooltip *audiobarBackwardTip = NULL;
@@ -244,7 +210,6 @@ static GuiImageData *logo = NULL;
 static GuiImage *logoBtnImg = NULL;
 static GuiImage *logoBtnHighlightImg = NULL;
 static GuiImageData *navHighlight = NULL;
-// The icons at the top are each one image: bright for the screen that is
 // open, dimmer when pointed at, and dimmest when plain
 #define NAV_OVER_ALPHA 196
 #define NAV_PLAIN_ALPHA 122
@@ -1977,11 +1942,9 @@ struct ProgressWindow
 {
     int type; // as showProgress
     u32 serial; // as progressSerial
-    int baroffset, tile;
-
-    GuiImageData dialogBox;
+        GuiImageData dialogBox;
     GuiImage dialogBoxImg;
-    GuiImage progressEmptyImg, progressLeftImg, progressMidImg, progressLineImg, progressRightImg;
+    GuiBar progressBar;
     GuiImage throbberImg;
     GuiText titleTxt, msgTxt, cancelBtnTxt;
     GuiImage cancelBtnImg, cancelBtnImgOver;
@@ -1994,11 +1957,8 @@ struct ProgressWindow
 
     ProgressWindow(int t) :
         type(t), serial(progressSerial),
-        baroffset(556/2 - progressEmpty->getWidth()/2), tile(0),
         dialogBox(dialogue_box_png), dialogBoxImg(&dialogBox),
-        progressEmptyImg(progressEmpty), progressLeftImg(progressLeft),
-        progressMidImg(progressMid), progressLineImg(progressLine),
-        progressRightImg(progressRight), throbberImg(throbber),
+        progressBar(240), throbberImg(throbber),
         titleTxt(progressTitle, 28, (PixelColor){255, 255, 255, 255}),
         msgTxt(progressMsg, 20, (PixelColor){255, 255, 255, 255}),
         cancelBtnTxt("Cancel", 20, (PixelColor){255, 255, 255, 255}),
@@ -2010,20 +1970,8 @@ struct ProgressWindow
         window.setPosition(0, -10);
         dialogBoxImg.setAlpha(220);
 
-        progressEmptyImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-        progressEmptyImg.setPosition(baroffset, 40);
-        progressLeftImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-        progressLeftImg.setPosition(baroffset, 40);
-        progressLeftImg.setVisible(false);
-        progressMidImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-        progressMidImg.setPosition(baroffset+8, 40);
-        progressMidImg.setTile(0);
-        progressLineImg.setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-        progressLineImg.setPosition(baroffset+8, 40);
-        progressLineImg.setVisible(false);
-        progressRightImg.setAlignment(ALIGN_H::RIGHT, ALIGN_V::MIDDLE);
-        progressRightImg.setPosition(-baroffset, 40);
-        progressRightImg.setVisible(false);
+        progressBar.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
+        progressBar.setPosition(0, 40);
 
         throbberImg.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
         throbberImg.setPosition(0, 40);
@@ -2056,11 +2004,7 @@ struct ProgressWindow
 
         if(type == 1)
         {
-            window.append(&progressEmptyImg);
-            window.append(&progressLeftImg);
-            window.append(&progressMidImg);
-            window.append(&progressLineImg);
-            window.append(&progressRightImg);
+            window.append(&progressBar);
         }
         else
         {
@@ -2072,24 +2016,7 @@ struct ProgressWindow
     {
         if(type == 1)
         {
-            int maxtile = (progressEmpty->getWidth()-16)/4;
-            float done = progressDone/(float)progressTotal;
-
-            if(done > 0.02)
-            {
-                progressLeftImg.setVisible(true);
-                tile = (maxtile+2)*(done-0.02);
-                if(tile > maxtile) tile = maxtile;
-                progressMidImg.setTile(tile);
-                progressLineImg.setPosition(baroffset+8 + tile*4, 40);
-                progressLineImg.setVisible(true);
-            }
-
-            if(tile == maxtile)
-            {
-                progressLineImg.setVisible(false);
-                progressRightImg.setVisible(true);
-            }
+            progressBar.setValue(progressDone/(float)progressTotal);
         }
         else
         {
@@ -2802,11 +2729,7 @@ static void ShowAudioProgressLive()
     audiobarProgressBtn->setVisible(true);
     audiobarProgressBtn->setState(STATE::DISABLED);
     audiobarProgressBtn->setAlpha(255);
-    audiobarProgressLeftImg->setVisible(true);
-    audiobarProgressMidImg->setVisible(true);
-    audiobarProgressMidImg->setTile(86);
-    audiobarProgressLineImg->setVisible(false);
-    audiobarProgressRightImg->setVisible(true);
+    audiobarProgressBar->setValue(1);
 }
 
 u16 numarray[8192];
@@ -3612,7 +3535,6 @@ static int LoadNewFile()
     {
         audiobarProgressBtn->setVisible(true);
         audiobarProgressBtn->setState(STATE::DEFAULT);
-        audiobarProgressMidImg->setVisible(true);
     }
     else if(wiiIsLive())
     {
@@ -3622,10 +3544,7 @@ static int LoadNewFile()
     {
         audiobarProgressBtn->setVisible(false);
         audiobarProgressBtn->setState(STATE::DISABLED);
-        audiobarProgressLeftImg->setVisible(false);
-        audiobarProgressMidImg->setVisible(false);
-        audiobarProgressLineImg->setVisible(false);
-        audiobarProgressRightImg->setVisible(false);
+        audiobarProgressBar->setValue(0);
     }
     isLoadingFile = false;
     return 2; // playing audio
@@ -3921,8 +3840,7 @@ static void MenuBrowse(int menu)
         {
             audiobarProgressBtn->setVisible(false);
             audiobarProgressBtn->setState(STATE::DISABLED);
-            audiobarProgressLeftImg->setVisible(false);
-            audiobarProgressMidImg->setVisible(false);
+            audiobarProgressBar->setValue(0);
         }
     }
 
@@ -4364,7 +4282,7 @@ static void MenuBrowse(int menu)
             else if(wiiIsLive())
             {
                 if(audiobarProgressBtn->getState() != STATE::DISABLED ||
-                    !audiobarProgressRightImg->isVisible())
+                    audiobarProgressBar->getValue() < 1)
                     ShowAudioProgressLive();
             }
             else
@@ -4373,10 +4291,7 @@ static void MenuBrowse(int menu)
                 {
                     audiobarProgressBtn->setState(STATE::DISABLED);
                     audiobarProgressBtn->setAlpha(128);
-                    audiobarProgressLeftImg->setVisible(false);
-                    audiobarProgressMidImg->setTile(0);
-                    audiobarProgressLineImg->setVisible(false);
-                    audiobarProgressRightImg->setVisible(false);
+                    audiobarProgressBar->setValue(0);
                 }
             }
         }
@@ -4386,10 +4301,7 @@ static void MenuBrowse(int menu)
             {
                 audiobarProgressBtn->setState(STATE::DISABLED);
                 audiobarProgressBtn->setAlpha(128);
-                audiobarProgressLeftImg->setVisible(false);
-                audiobarProgressMidImg->setTile(0);
-                audiobarProgressLineImg->setVisible(false);
-                audiobarProgressRightImg->setVisible(false);
+                audiobarProgressBar->setValue(0);
             }
         }
 
@@ -6980,53 +6892,7 @@ static void VideoProgressCallback(void *ptr)
         b->resetState();
     }
 
-    if(percent <= 0.02)
-    {
-        videobarProgressLeftImg->setVisible(false);
-        videobarProgressMidImg->setTile(0);
-        videobarProgressLineImg->setVisible(false);
-        videobarProgressRightImg->setVisible(false);
-    }
-    else if(percent >= 0.99)
-    {
-        videobarProgressLeftImg->setVisible(true);
-        videobarProgressMidImg->setTile(136);
-        videobarProgressLineImg->setVisible(false);
-        videobarProgressRightImg->setVisible(true);
-    }
-    else
-    {
-        int tile = 136*percent;
-        videobarProgressLeftImg->setVisible(true);
-        videobarProgressMidImg->setTile(tile);
-        videobarProgressLineImg->setPosition(8 + tile*4, 60);
-        videobarProgressLineImg->setVisible(true);
-        videobarProgressRightImg->setVisible(false);
-    }
-    char time[50] = { 0 };
-    char frames[32] = { 0 };
-    char mem[32] = { 0 };
-    char fps[32] = { 0 };
-    wiiGetTimeDisplay(time);
-    wiiGetDroppedFrames(frames);
-    wiiGetMemory(mem);
-    wiiGetFPS(fps);
-
-    if(time[0] == 0)
-        videobarTime->setText(NULL);
-    else
-        videobarTime->setText(time);
-
-    if(WiiSettings.debug == 2)
-        videobarDropped->setText(frames);
-    else if (WiiSettings.debug == 3) {
-        videobarDropped->setText(frames);
-        videobarMemory->setText(mem);
-    } else if (WiiSettings.debug == 4) {
-        videobarDropped->setText(frames);
-        videobarMemory->setText(mem);
-        videobarFPS->setText(fps);  // Also includes width/height/samplerate/channels
-    }
+    videobarProgressBar->setValue(percent);
 }
 
 static void VideoVolumeLevelCallback(void *ptr)
@@ -7049,31 +6915,7 @@ static void VideoVolumeLevelCallback(void *ptr)
         b->resetState();
     }
 
-    float percent = WiiSettings.volume/100.0;
-    int tile = 32*percent;
-
-    if(percent < 0.05)
-    {
-        videobarVolumeLevelBottomImg->setVisible(false);
-        videobarVolumeLevelLineImg->setVisible(false);
-        videobarVolumeLevelTopImg->setVisible(false);
-    }
-    else if(percent > 0.95)
-    {
-        videobarVolumeLevelBottomImg->setVisible(true);
-        videobarVolumeLevelLineImg->setVisible(false);
-        videobarVolumeLevelTopImg->setVisible(true);
-        tile = 32;
-    }
-    else
-    {
-        videobarVolumeLevelBottomImg->setVisible(true);
-        videobarVolumeLevelLineImg->setPosition(20, -90-tile*4);
-        videobarVolumeLevelLineImg->setVisible(true);
-        videobarVolumeLevelTopImg->setVisible(false);
-    }
-    videobarVolumeLevelMidImg->setScaleY(tile);
-    videobarVolumeLevelMidImg->setPosition(20, -90-tile*4 + (tile-1)*2);
+    videobarVolumeBar->setValue(WiiSettings.volume/100.0f);
 }
 
 bool VideoVolumeLevelBarVisible()
@@ -7091,10 +6933,6 @@ void HideVideoVolumeLevelBar()
 {
     videobarVolumeLevelBtn->setVisible(false);
     videobarVolumeLevelBtn->setState(STATE::DISABLED);
-    videobarVolumeLevelTopImg->setVisible(false);
-    videobarVolumeLevelMidImg->setScaleY(0);
-    videobarVolumeLevelLineImg->setVisible(false);
-    videobarVolumeLevelBottomImg->setVisible(false);
 }
 
 static void VideoVolumeCallback(void *ptr)
@@ -7709,37 +7547,7 @@ static void AudioProgressCallback(void *ptr)
         b->resetState();
     }
 
-    if(percent <= 0.01)
-    {
-        audiobarProgressLeftImg->setVisible(false);
-        audiobarProgressMidImg->setTile(0);
-        audiobarProgressLineImg->setVisible(false);
-        audiobarProgressRightImg->setVisible(false);
-    }
-    else if(percent <= 0.03)
-    {
-        audiobarProgressLeftImg->setVisible(true);
-        audiobarProgressMidImg->setTile(0);
-        audiobarProgressLineImg->setPosition(8, 60);
-        audiobarProgressLineImg->setVisible(true);
-        audiobarProgressRightImg->setVisible(false);
-    }
-    else if(percent >= 0.98)
-    {
-        audiobarProgressLeftImg->setVisible(true);
-        audiobarProgressMidImg->setTile(86);
-        audiobarProgressLineImg->setVisible(false);
-        audiobarProgressRightImg->setVisible(true);
-    }
-    else
-    {
-        audiobarProgressLeftImg->setVisible(true);
-        int tile = 86*percent;
-        audiobarProgressMidImg->setTile(tile);
-        audiobarProgressLineImg->setPosition(8 + tile*4, 60);
-        audiobarProgressLineImg->setVisible(true);
-        audiobarProgressRightImg->setVisible(false);
-    }
+    audiobarProgressBar->setValue(percent);
 }
 
 static void AudioVolumeLevelCallback(void *ptr)
@@ -7762,31 +7570,7 @@ static void AudioVolumeLevelCallback(void *ptr)
         b->resetState();
     }
 
-    float percent = WiiSettings.volume/100.0;
-    int tile = 32*percent;
-
-    if(percent < 0.05)
-    {
-        audiobarVolumeLevelBottomImg->setVisible(false);
-        audiobarVolumeLevelLineImg->setVisible(false);
-        audiobarVolumeLevelTopImg->setVisible(false);
-    }
-    else if(percent > 0.95)
-    {
-        audiobarVolumeLevelBottomImg->setVisible(true);
-        audiobarVolumeLevelLineImg->setVisible(false);
-        audiobarVolumeLevelTopImg->setVisible(true);
-        tile = 32;
-    }
-    else
-    {
-        audiobarVolumeLevelBottomImg->setVisible(true);
-        audiobarVolumeLevelLineImg->setPosition(320, -90-tile*4);
-        audiobarVolumeLevelLineImg->setVisible(true);
-        audiobarVolumeLevelTopImg->setVisible(false);
-    }
-    audiobarVolumeLevelMidImg->setScaleY(tile);
-    audiobarVolumeLevelMidImg->setPosition(320, -90-tile*4 + (tile-1)*2);
+    audiobarVolumeBar->setValue(WiiSettings.volume/100.0f);
 }
 
 static void ShowAudioVolumeLevelBar()
@@ -7799,10 +7583,6 @@ static void HideAudioVolumeLevelBar()
 {
     audiobarVolumeLevelBtn->setVisible(false);
     audiobarVolumeLevelBtn->setState(STATE::DISABLED);
-    audiobarVolumeLevelTopImg->setVisible(false);
-    audiobarVolumeLevelMidImg->setScaleY(0);
-    audiobarVolumeLevelLineImg->setVisible(false);
-    audiobarVolumeLevelBottomImg->setVisible(false);
 }
 
 static void AudioVolumeCallback(void *ptr)
@@ -8115,20 +7895,6 @@ static void SetupGui()
 
     // images
     throbber = new GuiImageData(throbber_png);
-    progressLeft = new GuiImageData(progressbar_left_png);
-    progressMid = new GuiImageData(progressbar_mid_png);
-    // The right end is the left end mirrored, and the volume bar is the
-    // progress bar turned upright
-    progressRight = new GuiImageData(progressbar_left_png);
-    // One image holds the two ends of an empty bar, at any length
-    progressEmpty = new GuiImageData(progressbar_empty_png);
-    progressLongEmpty = new GuiImageData(progressbar_empty_png);
-    progressLine = new GuiImageData(progressbar_line_png);
-    volumeTop = new GuiImageData(progressbar_left_png);
-    volumeMid = new GuiImageData(progressbar_mid_png);
-    volumeBottom = new GuiImageData(progressbar_left_png);
-    volumeEmpty = new GuiImageData(volume_empty_png);
-    volumeLine = new GuiImageData(progressbar_line_png);
 
     // The dialog button's image holds its two round ends and a short middle.
     // The plain button is the highlighted one drawn darker
@@ -8139,9 +7905,6 @@ static void SetupGui()
     disabled = new GuiImage(768,screenheight,(PixelColor){0, 0, 0, 100});
     if(screenwidth > 640)
         disabled->setScaleX(1.112f);
-    actionbarLeft = new GuiImageData(actionbar_left_png);
-    actionbarMid = new GuiImageData(actionbar_mid_png);
-    actionbarRight = new GuiImageData(actionbar_left_png);
     actionbarBackward = new GuiImageData(actionbar_backward_png);
     actionbarPause = new GuiImageData(actionbar_pause_png);
     actionbarStop = new GuiImageData(actionbar_stop_png);
@@ -8160,26 +7923,10 @@ static void SetupGui()
 
     // video bar
 
-    videobarLeftImg = new GuiImage(actionbarLeft);
-    videobarMidImg = new GuiImage(actionbarMid);
-    videobarMidImg->setPosition(40, 0);
-    videobarMidImg->setTile(24); // 20x24 = 480
-    videobarRightImg = new GuiImage(actionbarRight);
-    videobarRightImg->setPosition(520, 0);
+    videobarPill = new GuiShape;
+    SetBarPill(*videobarPill, 560);
 
-    videobarProgressImg = new GuiImage(progressLongEmpty);
-    videobarProgressLeftImg = new GuiImage(progressLeft);
-    videobarProgressLeftImg->setPosition(0, 60);
-    videobarProgressLeftImg->setVisible(false);
-    videobarProgressMidImg = new GuiImage(progressMid);
-    videobarProgressMidImg->setPosition(8, 60);
-    videobarProgressMidImg->setTile(0);
-    videobarProgressLineImg = new GuiImage(progressLine);
-    videobarProgressLineImg->setPosition(8, 60);
-    videobarProgressRightImg = new GuiImage(progressRight);
-    videobarProgressRightImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
-    videobarProgressRightImg->setPosition(0, 60);
-    videobarProgressRightImg->setVisible(false);
+    videobarProgressBar = new GuiBar(560);
     videobarVolumeImg = new GuiImage(actionbarVolume);
     videobarVolumeImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     videobarBackwardImg = new GuiImage(actionbarBackward);
@@ -8187,42 +7934,27 @@ static void SetupGui()
     videobarPauseImg = new GuiImage(actionbarPause);
     videobarPauseImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     videobarForwardImg = new GuiImage(actionbarForward);
+    videobarForwardImg->setAngle(180);
     videobarForwardImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     videobarStopImg = new GuiImage(actionbarStop);
     videobarStopImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
 
-    videobarVolumeLevelImg = new GuiImage(volumeEmpty);
-    videobarVolumeLevelImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-    videobarVolumeLevelTopImg = new GuiImage(volumeTop);
-    videobarVolumeLevelTopImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
-    videobarVolumeLevelTopImg->setPosition(20, -220);
-    videobarVolumeLevelTopImg->setVisible(false);
-    videobarVolumeLevelMidImg = new GuiImage(volumeMid);
-    videobarVolumeLevelMidImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
-    videobarVolumeLevelMidImg->setScaleY(0);
-    videobarVolumeLevelLineImg = new GuiImage(volumeLine);
-    videobarVolumeLevelLineImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
-    videobarVolumeLevelLineImg->setPosition(20, 0);
-    videobarVolumeLevelLineImg->setVisible(false);
-    videobarVolumeLevelBottomImg = new GuiImage(volumeBottom);
-    videobarVolumeLevelBottomImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
-    videobarVolumeLevelBottomImg->setPosition(20, -90);
-    videobarVolumeLevelBottomImg->setVisible(false);
+    videobarVolumeBar = new GuiBar(140, true);
 
     videobarVolumeTip = new GuiTooltip("Volume");
     videobarBackwardTip = new GuiTooltip("Skip Backward");
     videobarPauseTip = new GuiTooltip("Pause");
     videobarForwardTip = new GuiTooltip("Skip Forward");
 
-    videobarProgressBtn = new GuiButton(videobarProgressImg->getWidth(), videobarProgressImg->getHeight());
-    videobarProgressBtn->setImage(videobarProgressImg);
+    videobarProgressBtn = new GuiButton(videobarProgressBar->getWidth(), videobarProgressBar->getHeight());
+    videobarProgressBtn->setImage(videobarProgressBar);
     videobarProgressBtn->setPosition(0, 60);
     videobarProgressBtn->setTrigger(trigA);
     videobarProgressBtn->setSelectable(false);
     videobarProgressBtn->setUpdateCallback(VideoProgressCallback);
 
-    videobarVolumeLevelBtn = new GuiButton(videobarVolumeLevelImg->getWidth(), videobarVolumeLevelImg->getHeight());
-    videobarVolumeLevelBtn->setImage(videobarVolumeLevelImg);
+    videobarVolumeLevelBtn = new GuiButton(videobarVolumeBar->getWidth(), videobarVolumeBar->getHeight());
+    videobarVolumeLevelBtn->setImage(videobarVolumeBar);
     videobarVolumeLevelBtn->setPosition(20, -90);
     videobarVolumeLevelBtn->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     videobarVolumeLevelBtn->setTrigger(trigA);
@@ -8334,20 +8066,10 @@ static void SetupGui()
 
     videobar = new GuiWindow(560, 80);
 
-    videobar->append(videobarLeftImg);
-    videobar->append(videobarMidImg);
-    videobar->append(videobarRightImg);
+    videobar->append(videobarPill);
     videobar->append(videobarProgressBtn);
-    videobar->append(videobarProgressLeftImg);
-    videobar->append(videobarProgressMidImg);
-    videobar->append(videobarProgressLineImg);
-    videobar->append(videobarProgressRightImg);
     videobar->append(videobarVolumeBtn);
     videobar->append(videobarVolumeLevelBtn);
-    videobar->append(videobarVolumeLevelTopImg);
-    videobar->append(videobarVolumeLevelMidImg);
-    videobar->append(videobarVolumeLevelLineImg);
-    videobar->append(videobarVolumeLevelBottomImg);
     videobar->append(videobarSettingsBtn);
     videobar->append(videobarStopBtn);
     videobar->append(videobarBackwardBtn);
@@ -8364,27 +8086,10 @@ static void SetupGui()
 
     // audio bar
 
-    audiobarLeftImg = new GuiImage(actionbarLeft);
-    audiobarMidImg = new GuiImage(actionbarMid);
-    audiobarMidImg->setPosition(40, 0);
-    audiobarMidImg->setTile(14); // 20x14 = 280
-    audiobarRightImg = new GuiImage(actionbarRight);
-    audiobarRightImg->setPosition(320, 0);
+    audiobarPill = new GuiShape;
+    SetBarPill(*audiobarPill, 360);
 
-    audiobarProgressImg = new GuiImage(progressEmpty);
-    audiobarProgressLeftImg = new GuiImage(progressLeft);
-    audiobarProgressLeftImg->setPosition(0, 60);
-    audiobarProgressLeftImg->setVisible(false);
-    audiobarProgressMidImg = new GuiImage(progressMid);
-    audiobarProgressMidImg->setPosition(8, 60);
-    audiobarProgressMidImg->setTile(0);
-    audiobarProgressLineImg = new GuiImage(progressLine);
-    audiobarProgressLineImg->setPosition(12, 60);
-    audiobarProgressLineImg->setVisible(false);
-    audiobarProgressRightImg = new GuiImage(progressRight);
-    audiobarProgressRightImg->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
-    audiobarProgressRightImg->setPosition(0, 60);
-    audiobarProgressRightImg->setVisible(false);
+    audiobarProgressBar = new GuiBar(360);
     audiobarPlaylistImg = new GuiImage(actionbarPlaylist);
     audiobarPlaylistImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     audiobarBackwardImg = new GuiImage(actionbarBackward);
@@ -8392,28 +8097,13 @@ static void SetupGui()
     audiobarPauseImg = new GuiImage(actionbarPlay);
     audiobarPauseImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     audiobarForwardImg = new GuiImage(actionbarForward);
+    audiobarForwardImg->setAngle(180);
     audiobarForwardImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     audiobarModeImg = new GuiImage;
     audiobarModeImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     audiobarVolumeImg = new GuiImage(actionbarVolume);
     audiobarVolumeImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-    audiobarVolumeLevelImg = new GuiImage(volumeEmpty);
-    audiobarVolumeLevelImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-    audiobarVolumeLevelTopImg = new GuiImage(volumeTop);
-    audiobarVolumeLevelTopImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
-    audiobarVolumeLevelTopImg->setPosition(320, -220);
-    audiobarVolumeLevelTopImg->setVisible(false);
-    audiobarVolumeLevelMidImg = new GuiImage(volumeMid);
-    audiobarVolumeLevelMidImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
-    audiobarVolumeLevelMidImg->setScaleY(0);
-    audiobarVolumeLevelLineImg = new GuiImage(volumeLine);
-    audiobarVolumeLevelLineImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
-    audiobarVolumeLevelLineImg->setPosition(320, 0);
-    audiobarVolumeLevelLineImg->setVisible(false);
-    audiobarVolumeLevelBottomImg = new GuiImage(volumeBottom);
-    audiobarVolumeLevelBottomImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
-    audiobarVolumeLevelBottomImg->setPosition(320, -90);
-    audiobarVolumeLevelBottomImg->setVisible(false);
+    audiobarVolumeBar = new GuiBar(140, true);
 
     audiobarPlaylistTip = new GuiTooltip("Playlist");
     audiobarBackwardTip = new GuiTooltip("Restart");
@@ -8424,8 +8114,8 @@ static void SetupGui()
 
     UpdateAudiobarModeBtn();
 
-    audiobarProgressBtn = new GuiButton(audiobarProgressImg->getWidth(), audiobarProgressImg->getHeight());
-    audiobarProgressBtn->setImage(audiobarProgressImg);
+    audiobarProgressBtn = new GuiButton(audiobarProgressBar->getWidth(), audiobarProgressBar->getHeight());
+    audiobarProgressBtn->setImage(audiobarProgressBar);
     audiobarProgressBtn->setPosition(0, 60);
     audiobarProgressBtn->setTrigger(trigA);
     audiobarProgressBtn->setSelectable(false);
@@ -8477,8 +8167,8 @@ static void SetupGui()
     audiobarModeBtn->setTrigger(trigA);
     audiobarModeBtn->setEffectGrow();
 
-    audiobarVolumeLevelBtn = new GuiButton(audiobarVolumeLevelImg->getWidth(), audiobarVolumeLevelImg->getHeight());
-    audiobarVolumeLevelBtn->setImage(audiobarVolumeLevelImg);
+    audiobarVolumeLevelBtn = new GuiButton(audiobarVolumeBar->getWidth(), audiobarVolumeBar->getHeight());
+    audiobarVolumeLevelBtn->setImage(audiobarVolumeBar);
     audiobarVolumeLevelBtn->setPosition(320, -90);
     audiobarVolumeLevelBtn->setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     audiobarVolumeLevelBtn->setTrigger(trigA);
@@ -8521,14 +8211,8 @@ static void SetupGui()
     audiobar2 = new GuiWindow(360, 80);
     audiobar2->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
 
-    audiobar2->append(audiobarLeftImg);
-    audiobar2->append(audiobarMidImg);
-    audiobar2->append(audiobarRightImg);
+    audiobar2->append(audiobarPill);
     audiobar2->append(audiobarProgressBtn);
-    audiobar2->append(audiobarProgressLeftImg);
-    audiobar2->append(audiobarProgressMidImg);
-    audiobar2->append(audiobarProgressLineImg);
-    audiobar2->append(audiobarProgressRightImg);
     audiobar2->append(audiobarPlaylistBtn);
     audiobar2->append(audiobarBackwardBtn);
     audiobar2->append(audiobarPauseBtn);
@@ -8536,10 +8220,6 @@ static void SetupGui()
     audiobar2->append(audiobarModeBtn);
     audiobar2->append(audiobarVolumeBtn);
     audiobar2->append(audiobarVolumeLevelBtn);
-    audiobar2->append(audiobarVolumeLevelTopImg);
-    audiobar2->append(audiobarVolumeLevelMidImg);
-    audiobar2->append(audiobarVolumeLevelLineImg);
-    audiobar2->append(audiobarVolumeLevelBottomImg);
 
     audiobar = new GuiWindow(screenwidth-90, 80);
     audiobar->setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);

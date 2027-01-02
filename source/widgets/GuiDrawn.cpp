@@ -139,6 +139,80 @@ void GuiDrawn::draw()
     updateEffects();
 }
 
+GuiBar::GuiBar(int length, bool up) : upright(up), value(0)
+{
+    width = up ? 16 : length;
+    height = up ? length : 16;
+}
+
+void GuiBar::setValue(float v)
+{
+    value = v < 0 ? 0 : (v > 1 ? 1 : v);
+}
+
+// Shapes with their top left corner at 0,0
+void GuiBar::build(GuiMesh &mesh) const
+{
+    // lit from above, or from the left when upright
+    const float angle = upright ? 0 : 90;
+
+    mesh.addRoundRect(GuiRect(0, 0, width, height), GuiCorners(8),
+        GuiFill::linear((PixelColor){250, 250, 250, 255}, (PixelColor){153, 153, 153, 255}, angle));
+
+    const float length = value * (upright ? height : width);
+    if (length <= 0)
+        return;
+
+    const GuiFill blue = GuiFill::linear((PixelColor){120, 180, 214, 255}, (PixelColor){20, 70, 100, 255}, angle);
+    const bool full = value >= 1;
+    const float end = length < 8 ? length : 8; // the corners of a short fill
+
+    if (upright) {
+        GuiCorners corners(full ? end : 0);
+        corners.bl = corners.br = end;
+        mesh.addRoundRect(GuiRect(0, height - length, width, length), corners, blue);
+        if (!full)
+            mesh.addRect(GuiRect(0, height - length, width, 1), Solid(0, 0, 0, 110), false);
+    }
+    else {
+        GuiCorners corners(full ? end : 0);
+        corners.tl = corners.bl = end;
+        mesh.addRoundRect(GuiRect(0, 0, length, height), corners, blue);
+        if (!full)
+            mesh.addRect(GuiRect(length - 1, 0, 1, height), Solid(0, 0, 0, 110), false);
+    }
+}
+
+void GuiBar::draw()
+{
+    const int alpha = getAlpha();
+    if (!isVisible() || alpha == 0)
+        return;
+
+    const float scale = platform->getVideo()->getUIScale();
+    GuiMesh mesh(scale > 0 ? 1.0f / scale : 1.0f);
+    build(mesh);
+
+    const float x = getLeft(), y = getTop();
+    scratch = mesh.vertices();
+    for (size_t i = 0; i < scratch.size(); i++) {
+        scratch[i].x += x;
+        scratch[i].y += y;
+        scratch[i].c.a = (scratch[i].c.a * alpha + 127) / 255;
+    }
+    if (!scratch.empty())
+        platform->getVideo()->getImageRenderer()->drawMesh(scratch.data(), scratch.size());
+    updateEffects();
+}
+
+void SetBarPill(GuiShape &pill, int width)
+{
+    pill.setSize(width, 47);
+    pill.setPosition(0, 1);
+    pill.setCapsule();
+    pill.setPaint(GuiPaint().gradient((PixelColor){31, 31, 31, 255}, (PixelColor){3, 3, 3, 255}, 90));
+}
+
 void SetScrollTrack(GuiShape &track, int listHeight)
 {
     track.setSize(30, listHeight - 73);

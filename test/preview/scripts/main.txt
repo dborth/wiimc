@@ -1,5 +1,5 @@
 # The device list, a folder of videos and the selection moving down, then
-# music with a song playing
+# music with a song playing and the volume slider open
 wait 120
 snap devices
 click 150 104
@@ -22,3 +22,6 @@ wait 60
 click 150 170
 wait 90
 snap playing
+click 564 393
+wait 60
+snap volume

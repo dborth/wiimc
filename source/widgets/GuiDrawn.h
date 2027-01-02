@@ -38,5 +38,26 @@ class GuiDrawn : public GuiElement
         std::vector<MeshVertex> scratch;
 };
 
+// A progress bar, or a volume bar when upright. It fills from the left, or
+// from the bottom.
+class GuiBar : public GuiElement
+{
+    public:
+        GuiBar(int length, bool upright = false);
+        void setValue(float v); // 0 to 1
+        float getValue() const { return value; }
+        void draw() override;
+
+    private:
+        void build(GuiMesh &mesh) const;
+
+        bool upright;
+        float value;
+        std::vector<MeshVertex> scratch;
+};
+
+// The dark capsule behind the playback buttons
+void SetBarPill(GuiShape &pill, int width);
+
 // The dark track a scrollbar's box slides in
 void SetScrollTrack(GuiShape &track, int listHeight);

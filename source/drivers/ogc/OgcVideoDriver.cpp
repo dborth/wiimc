@@ -610,6 +610,15 @@ void OgcVideoDriver::init(int canvasHeight, DisplayAspect aspect)
 
 	GXRModeObj *rmode = findVideoMode();
 
+#ifdef HW_RVL
+	// vWii widescreen patch by tueidj: on a Wii U set to 16:9, the picture
+	// fills the screen's width
+	if (widescreen && (*(u32*)(0xCD8005A0) >> 16) == 0xCAFE) // Wii U
+	{
+		write32(0xd8006a0, 0x30000004), mask32(0xd8006a8, 0, 2);
+	}
+#endif
+
 	// stays black until the first few menu frames are drawn, which keeps
 	// garbage off the screen when a channel loads the app
 	blankFrames(4);

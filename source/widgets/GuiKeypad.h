@@ -29,17 +29,15 @@ class GuiKeypad : public GuiWindow
     protected:
         u32 kptextmaxlen;
         GuiText * kpText;
-        GuiImage * keyTextboxImg;
+        GuiShape * keyTextboxImg;
         GuiText * keyBackText;
-        GuiImage * keyBackImg;
-        GuiImage * keyBackOverImg;
+        GuiShape * keyBackImg;
+        GuiShape * keyBackOverImg;
         GuiButton * keyBack;
         GuiButton * keyBtn[4][3];
-        GuiImage * keyImg[4][3];
-        GuiImage * keyImgOver[4][3];
+        GuiShape * keyImg[4][3];
+        GuiShape * keyImgOver[4][3];
         GuiText * keyTxt[4][3];
-        GuiImageData * key;
-        GuiImageData * keyOver;
         GuiTrigger * trigA;
         char keys[4][3];
 };

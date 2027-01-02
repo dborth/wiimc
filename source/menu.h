@@ -62,8 +62,6 @@ bool BufferingStatusSet();
 #endif
 
 
-extern GuiImageData *btnOutline;
-extern GuiImageData *btnOutlineOver;
 extern int menuCurrent;
 extern bool menuMode;
 extern bool nowPlayingSet;

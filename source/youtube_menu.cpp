@@ -287,9 +287,11 @@ static bool SearchKeyboard(char *query)
     trigA.setSimpleTrigger(-1, INPUT_BTN_A);
 
     GuiText okBtnTxt("Search", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage okBtnImg(btnOutline);
-    GuiImage okBtnImgOver(btnOutlineOver);
-    GuiButton okBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape okBtnImg;
+    SetDialogButton(okBtnImg, false);
+    GuiShape okBtnImgOver;
+    SetDialogButton(okBtnImgOver, true);
+    GuiButton okBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     okBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     okBtn.setPosition(25, -25);
     okBtn.setLabel(&okBtnTxt);
@@ -299,9 +301,11 @@ static bool SearchKeyboard(char *query)
     okBtn.setEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(btnOutline);
-    GuiImage cancelBtnImgOver(btnOutlineOver);
-    GuiButton cancelBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape cancelBtnImg;
+    SetDialogButton(cancelBtnImg, false);
+    GuiShape cancelBtnImgOver;
+    SetDialogButton(cancelBtnImgOver, true);
+    GuiButton cancelBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     cancelBtn.setAlignment(ALIGN_H::RIGHT, ALIGN_V::BOTTOM);
     cancelBtn.setPosition(-25, -25);
     cancelBtn.setLabel(&cancelBtnTxt);

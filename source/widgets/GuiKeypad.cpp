@@ -50,27 +50,28 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
     };
     memcpy(keys, thekeys, sizeof(thekeys));
 
-    // every key and the text box are the one key image, stretched to size
-    key = new GuiImageData(keyboard_key_png);
-    keyOver = new GuiImageData(keyboard_key_over_png);
 
-    keyTextboxImg = new GuiImage(key);
+    keyTextboxImg = new GuiShape;
+    SetKeyShape(*keyTextboxImg, 400, false);
     keyTextboxImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     keyTextboxImg->setPosition(0, 0);
     this->append(keyTextboxImg);
 
     kpText = new GuiText(GetDisplayText(kptextstr), 20, (PixelColor){255, 255, 255, 0xff});
     kpText->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
-    kpText->setPosition(0, 13);
+    kpText->setStyle(GUI_TEXT_JUSTIFY_CENTER | GUI_TEXT_ALIGN_MIDDLE);
+    kpText->setPosition(0, 17);
     this->append(kpText);
 
     trigA = new GuiTrigger;
     trigA->setSimpleTrigger(-1, INPUT_BTN_A);
 
-    keyBackImg = new GuiImage(key);
-    keyBackOverImg = new GuiImage(keyOver);
+    keyBackImg = new GuiShape;
+    SetKeyShape(*keyBackImg, 80, false);
+    keyBackOverImg = new GuiShape;
+    SetKeyShape(*keyBackOverImg, 80, true);
     keyBackText = new GuiText("Back", 20, (PixelColor){255, 255, 255, 0xff});
-    keyBack = new GuiButton(80, key->getHeight());
+    keyBack = new GuiButton(80, KEY_SIZE);
     keyBack->setImage(keyBackImg);
     keyBack->setImageOver(keyBackOverImg);
     keyBack->setLabel(keyBackText);
@@ -88,12 +89,12 @@ GuiKeypad::GuiKeypad(char * t, u32 max)
             if(keys[i][j] != '\0')
             {
                 txt[0] = keys[i][j];
-                keyImg[i][j] = new GuiImage(key);
-                keyImgOver[i][j] = new GuiImage(keyOver);
+                keyImg[i][j] = new GuiShape;
+                SetKeyShape(*keyImg[i][j], KEY_SIZE, false);
+                keyImgOver[i][j] = new GuiShape;
+                SetKeyShape(*keyImgOver[i][j], KEY_SIZE, true);
                 keyTxt[i][j] = new GuiText(txt, 20, (PixelColor){255, 255, 255, 0xff});
-                keyTxt[i][j]->setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
-                keyTxt[i][j]->setPosition(0, -10);
-                keyBtn[i][j] = new GuiButton(key->getWidth(), key->getHeight());
+                keyBtn[i][j] = new GuiButton(KEY_SIZE, KEY_SIZE);
                 keyBtn[i][j]->setImage(keyImg[i][j]);
                 keyBtn[i][j]->setImageOver(keyImgOver[i][j]);
                 keyBtn[i][j]->setTrigger(trigA);
@@ -121,8 +122,6 @@ GuiKeypad::~GuiKeypad()
     delete keyBackImg;
     delete keyBackOverImg;
     delete keyBack;
-    delete key;
-    delete keyOver;
     delete trigA;
 
     for(int i=0; i<4; i++)

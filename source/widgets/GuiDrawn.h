@@ -56,6 +56,16 @@ class GuiBar : public GuiElement
         std::vector<MeshVertex> scratch;
 };
 
+#define DIALOG_BUTTON_WIDTH 232
+#define DIALOG_BUTTON_HEIGHT 44
+#define KEY_SIZE 40
+
+// The box behind a dialog, 556 wide; a button in it; and a key or text box
+// of the on-screen keyboard. lit is the highlighted look.
+void SetDialogBox(GuiShape &box, int height);
+void SetDialogButton(GuiShape &button, bool lit);
+void SetKeyShape(GuiShape &key, int width, bool lit);
+
 // The dark capsule behind the playback buttons
 void SetBarPill(GuiShape &pill, int width);
 

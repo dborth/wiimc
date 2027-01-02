@@ -50,17 +50,12 @@ static const struct
  */
 GuiButton * GuiKeyboard::newKey(int w, const char * label, int x, int row, int k)
 {
-    keyImg[k] = new GuiImage(key);
-    keyImgOver[k] = new GuiImage(keyOver);
-    if(w != key->getWidth())
-    {
-        keyImg[k]->setScaleX((float)w / key->getWidth());
-        keyImgOver[k]->setScaleX((float)w / key->getWidth());
-        keyImg[k]->setPosition((w - key->getWidth()) / 2, 0);
-        keyImgOver[k]->setPosition((w - key->getWidth()) / 2, 0);
-    }
+    keyImg[k] = new GuiShape;
+    SetKeyShape(*keyImg[k], w, false);
+    keyImgOver[k] = new GuiShape;
+    SetKeyShape(*keyImgOver[k], w, true);
     keyTxt[k] = label ? new GuiText(label, 20, (PixelColor){255, 255, 255, 0xff}) : NULL;
-    keyBtn[k] = new GuiButton(w, key->getHeight());
+    keyBtn[k] = new GuiButton(w, KEY_SIZE);
     keyBtn[k]->setImage(keyImg[k]);
     keyBtn[k]->setImageOver(keyImgOver[k]);
     if(label)
@@ -101,12 +96,10 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
     cursorMoved = gettime();
     textChanged = true;
 
-    // every key and the text box are the one key image, stretched to size
-    key = new GuiImageData(keyboard_key_png);
-    keyOver = new GuiImageData(keyboard_key_over_png);
     keyArrow = new GuiImageData(keyboard_arrow_png);
 
-    keyTextboxImg = new GuiImage(key);
+    keyTextboxImg = new GuiShape;
+    SetKeyShape(*keyTextboxImg, 400, false);
     keyTextboxImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     keyTextboxImg->setPosition(0, 0);
     this->append(keyTextboxImg);
@@ -169,8 +162,6 @@ GuiKeyboard::GuiKeyboard(char * t, u32 max)
             keys[k].chShift = keyRows[r].chShift[j];
             txt[0] = keys[k].ch;
             add(40, txt, keyRows[r].x + j*42, i, k);
-            keyTxt[k]->setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
-            keyTxt[k]->setPosition(0, -10);
         }
     }
 
@@ -213,8 +204,6 @@ GuiKeyboard::~GuiKeyboard()
         delete keyBtn[k];
     }
 
-    delete key;
-    delete keyOver;
     delete keyArrow;
     delete trigA;
 }

@@ -78,11 +78,8 @@ extern char lavc_missing_video_feature[];
 
 // frequently used objects
 
-GuiImageData *btnOutline = NULL; // the button in the dialogs, plain
-GuiImageData *btnOutlineOver = NULL; // and highlighted
 static GuiImageData *pointer = NULL;
 static GuiImageData *throbber = NULL;
-static GuiImage *disabled = NULL;
 static GuiTrigger *trigA = NULL;
 static GuiTrigger *trigHeldA = NULL;
 static GuiTrigger *trigB = NULL;
@@ -1828,8 +1825,8 @@ WindowPrompt(const char *title, const char *msg, const char *btn1Label, const ch
     GuiWindow promptWindow(556,244);
     promptWindow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
     promptWindow.setPosition(0, -10);
-    GuiImageData dialogBox(dialogue_box_png);
-    GuiImage dialogBoxImg(&dialogBox);
+    GuiShape dialogBoxImg;
+    SetDialogBox(dialogBoxImg, 244);
     dialogBoxImg.setAlpha(220);
 
     GuiText titleTxt(title, 28, (PixelColor){255, 255, 255, 255});
@@ -1842,9 +1839,11 @@ WindowPrompt(const char *title, const char *msg, const char *btn1Label, const ch
     msgTxt.setWrap(true, 430);
 
     GuiText btn1Txt(btn1Label, 20, (PixelColor){255, 255, 255, 255});
-    GuiImage btn1Img(btnOutline);
-    GuiImage btn1ImgOver(btnOutlineOver);
-    GuiButton btn1(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape btn1Img;
+    SetDialogButton(btn1Img, false);
+    GuiShape btn1ImgOver;
+    SetDialogButton(btn1ImgOver, true);
+    GuiButton btn1(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
 
     if(btn2Label)
     {
@@ -1865,9 +1864,11 @@ WindowPrompt(const char *title, const char *msg, const char *btn1Label, const ch
     btn1.setEffectGrow();
 
     GuiText btn2Txt(btn2Label, 20, (PixelColor){255, 255, 255, 255});
-    GuiImage btn2Img(btnOutline);
-    GuiImage btn2ImgOver(btnOutlineOver);
-    GuiButton btn2(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape btn2Img;
+    SetDialogButton(btn2Img, false);
+    GuiShape btn2ImgOver;
+    SetDialogButton(btn2ImgOver, true);
+    GuiButton btn2(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     btn2.setAlignment(ALIGN_H::RIGHT, ALIGN_V::BOTTOM);
     btn2.setPosition(-20, -40);
     btn2.setLabel(&btn2Txt);
@@ -1888,11 +1889,7 @@ WindowPrompt(const char *title, const char *msg, const char *btn1Label, const ch
     promptWindow.setEffect(EFFECT::FADE, 50);
     CancelAction();
 
-    bool isDisabled = mainWindow->find(disabled);
-
     mainWindow->setState(STATE::DISABLED);
-    if(!isDisabled)
-        mainWindow->append(disabled);
     mainWindow->append(&promptWindow);
 
     while(choice == -1)
@@ -1922,8 +1919,6 @@ WindowPrompt(const char *title, const char *msg, const char *btn1Label, const ch
     promptWindow.setEffect(EFFECT::FADE, -50);
     while(promptWindow.getEffect() > 0 && !guiShutdown) GuiFrame();
     mainWindow->remove(&promptWindow);
-    if(!isDisabled)
-        mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
     return choice;
 }
@@ -1942,33 +1937,32 @@ struct ProgressWindow
 {
     int type; // as showProgress
     u32 serial; // as progressSerial
-        GuiImageData dialogBox;
-    GuiImage dialogBoxImg;
+    GuiShape dialogBoxImg;
     GuiBar progressBar;
     GuiImage throbberImg;
     GuiText titleTxt, msgTxt, cancelBtnTxt;
-    GuiImage cancelBtnImg, cancelBtnImgOver;
+    GuiShape cancelBtnImg, cancelBtnImgOver;
     GuiButton cancelBtn;
     GuiWindow window;
 
     GuiWindow *host; // the window it was opened over
     STATE oldState;
-    bool wasDisabled;
 
     ProgressWindow(int t) :
         type(t), serial(progressSerial),
-        dialogBox(dialogue_box_png), dialogBoxImg(&dialogBox),
         progressBar(240), throbberImg(throbber),
         titleTxt(progressTitle, 28, (PixelColor){255, 255, 255, 255}),
         msgTxt(progressMsg, 20, (PixelColor){255, 255, 255, 255}),
         cancelBtnTxt("Cancel", 20, (PixelColor){255, 255, 255, 255}),
-        cancelBtnImg(btnOutline), cancelBtnImgOver(btnOutlineOver),
-        cancelBtn(btnOutline->getWidth(), btnOutline->getHeight()),
-        window(556, 244), host(NULL), oldState(STATE::DEFAULT), wasDisabled(false)
+        cancelBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT),
+        window(556, 244), host(NULL), oldState(STATE::DEFAULT)
     {
         window.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
         window.setPosition(0, -10);
+        SetDialogBox(dialogBoxImg, 244);
         dialogBoxImg.setAlpha(220);
+        SetDialogButton(cancelBtnImg, false);
+        SetDialogButton(cancelBtnImgOver, true);
 
         progressBar.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
         progressBar.setPosition(0, 40);
@@ -2034,10 +2028,7 @@ static void OpenProgressWindow(int type)
 
     p->host = mainWindow;
     p->oldState = mainWindow->getState();
-    p->wasDisabled = mainWindow->find(disabled);
     mainWindow->setState(STATE::DISABLED);
-    if(!p->wasDisabled)
-        mainWindow->append(disabled);
     mainWindow->append(&p->window);
     progressWindow = p;
 }
@@ -2051,8 +2042,6 @@ static void CloseProgressWindow()
 
     progressWindow = NULL;
     p->host->remove(&p->window);
-    if(!p->wasDisabled)
-        p->host->remove(disabled);
     p->host->setState(p->oldState);
     delete p;
 }
@@ -2254,9 +2243,11 @@ bool OnScreenKeyboard(char *var, u32 maxlen)
     GuiKeyboard keyboard(var, maxlen);
 
     GuiText okBtnTxt("OK", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage okBtnImg(btnOutline);
-    GuiImage okBtnImgOver(btnOutlineOver);
-    GuiButton okBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape okBtnImg;
+    SetDialogButton(okBtnImg, false);
+    GuiShape okBtnImgOver;
+    SetDialogButton(okBtnImgOver, true);
+    GuiButton okBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
 
     okBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     okBtn.setPosition(25, -25);
@@ -2268,9 +2259,11 @@ bool OnScreenKeyboard(char *var, u32 maxlen)
     okBtn.setEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(btnOutline);
-    GuiImage cancelBtnImgOver(btnOutlineOver);
-    GuiButton cancelBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape cancelBtnImg;
+    SetDialogButton(cancelBtnImg, false);
+    GuiShape cancelBtnImgOver;
+    SetDialogButton(cancelBtnImgOver, true);
+    GuiButton cancelBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     cancelBtn.setAlignment(ALIGN_H::RIGHT, ALIGN_V::BOTTOM);
     cancelBtn.setPosition(-25, -25);
     cancelBtn.setLabel(&cancelBtnTxt);
@@ -2283,7 +2276,6 @@ bool OnScreenKeyboard(char *var, u32 maxlen)
     keyboard.append(&cancelBtn);
 
     mainWindow->setState(STATE::DISABLED);
-    mainWindow->append(disabled);
     mainWindow->append(&keyboard);
 
     while(save == -1)
@@ -2303,7 +2295,6 @@ bool OnScreenKeyboard(char *var, u32 maxlen)
         snprintf(var, maxlen+1, "%s", keyboard.kbtextstr);
 
     mainWindow->remove(&keyboard);
-    mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
 
     return save;
@@ -2319,9 +2310,11 @@ bool OnScreenKeypad(char *var, u32 maxlen, bool enableNegative = false)
         keypad.enableNegative();
 
     GuiText okBtnTxt("OK", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage okBtnImg(btnOutline);
-    GuiImage okBtnImgOver(btnOutlineOver);
-    GuiButton okBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape okBtnImg;
+    SetDialogButton(okBtnImg, false);
+    GuiShape okBtnImgOver;
+    SetDialogButton(okBtnImgOver, true);
+    GuiButton okBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
 
     okBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     okBtn.setPosition(25, -25);
@@ -2333,9 +2326,11 @@ bool OnScreenKeypad(char *var, u32 maxlen, bool enableNegative = false)
     okBtn.setEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(btnOutline);
-    GuiImage cancelBtnImgOver(btnOutlineOver);
-    GuiButton cancelBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape cancelBtnImg;
+    SetDialogButton(cancelBtnImg, false);
+    GuiShape cancelBtnImgOver;
+    SetDialogButton(cancelBtnImgOver, true);
+    GuiButton cancelBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     cancelBtn.setAlignment(ALIGN_H::RIGHT, ALIGN_V::BOTTOM);
     cancelBtn.setPosition(-25, -25);
     cancelBtn.setLabel(&cancelBtnTxt);
@@ -2348,7 +2343,6 @@ bool OnScreenKeypad(char *var, u32 maxlen, bool enableNegative = false)
     keypad.append(&cancelBtn);
 
     mainWindow->setState(STATE::DISABLED);
-    mainWindow->append(disabled);
     mainWindow->append(&keypad);
 
     while(save == -1)
@@ -2368,7 +2362,6 @@ bool OnScreenKeypad(char *var, u32 maxlen, bool enableNegative = false)
         snprintf(var, maxlen+1, "%s", keypad.kptextstr);
 
     mainWindow->remove(&keypad);
-    mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
 
     return save;
@@ -2387,8 +2380,8 @@ SettingWindow(const char *title, GuiWindow *w)
 
     GuiWindow promptWindow(556,244);
     promptWindow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-    GuiImageData dialogBox(dialogue_box_png);
-    GuiImage dialogBoxImg(&dialogBox);
+    GuiShape dialogBoxImg;
+    SetDialogBox(dialogBoxImg, 244);
     dialogBoxImg.setAlpha(220);
 
     GuiText titleTxt(title, 28, (PixelColor){255, 255, 255, 255});
@@ -2396,9 +2389,11 @@ SettingWindow(const char *title, GuiWindow *w)
     titleTxt.setPosition(0,18);
 
     GuiText okBtnTxt("OK", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage okBtnImg(btnOutline);
-    GuiImage okBtnImgOver(btnOutlineOver);
-    GuiButton okBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape okBtnImg;
+    SetDialogButton(okBtnImg, false);
+    GuiShape okBtnImgOver;
+    SetDialogButton(okBtnImgOver, true);
+    GuiButton okBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
 
     okBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     okBtn.setPosition(20, -25);
@@ -2411,9 +2406,11 @@ SettingWindow(const char *title, GuiWindow *w)
     okBtn.setEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(btnOutline);
-    GuiImage cancelBtnImgOver(btnOutlineOver);
-    GuiButton cancelBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape cancelBtnImg;
+    SetDialogButton(cancelBtnImg, false);
+    GuiShape cancelBtnImgOver;
+    SetDialogButton(cancelBtnImgOver, true);
+    GuiButton cancelBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     cancelBtn.setAlignment(ALIGN_H::RIGHT, ALIGN_V::BOTTOM);
     cancelBtn.setPosition(-20, -25);
     cancelBtn.setLabel(&cancelBtnTxt);
@@ -2429,7 +2426,6 @@ SettingWindow(const char *title, GuiWindow *w)
     promptWindow.append(&cancelBtn);
 
     mainWindow->setState(STATE::DISABLED);
-    mainWindow->append(disabled);
     mainWindow->append(&promptWindow);
     mainWindow->append(w);
 
@@ -2452,7 +2448,6 @@ SettingWindow(const char *title, GuiWindow *w)
     }
     mainWindow->remove(&promptWindow);
     mainWindow->remove(w);
-    mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
     return save;
 }
@@ -3587,8 +3582,6 @@ static int BrowseYouTube()
     snprintf(loadedFileDisplay, 128, "%s", title);
     browserMusic.selIndex = MusicPlaylistFindIndex(loadedFile);
 
-    if(!mainWindow->find(disabled))
-        mainWindow->append(disabled);
     mainWindow->setState(STATE::DISABLED);
 
     ShowAction("Loading...");
@@ -3598,7 +3591,6 @@ static int BrowseYouTube()
     if(res != 1)
     {
         YouTubeScreenReopen(); // nothing is playing to come back from
-        mainWindow->remove(disabled);
         mainWindow->setState(STATE::DEFAULT);
     }
     return res;
@@ -3757,7 +3749,6 @@ static void MenuBrowse(int menu)
         // still not mounted - wait an additional 8 seconds
         if(!ChangeInterface(browser.dir, false))
         {
-            mainWindow->append(disabled);
             mainWindow->setState(STATE::DISABLED);
             ShowAction("Loading...");
             u64 start = gettime();
@@ -3774,17 +3765,15 @@ static void MenuBrowse(int menu)
 
     if(IsHttpUrl(browser.dir))
     {
-        mainWindow->append(disabled);
         mainWindow->setState(STATE::DISABLED);
         ShowAction("Loading...");
     }
 
     BrowserChangeFolder(false);
 
-    if(mainWindow->find(disabled))
+    if(mainWindow->getState() == STATE::DISABLED)
     {
         CancelAction();
-        mainWindow->remove(disabled);
         mainWindow->setState(STATE::DEFAULT);
     }
 
@@ -3891,7 +3880,6 @@ static void MenuBrowse(int menu)
             // at the top there's no folder to load, so no wait to show
             if(browser.dir[0] != 0 && browser.numEntries > 0 && browserList[browser.selIndex].file && IsHttpUrl(browserList[browser.selIndex].file))
             {
-                mainWindow->append(disabled);
                 mainWindow->setState(STATE::DISABLED);
                 ShowAction("Loading...");
             }
@@ -3902,14 +3890,12 @@ static void MenuBrowse(int menu)
                 if(!BrowserChangeFolder())
                 {
                     CancelAction();
-                    mainWindow->remove(disabled);
                     mainWindow->setState(STATE::DEFAULT);
                     goto done;
                 }
             }
             fileBrowser->resetState();
             CancelAction();
-            mainWindow->remove(disabled);
             mainWindow->setState(STATE::DEFAULT);
         }
 
@@ -3981,8 +3967,6 @@ static void MenuBrowse(int menu)
 
                 /*if(strncmp(browserList[browser.selIndex].file, "http://www.youtube.", 19) == 0)
                 {
-                    if(!mainWindow->find(disabled))
-                        mainWindow->append(disabled);
                     mainWindow->setState(STATE::DISABLED);
                     ShowAction("Loading...");
 
@@ -4000,7 +3984,6 @@ static void MenuBrowse(int menu)
                             goto done;
                     }
                     CancelAction();
-                    mainWindow->remove(disabled);
                     mainWindow->setState(STATE::DEFAULT);
                     ErrorPrompt("Error loading YouTube file!");
                     continue;
@@ -4017,7 +4000,6 @@ static void MenuBrowse(int menu)
                 {
                     if(IsHttpUrl(browserList[browser.selIndex].file))
                     {
-                        mainWindow->append(disabled);
                         mainWindow->setState(STATE::DISABLED);
                         ShowAction("Loading...");
                     }
@@ -4041,7 +4023,6 @@ static void MenuBrowse(int menu)
                         else
                         {
                             CancelAction();
-                            mainWindow->remove(disabled);
                             mainWindow->setState(STATE::DEFAULT);
                             fileBrowser->resetState();
                             continue;
@@ -4050,7 +4031,6 @@ static void MenuBrowse(int menu)
                     else if(browserList[browser.selIndex].type != TYPE_FILE)
                     {
                         CancelAction();
-                        mainWindow->remove(disabled);
                         mainWindow->setState(STATE::DEFAULT);
 
                         if(browserList[browser.selIndex].type == TYPE_SEARCH)
@@ -4086,8 +4066,6 @@ static void MenuBrowse(int menu)
 
                 browserMusic.selIndex = MusicPlaylistFindIndex(loadedFile);
 
-                if(!mainWindow->find(disabled))
-                    mainWindow->append(disabled);
                 mainWindow->setState(STATE::DISABLED);
 
                 ShowAction("Loading...");
@@ -4097,7 +4075,6 @@ static void MenuBrowse(int menu)
                 if(res == 1) // loaded a video file
                     goto done;
 
-                mainWindow->remove(disabled);
                 mainWindow->setState(STATE::DEFAULT);
 
                 if(res == 2) // loaded an audio-only file
@@ -4194,14 +4171,12 @@ static void MenuBrowse(int menu)
                 if(!BrowserChangeFolder())
                 {
                     CancelAction();
-                    mainWindow->remove(disabled);
                     mainWindow->setState(STATE::DEFAULT);
                     goto done;
                 }
             }
             fileBrowser->resetState();
             CancelAction();
-            mainWindow->remove(disabled);
             mainWindow->setState(STATE::DEFAULT);
         }
 
@@ -4219,8 +4194,6 @@ static void MenuBrowse(int menu)
             else if(browserMusic.numEntries > 0)
             {
                 // start playlist
-                if(!mainWindow->find(disabled))
-                    mainWindow->append(disabled);
                 mainWindow->setState(STATE::DISABLED);
                 ShowAction("Loading...");
 
@@ -4228,7 +4201,6 @@ static void MenuBrowse(int menu)
                 LoadNewFile();
 
                 CancelAction();
-                mainWindow->remove(disabled);
                 mainWindow->setState(STATE::DEFAULT);
             }
         }
@@ -4339,8 +4311,6 @@ static void MenuBrowse(int menu)
                 else
                 {
                     // start playlist
-                    if(!mainWindow->find(disabled))
-                        mainWindow->append(disabled);
                     mainWindow->setState(STATE::DISABLED);
                     ShowAction("Loading...");
 
@@ -4348,7 +4318,6 @@ static void MenuBrowse(int menu)
                     LoadNewFile();
 
                     CancelAction();
-                    mainWindow->remove(disabled);
                     mainWindow->setState(STATE::DEFAULT);
                 }
             }
@@ -4523,7 +4492,6 @@ static void MenuDVD()
 
     sprintf(loadedFileDisplay, "DVD");
     mainWindow->setState(STATE::DISABLED);
-    mainWindow->append(disabled);
     ShowAction("Loading...");
     ResetVideos();
     LoadMPlayerFile();
@@ -4539,7 +4507,6 @@ static void MenuDVD()
         if(menuPrevious == MENU_DVD)
             menuPrevious = MENU_BROWSE_VIDEOS;
         UndoChangeMenu(); // go back to last menu
-        mainWindow->remove(disabled);
         mainWindow->setState(STATE::DEFAULT);
         ErrorPrompt("Unrecognized DVD format!");
         ArmDeviceChecking();
@@ -5147,8 +5114,8 @@ static void LanguageWindow(char *lang)
 {
     GuiWindow promptWindow(556,352);
     promptWindow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-    GuiImageData dialogBox(dialogue_box_png);
-    GuiImage dialogBoxImg(&dialogBox);
+    GuiShape dialogBoxImg;
+    SetDialogBox(dialogBoxImg, 352);
     dialogBoxImg.setAlpha(220);
 
     GuiText titleTxt(NULL, 28, (PixelColor){255, 255, 255, 255});
@@ -5162,9 +5129,11 @@ static void LanguageWindow(char *lang)
     titleTxt.setPosition(0,18);
 
     GuiText okBtnTxt("OK", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage okBtnImg(btnOutline);
-    GuiImage okBtnImgOver(btnOutlineOver);
-    GuiButton okBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape okBtnImg;
+    SetDialogButton(okBtnImg, false);
+    GuiShape okBtnImgOver;
+    SetDialogButton(okBtnImgOver, true);
+    GuiButton okBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
 
     okBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     okBtn.setPosition(20, -25);
@@ -5177,9 +5146,11 @@ static void LanguageWindow(char *lang)
     okBtn.setEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(btnOutline);
-    GuiImage cancelBtnImgOver(btnOutlineOver);
-    GuiButton cancelBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape cancelBtnImg;
+    SetDialogButton(cancelBtnImg, false);
+    GuiShape cancelBtnImgOver;
+    SetDialogButton(cancelBtnImgOver, true);
+    GuiButton cancelBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     cancelBtn.setAlignment(ALIGN_H::RIGHT, ALIGN_V::BOTTOM);
     cancelBtn.setPosition(-20, -25);
     cancelBtn.setLabel(&cancelBtnTxt);
@@ -5216,7 +5187,6 @@ static void LanguageWindow(char *lang)
     promptWindow.append(&cancelBtn);
 
     mainWindow->setState(STATE::DISABLED);
-    mainWindow->append(disabled);
     mainWindow->append(&promptWindow);
 
     int save = -1;
@@ -5240,7 +5210,6 @@ static void LanguageWindow(char *lang)
         strcpy(lang, languages[optionBrowser.getSelectedOption()].abbrev);
 
     mainWindow->remove(&promptWindow);
-    mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
 }
 
@@ -6042,9 +6011,11 @@ static void MenuSettingsNetwork()
 
     GuiText addsmbBtnTxt("Add SMB Share", 20, (PixelColor){255, 255, 255, 255});
     addsmbBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-    GuiImage addsmbBtnImg(btnOutline);
-    GuiImage addsmbBtnImgOver(btnOutlineOver);
-    GuiButton addsmbBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape addsmbBtnImg;
+    SetDialogButton(addsmbBtnImg, false);
+    GuiShape addsmbBtnImgOver;
+    SetDialogButton(addsmbBtnImgOver, true);
+    GuiButton addsmbBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     addsmbBtn.setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
     addsmbBtn.setPosition(-130, -90);
     addsmbBtn.setLabel(&addsmbBtnTxt);
@@ -6055,9 +6026,11 @@ static void MenuSettingsNetwork()
 
     GuiText addftpBtnTxt("Add FTP Site", 20, (PixelColor){255, 255, 255, 255});
     addftpBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-    GuiImage addftpBtnImg(btnOutline);
-    GuiImage addftpBtnImgOver(btnOutlineOver);
-    GuiButton addftpBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape addftpBtnImg;
+    SetDialogButton(addftpBtnImg, false);
+    GuiShape addftpBtnImgOver;
+    SetDialogButton(addftpBtnImgOver, true);
+    GuiButton addftpBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     addftpBtn.setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
     addftpBtn.setPosition(130, -90);
     addftpBtn.setLabel(&addftpBtnTxt);
@@ -6167,9 +6140,11 @@ static void MenuSettingsNetworkSMB()
     backBtn.setTrigger(trigB);
 
     GuiText deleteBtnTxt("Delete", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage deleteBtnImg(btnOutline);
-    GuiImage deleteBtnImgOver(btnOutlineOver);
-    GuiButton deleteBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape deleteBtnImg;
+    SetDialogButton(deleteBtnImg, false);
+    GuiShape deleteBtnImgOver;
+    SetDialogButton(deleteBtnImgOver, true);
+    GuiButton deleteBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     deleteBtn.setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
     deleteBtn.setPosition(0, -90);
     deleteBtn.setLabel(&deleteBtnTxt);
@@ -6375,9 +6350,11 @@ static void MenuSettingsNetworkFTP()
     backBtn.setTrigger(trigB);
 
     GuiText deleteBtnTxt("Delete", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage deleteBtnImg(btnOutline);
-    GuiImage deleteBtnImgOver(btnOutlineOver);
-    GuiButton deleteBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape deleteBtnImg;
+    SetDialogButton(deleteBtnImg, false);
+    GuiShape deleteBtnImgOver;
+    SetDialogButton(deleteBtnImgOver, true);
+    GuiButton deleteBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     deleteBtn.setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
     deleteBtn.setPosition(0, -90);
     deleteBtn.setLabel(&deleteBtnTxt);
@@ -6522,8 +6499,8 @@ static void CodepageWindow()
 {
     GuiWindow promptWindow(556,352);
     promptWindow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-    GuiImageData dialogBox(dialogue_box_png);
-    GuiImage dialogBoxImg(&dialogBox);
+    GuiShape dialogBoxImg;
+    SetDialogBox(dialogBoxImg, 352);
     dialogBoxImg.setAlpha(220);
 
     GuiText titleTxt("Subtitle Codepage", 28, (PixelColor){255, 255, 255, 255});
@@ -6531,9 +6508,11 @@ static void CodepageWindow()
     titleTxt.setPosition(0,18);
 
     GuiText okBtnTxt("OK", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage okBtnImg(btnOutline);
-    GuiImage okBtnImgOver(btnOutlineOver);
-    GuiButton okBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape okBtnImg;
+    SetDialogButton(okBtnImg, false);
+    GuiShape okBtnImgOver;
+    SetDialogButton(okBtnImgOver, true);
+    GuiButton okBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
 
     okBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     okBtn.setPosition(20, -25);
@@ -6546,9 +6525,11 @@ static void CodepageWindow()
     okBtn.setEffectGrow();
 
     GuiText cancelBtnTxt("Cancel", 20, (PixelColor){255, 255, 255, 255});
-    GuiImage cancelBtnImg(btnOutline);
-    GuiImage cancelBtnImgOver(btnOutlineOver);
-    GuiButton cancelBtn(btnOutline->getWidth(), btnOutline->getHeight());
+    GuiShape cancelBtnImg;
+    SetDialogButton(cancelBtnImg, false);
+    GuiShape cancelBtnImgOver;
+    SetDialogButton(cancelBtnImgOver, true);
+    GuiButton cancelBtn(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
     cancelBtn.setAlignment(ALIGN_H::RIGHT, ALIGN_V::BOTTOM);
     cancelBtn.setPosition(-20, -25);
     cancelBtn.setLabel(&cancelBtnTxt);
@@ -6585,7 +6566,6 @@ static void CodepageWindow()
     promptWindow.append(&cancelBtn);
 
     mainWindow->setState(STATE::DISABLED);
-    mainWindow->append(disabled);
     mainWindow->append(&promptWindow);
 
     int save = -1;
@@ -6609,7 +6589,6 @@ static void CodepageWindow()
         strcpy(WiiSettings.subtitleCodepage, codepages[optionBrowser.getSelectedOption()].cpname);
 
     mainWindow->remove(&promptWindow);
-    mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
 }
 
@@ -7896,15 +7875,7 @@ static void SetupGui()
     // images
     throbber = new GuiImageData(throbber_png);
 
-    // The dialog button's image holds its two round ends and a short middle.
-    // The plain button is the highlighted one drawn darker
-    btnOutline = new GuiImageData(button_over_png);
-    btnOutlineOver = new GuiImageData(button_over_png);
 
-    // When using 854x screenwidth, this becomes garbled.
-    disabled = new GuiImage(768,screenheight,(PixelColor){0, 0, 0, 100});
-    if(screenwidth > 640)
-        disabled->setScaleX(1.112f);
     actionbarBackward = new GuiImageData(actionbar_backward_png);
     actionbarPause = new GuiImageData(actionbar_pause_png);
     actionbarStop = new GuiImageData(actionbar_stop_png);
@@ -8459,7 +8430,6 @@ void WiiMenu()
     }
 
     mainWindow = menuWindow;
-    mainWindow->remove(disabled);
     mainWindow->setState(STATE::DEFAULT);
 
     // back from a video, the list puts the highlight on its file again

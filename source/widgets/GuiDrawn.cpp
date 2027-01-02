@@ -205,6 +205,32 @@ void GuiBar::draw()
     updateEffects();
 }
 
+static PixelColor Gray(uint8_t v, uint8_t a = 255)
+{
+    return (PixelColor){v, v, v, a};
+}
+
+void SetDialogBox(GuiShape &box, int height)
+{
+    box.setSize(556, height);
+    box.setCorners(GuiCorners(30.0f));
+    box.setPaint(GuiPaint().gradient(Gray(28), Gray(0)).stroke(1.5f, Gray(100, 170)).shadow(3, Gray(0, 200), 0, 0));
+}
+
+void SetDialogButton(GuiShape &button, bool lit)
+{
+    button.setSize(DIALOG_BUTTON_WIDTH, DIALOG_BUTTON_HEIGHT);
+    button.setCapsule();
+    button.setPaint(GuiPaint().gradient(Gray(lit ? 78 : 58), Gray(0)).stroke(1.5f, Gray(lit ? 150 : 105)));
+}
+
+void SetKeyShape(GuiShape &key, int width, bool lit)
+{
+    key.setSize(width, KEY_SIZE);
+    key.setCorners(GuiCorners(10.0f));
+    key.setPaint(GuiPaint().gradient(Gray(lit ? 22 : 48), Gray(lit ? 10 : 20)).stroke(1.0f, Gray(112)));
+}
+
 void SetBarPill(GuiShape &pill, int width)
 {
     pill.setSize(width, 47);

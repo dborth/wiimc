@@ -31,7 +31,6 @@
 // Graphics
 #include "logo_png.h"
 #include "logo_large_png.h"
-#include "button_over_png.h"
 #include "arrow_up_png.h"
 #include "tooltip_left_png.h"
 #include "tooltip_tile_png.h"
@@ -55,9 +54,6 @@
 #include "nav_onlinemedia_on_png.h"
 #include "nav_settings_on_png.h"
 #include "nav_highlight_png.h"
-#include "dialogue_box_png.h"
-#include "keyboard_key_png.h"
-#include "keyboard_key_over_png.h"
 #include "keyboard_arrow_png.h"
 #include "throbber_png.h"
 #include "icon_sd_png.h"

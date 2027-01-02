@@ -9,7 +9,6 @@
 #pragma once
 
 #define KB_KEYS 47 //!< keys that type a character, space aside
-#define KEY_EDGE 12 //!< columns at each end of a key that keep their size when it stretches
 #define ARROW_PLAIN_ALPHA 168 //!< how solid an arrow is when it is not pointed at
 
 typedef struct _keytype {
@@ -58,15 +57,13 @@ class GuiKeyboard : public GuiWindow
         bool textChanged; //!< the box needs ShowText, which measures text on the GUI thread
         GuiText * kbText;
         GuiText * measureText;
-        GuiImage * keyTextboxImg;
+        GuiShape * keyTextboxImg;
         GuiImage * cursorImg;
         GuiImage * arrowImg[2];
         GuiButton * keyBtn[KB_KEYS + KB_SPECIALS];
-        GuiImage * keyImg[KB_KEYS + KB_SPECIALS];
-        GuiImage * keyImgOver[KB_KEYS + KB_SPECIALS];
+        GuiShape * keyImg[KB_KEYS + KB_SPECIALS];
+        GuiShape * keyImgOver[KB_KEYS + KB_SPECIALS];
         GuiText * keyTxt[KB_KEYS + KB_SPECIALS];
-        GuiImageData * key;
-        GuiImageData * keyOver;
         GuiImageData * keyArrow;
         GuiTrigger * trigA;
         Key keys[KB_KEYS]; // two chars = less space than one pointer

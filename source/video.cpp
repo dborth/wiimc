@@ -18,6 +18,7 @@
 #include "gui.h"
 #include "menu.h"
 #include "wiimc.h"
+#include "mplayersupport.h"
 #include "utils/mem2_manager.h"
 #include "settings.h"
 

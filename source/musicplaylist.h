@@ -11,7 +11,6 @@
 #define _MUSICPLAYLIST_H_
 
 // Better move this later
-LISTENTRY * VideoPlaylistGetNextShuffle();
 
 LISTENTRY * MusicPlaylistGetNextShuffle();
 int MusicPlaylistLoad();

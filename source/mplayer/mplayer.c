@@ -176,6 +176,7 @@ bool FindNextFile(bool load);
 void SetMPlayerSettings();
 void SetMPlayerLanguages(void);
 const char *wiiDVDLanguage(void);
+bool wiiIsWiiU(void);
 bool StartDVDMotor();
 void SetLastDVDMotorTime();
 bool WakeupUSB();
@@ -6433,9 +6434,7 @@ void wiiSetVolume(int vol)
 //      printf("howMany: %d,,", vol);
 
         // Wii U volume using audio filter
-        static vu16* const _vWii = (vu16*)0xCD8005A0;
-        if (*_vWii == 0xCAFE) {
-        //if (*_vWii != 0xCAFE) { //for dolphin testing
+        if (wiiIsWiiU()) {
         char wiiu[16];
         //sprintf(wiiu, "volume=%d", vol<1?-99:vol/5); //control is very off
         int volAF = 0;

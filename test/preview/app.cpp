@@ -12,6 +12,7 @@
 #include "gui.h"
 #include "menu.h"
 #include "wiimc.h"
+#include "mplayersupport.h"
 #include "settings.h"
 #include "input.h"
 #include "filelist.h"

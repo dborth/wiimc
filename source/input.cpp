@@ -20,6 +20,7 @@
 #include "drivers/InputController.h"
 #include "drivers/ogc/wii/WiiPlatform.h"
 #include "wiimc.h"
+#include "mplayersupport.h"
 #include "menu.h"
 #include "video.h"
 #include "input.h"

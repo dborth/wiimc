@@ -28,6 +28,7 @@ extern "C" {
 }
 
 #include "wiimc.h"
+#include "mplayersupport.h"
 #include "fileop.h"
 #include <ogc/lwp_watchdog.h>
 #include "utils/mem2_manager.h"

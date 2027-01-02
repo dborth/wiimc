@@ -26,6 +26,7 @@
 #include "menu.h"
 #include "drivers/ogc/wii/WiiPlatform.h"
 #include "wiimc.h"
+#include "mplayersupport.h"
 #include "settings.h"
 #include "fileop.h"
 #include "input.h"

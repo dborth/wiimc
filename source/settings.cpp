@@ -15,6 +15,7 @@
 #include <ogc/conf.h>
 
 #include "wiimc.h"
+#include "mplayersupport.h"
 #include "menu.h"
 #include "theme.h"
 #include "fileop.h"

@@ -2856,7 +2856,6 @@ char actual_path[1024] = { 0 };
 char art_disp[256] = { 0 };
 char art_disp_2[256] = { 0 };
 bool same_dir = false;
-bool secure_type = false; // Make sure xml info doesn't stick with other types
 
 char year_txt[32] = { 0 };
 char desc_txt[1024] = { 0 };
@@ -3031,6 +3030,23 @@ static void UpdateThumb()
 
     if(image)
         ShowThumb(image, desc, year);
+}
+
+// Keep a copy of the info the XML parser allocated, and free it. desc_txt and
+// year_txt are left alone if the XML listed no art
+static void TakeThumbInfo()
+{
+    if(WiiSettings.numThumb > 0)
+    {
+        snprintf(desc_txt, sizeof(desc_txt), "%s", WiiSettings.descTxt ? WiiSettings.descTxt : "");
+        snprintf(year_txt, sizeof(year_txt), "%s", WiiSettings.yearNum ? WiiSettings.yearNum : "");
+        WiiSettings.numThumb = 0;
+    }
+
+    mem2_free(WiiSettings.descTxt, MEM2_DESC);
+    mem2_free(WiiSettings.yearNum, MEM2_DESC);
+    WiiSettings.descTxt = NULL;
+    WiiSettings.yearNum = NULL;
 }
 
 static void *ThumbThread (void *arg)
@@ -3289,6 +3305,7 @@ static void *ThumbThread (void *arg)
             {
                 BROWSERENTRY *loadIndex = thumbIndex;
                 int read = 0;
+                desc_txt[0] = year_txt[0] = 0;
                 //if(!bannerSSactive && loadIndex->image && strncmp(loadIndex->image, "http:", 5) == 0) {
                 if(!bannerSSactive && loadIndex->image && IsHttpUrl(browserList[browser.selIndex].file)) {
                     //read = http_request(loadIndex->image, NULL, thumbBuffer, 200*1024, SILENT);
@@ -3312,19 +3329,7 @@ static void *ThumbThread (void *arg)
                     //artFailed = false;
 
                     LoadThumbsFileHTTP(loadIndex->xml);
-
-                    if (WiiSettings.numThumb > 0) {
-                        snprintf(year_txt, sizeof(year_txt), "%s", WiiSettings.yearNum);
-                        snprintf(desc_txt, sizeof(desc_txt), "%s", WiiSettings.descTxt);
-
-                        WiiSettings.numThumb = 0;
-                        if(WiiSettings.descTxt && WiiSettings.yearNum) {
-                        // PLX XMLs would leak otherwise
-                            mem2_free(WiiSettings.descTxt, MEM2_DESC);
-                            mem2_free(WiiSettings.yearNum, MEM2_DESC);
-                        }
-                    }
-                    secure_type = false;
+                    TakeThumbInfo();
                 } else if(!bannerSSactive && loadIndex->image && strncmp(loadIndex->image, "smb", 3) == 0) // SMB crashes
                     read = 0;
                 else if(!bannerSSactive) {
@@ -3356,30 +3361,24 @@ static void *ThumbThread (void *arg)
                         /* art_disp_2 has the og title(without the _xx appended)
                          * so it's the best way to maintain the actual_path fresh. */
                         snprintf(actual_path, sizeof(actual_path), "%s%s_%02d.jpg", WiiSettings.artworkFolder, art_disp_2, rand_jpg);
-                        snprintf(year_txt, sizeof(year_txt), "%s", WiiSettings.yearNum);
-                        snprintf(desc_txt, sizeof(desc_txt), "%s", WiiSettings.descTxt);
-                        mem2_free(WiiSettings.descTxt, MEM2_DESC);
-                        mem2_free(WiiSettings.yearNum, MEM2_DESC);
+                        TakeThumbInfo();
 
                     //  ++get_num;
                 //      printf("THUMBS: %s", actual_path);
-                        WiiSettings.numThumb = 0;
                         same_dir = false;
-                        secure_type = false;
                     } else {
+                        TakeThumbInfo(); // anything parsed is not used
                         // Try to look for regular art.
                         snprintf(actual_path, sizeof(actual_path), "%s%s.jpg", WiiSettings.artworkFolder, loadIndex->image);
                         struct stat st;
                         if(stat(actual_path, &st) == 0) {
                             same_dir = false;
-                            secure_type = true;
                         } else
                             same_dir = true;
                     }
                     if (same_dir) {
                         snprintf(actual_path, sizeof(actual_path), "%s.jpg", art_disp);
                         same_dir = false;
-                        secure_type = true;
                     }
                     mem2_free(loadIndex->image, MEM2_BROWSER);
                     loadIndex->image = mem2_strdup(actual_path, MEM2_BROWSER);
@@ -3492,8 +3491,7 @@ static void *ThumbThread (void *arg)
 
                     if(thumb)
                     {
-                        PublishThumb(thumb, secure_type ? NULL : WiiSettings.descTxt,
-                            secure_type ? NULL : WiiSettings.yearNum);
+                        PublishThumb(thumb, desc_txt, year_txt);
                     }
                 }
             }
@@ -4207,16 +4205,8 @@ static void MenuBrowse(int menu)
                     transactionid[0] = 0;
                 }
 
-                if(WiiSettings.descTxt != NULL) {
-                //  WiiSettings.descTxt = NULL; //crashes
-                    fileInfo->setText(NULL);
-                    WiiSettings.descTxt[0] = 0;
-                }
-                if(WiiSettings.yearNum != NULL) {
-                //  WiiSettings.yearNum = NULL;
-                    fileYear->setText(NULL);
-                    WiiSettings.yearNum[0] = 0;
-                }
+                fileInfo->setText(NULL);
+                fileYear->setText(NULL);
 
             //  ShowAreaInfo(MEM2_DESC);
                 //ClearMem2Area(MEM2_DESC);

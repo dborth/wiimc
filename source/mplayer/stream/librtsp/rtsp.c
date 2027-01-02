@@ -131,7 +131,8 @@ static ssize_t read_stream(int fd, void *buf, size_t count) {
 
 /*
  * rtsp_get gets a line from stream
- * and returns a null terminated string.
+ * and returns a null terminated string, or NULL if there is no whole line
+ * to be had.
  */
 
 static char *rtsp_get(rtsp_t *s) {
@@ -140,16 +141,19 @@ static char *rtsp_get(rtsp_t *s) {
   char *buffer = malloc(BUF_SIZE);
   char *string = NULL;
 
-  read_stream(s->s, buffer, 1);
+  // a closed or silent connection must not be read as part of a line
+  if (read_stream(s->s, buffer, 1) != 1)
+    goto out;
   while (n<BUF_SIZE) {
-    read_stream(s->s, &(buffer[n]), 1);
+    if (read_stream(s->s, &(buffer[n]), 1) != 1)
+      goto out;
     if ((buffer[n-1]==0x0d)&&(buffer[n]==0x0a)) break;
     n++;
   }
 
   if (n>=BUF_SIZE) {
-    mp_msg(MSGT_OPEN, MSGL_FATAL, "librtsp: buffer overflow in rtsp_get\n");
-    exit(1);
+    mp_msg(MSGT_OPEN, MSGL_ERR, "librtsp: buffer overflow in rtsp_get\n");
+    goto out;
   }
   string=malloc(n);
   memcpy(string,buffer,n-1);
@@ -159,7 +163,7 @@ static char *rtsp_get(rtsp_t *s) {
   mp_msg(MSGT_OPEN, MSGL_INFO, "librtsp: << '%s'\n", string);
 #endif
 
-
+out:
   free(buffer);
   return string;
 }

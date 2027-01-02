@@ -261,6 +261,46 @@ void HaltParseThread()
         parseHalt = true;
 }
 
+/****************************************************************************
+ * CopyEntryArt / SetEntryImage
+ *
+ * The thumbnail thread works on copies of an entry's artwork paths, as a
+ * scan still running moves entries as it sorts them. The entry is found
+ * again by its file name pointer, which moves with it.
+ ***************************************************************************/
+const char *CopyEntryArt(BROWSERENTRY *entry, char *image, char *xml, size_t size)
+{
+    MutexLock guard(ParseLock());
+
+    image[0] = 0;
+    xml[0] = 0;
+
+    if(!entry)
+        return NULL;
+
+    if(entry->image)
+        strlcpy(image, entry->image, size);
+    if(entry->xml)
+        strlcpy(xml, entry->xml, size);
+
+    return entry->file;
+}
+
+void SetEntryImage(const char *file, const char *image)
+{
+    MutexLock guard(ParseLock());
+
+    for(int i = 0; i < browser.numEntries; i++)
+    {
+        if(browserList[i].file != file)
+            continue;
+
+        mem2_free(browserList[i].image, MEM2_BROWSER);
+        browserList[i].image = mem2_strdup(image, MEM2_BROWSER);
+        break;
+    }
+}
+
 extern "C" {
 void SetLastDVDMotorTime()
 {
@@ -2047,8 +2087,6 @@ size_t LoadFile (char * buffer, size_t buffersize, char *filepath, bool silent)
     int retry = 1;
     FILE * file;
     cancelFileLoad = false;
-
-    HaltParseThread();
 
     loadOffset = 0;
 

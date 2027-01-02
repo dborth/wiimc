@@ -31,6 +31,8 @@ void UpdateDeviceCheckingArm();
 void RequestStopDeviceChecking();
 void StopDeviceChecking();
 void HaltParseThread();
+const char *CopyEntryArt(BROWSERENTRY *entry, char *image, char *xml, size_t size);
+void SetEntryImage(const char *file, const char *image);
 void CancelFileOp();
 bool FindDevice(char * filepath, int * device);
 int ShareNumber(const char * path);

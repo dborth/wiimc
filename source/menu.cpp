@@ -3306,8 +3306,13 @@ static void *ThumbThread (void *arg)
                 BROWSERENTRY *loadIndex = thumbIndex;
                 int read = 0;
                 desc_txt[0] = year_txt[0] = 0;
+
+                // too big for this thread's stack
+                static char image[MAXPATHLEN];
+                static char xmlPath[MAXPATHLEN];
+                const char *file = CopyEntryArt(loadIndex, image, xmlPath, MAXPATHLEN);
                 //if(!bannerSSactive && loadIndex->image && strncmp(loadIndex->image, "http:", 5) == 0) {
-                if(!bannerSSactive && loadIndex->image && IsHttpUrl(browserList[browser.selIndex].file)) {
+                if(!bannerSSactive && image[0] && IsHttpUrl(browserList[browser.selIndex].file)) {
                     //read = http_request(loadIndex->image, NULL, thumbBuffer, 200*1024, SILENT);
                     //read = http_request("https://cdn-albums.tunein.com/gn/B3XTN3P0BRg.jpg", NULL, thumbBuffer, 200*1024, SILENT);
 
@@ -3316,33 +3321,30 @@ static void *ThumbThread (void *arg)
                         read = http_request(finalArt, NULL, thumbBuffer, 880*1024, SILENT);
                         // If art downloading fails fallback to xml image.
                         if(read < 1) {
-                            read = loadIndex->image[0] == 'h' ? http_request(loadIndex->image, NULL, thumbBuffer, 880*1024, SILENT)
+                            read = image[0] == 'h' ? http_request(image, NULL, thumbBuffer, 880*1024, SILENT)
                             //load from sd or usb
-                            : LoadFile(thumbBuffer, 880*1024, loadIndex->image, SILENT);
+                            : LoadFile(thumbBuffer, 880*1024, image, SILENT);
                         }
                     } else
-                        read = loadIndex->image[0] == 'h' ? http_request(loadIndex->image, NULL, thumbBuffer, 880*1024, SILENT)
+                        read = image[0] == 'h' ? http_request(image, NULL, thumbBuffer, 880*1024, SILENT)
                             //load from sd or usb
-                            : LoadFile(thumbBuffer, 880*1024, loadIndex->image, SILENT);
+                            : LoadFile(thumbBuffer, 880*1024, image, SILENT);
 
                     // Reset flag
                     //artFailed = false;
 
-                    LoadThumbsFileHTTP(loadIndex->xml);
+                    LoadThumbsFileHTTP(xmlPath[0] ? xmlPath : NULL);
                     TakeThumbInfo();
-                } else if(!bannerSSactive && loadIndex->image && strncmp(loadIndex->image, "smb", 3) == 0) // SMB crashes
+                } else if(!bannerSSactive && strncmp(image, "smb", 3) == 0) // SMB crashes
                     read = 0;
-                else if(!bannerSSactive) {
-                    // a scan still running would move the entry while it is changed
-                    HaltParseThread();
-                    StripExt(loadIndex->image);
-                    StripExt(loadIndex->xml);
-                    sprintf(art_disp, loadIndex->image); // Copy regular path
-                    char *slash = strrchr(loadIndex->image, '/');
-                    if(slash) snprintf(loadIndex->image, 256, "%s", slash+1);
-                    char *slash_2 = strrchr(loadIndex->xml, '/');
-                    if(slash_2) snprintf(loadIndex->xml, 256, "%s", slash_2+1);
-                    snprintf(art_disp_2, sizeof(art_disp_2), "%s", loadIndex->xml); // For LoadThumbsFile to always load xml
+                else if(!bannerSSactive && image[0]) {
+                    StripExt(image);
+                    StripExt(xmlPath);
+                    snprintf(art_disp, sizeof(art_disp), "%s", image); // Copy regular path
+                    char *slash = strrchr(image, '/');
+                    const char *imageName = slash ? slash+1 : image;
+                    char *slash_2 = strrchr(xmlPath, '/');
+                    snprintf(art_disp_2, sizeof(art_disp_2), "%s", slash_2 ? slash_2+1 : xmlPath); // For LoadThumbsFile to always load xml
 
                     snprintf(locate_paths, sizeof(locate_paths), "%s%s.xml", WiiSettings.artworkFolder, art_disp_2);
                 //  usleep(6000);
@@ -3369,7 +3371,7 @@ static void *ThumbThread (void *arg)
                     } else {
                         TakeThumbInfo(); // anything parsed is not used
                         // Try to look for regular art.
-                        snprintf(actual_path, sizeof(actual_path), "%s%s.jpg", WiiSettings.artworkFolder, loadIndex->image);
+                        snprintf(actual_path, sizeof(actual_path), "%s%s.jpg", WiiSettings.artworkFolder, imageName);
                         struct stat st;
                         if(stat(actual_path, &st) == 0) {
                             same_dir = false;
@@ -3380,13 +3382,11 @@ static void *ThumbThread (void *arg)
                         snprintf(actual_path, sizeof(actual_path), "%s.jpg", art_disp);
                         same_dir = false;
                     }
-                    mem2_free(loadIndex->image, MEM2_BROWSER);
-                    loadIndex->image = mem2_strdup(actual_path, MEM2_BROWSER);
+                    SetEntryImage(file, actual_path);
                     read = LoadFile(thumbBuffer, 880*1024, actual_path, SILENT);
                     //memset(art_disp,0,strlen(art_disp));
                     //memset(art_disp_2,0,strlen(art_disp_2));
                     //memset(actual_path,0,strlen(actual_path));
-                //  printf("THUMBS: %s", loadIndex->year);
 
 
                 }

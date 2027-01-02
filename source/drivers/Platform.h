@@ -7,6 +7,8 @@
  ***************************************************************************/
 #pragma once
 
+#include <stdint.h>
+
 #include "AudioDriver.h"
 #include "VideoDriver.h"
 #include "MediaVideoDriver.h"
@@ -78,6 +80,9 @@ struct PlatformConfig
 	//!Pixels of bundled art per design unit: 1 for the SD set, 2.25 for one drawn for 1080p.
 	//!One number for both axes, as units are square.
 	float assetScale = 1.0f;
+	//!Wii only: the IOS to reload to during init(), with cIOS access. 0 keeps
+	//!the current one, or moves to the preferred one if it isn't supported.
+	uint32_t ios = 0;
 };
 
 //!Composition root for a platform. Owns the five concrete drivers below

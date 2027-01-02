@@ -46,13 +46,9 @@ class WiiPlatform : public Platform
 		Status getStatus() const override { return status; }
 		void triggerExit() override;
 
-		//!IOS to reload to during init(), with cIOS access. 0 keeps the current one.
-		void setRequestedIOS(uint32_t ios) { requestedIOS = ios; }
 		//!Creates the video driver. Not part of init(): its buffers come from
 		//!the MEM2 heap, so call it once USB and the network have their memory.
 		void initVideo();
-		//!Starts the USB keyboard and mouse. Call once the USB stack is up.
-		void initUsbInput();
 		const char* getConsoleDetails() override;
 		const char* getMemoryFreeInfo() override;
 
@@ -83,7 +79,6 @@ class WiiPlatform : public Platform
 		static void* watchdog(void* arg);
 
 		volatile Status status = Status::Running;
-		uint32_t requestedIOS = 0;
 		WiiAudioDriver* audioDriver = nullptr;
 		OgcVideoDriver* videoDriver = nullptr;
 		WiiInputDriver* inputDriver = nullptr;

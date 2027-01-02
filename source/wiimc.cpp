@@ -176,11 +176,12 @@ int main(int argc, char *argv[])
 
     UpdateDeviceName(loadedFile);
 
-    WiiPlatform *wiiPlatform = new WiiPlatform();
-    platform = wiiPlatform;
+    PlatformConfig config;
     // My usb drive fails to mount if I use 202, only on Wii boot
-    wiiPlatform->setRequestedIOS(requestedIOS);
-    platform->init(PlatformConfig());
+    config.ios = requestedIOS;
+
+    platform = new WiiPlatform();
+    platform->init(config);
 
     InitVideo();
 

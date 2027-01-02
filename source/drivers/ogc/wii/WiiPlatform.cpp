@@ -16,11 +16,6 @@ extern "C" {
 extern void __exception_setreload(int t);
 }
 
-// Drivers are switched on as the WiiMC code they replace is removed
-static constexpr bool kUseInput = true;       // controllers, keyboard and mouse
-static constexpr bool kUseAudio = true;
-static constexpr bool kUseFileSystem = true;
-
 /****************************************************************************
  * Shutdown/reset
  ***************************************************************************/
@@ -228,14 +223,16 @@ static void CiosAccess()
  ***************************************************************************/
 void WiiPlatform::init(const PlatformConfig& config)
 {
+	this->config = config;
+
 	L2Enhance();
 
 	u32 ios = IOS_GetVersion();
 
-	if(requestedIOS)
+	if(config.ios)
 	{
 		CiosAccess();
-		IOS_ReloadIOS(requestedIOS);
+		IOS_ReloadIOS(config.ios);
 	}
 	else if(!SupportedIOS(ios))
 	{
@@ -245,8 +242,6 @@ void WiiPlatform::init(const PlatformConfig& config)
 			IOS_ReloadIOS(preferred);
 	}
 
-	this->config = config;
-
 	__exception_setreload(8);
 
 	this->threadDriver = new OgcThreadDriver();
@@ -255,27 +250,21 @@ void WiiPlatform::init(const PlatformConfig& config)
 	// before the input driver, which hooks up the power buttons
 	startWatchdog();
 
-	if(kUseAudio)
-	{
-		this->audioDriver = new WiiAudioDriver();
-		this->audioDriver->init();
-	}
+	this->audioDriver = new WiiAudioDriver();
+	this->audioDriver->init();
 
-	if(kUseInput)
-	{
-		this->inputDriver = new WiiInputDriver();
-		this->inputDriver->init();
-	}
+	this->inputDriver = new WiiInputDriver();
+	this->inputDriver->init();
 
-	if(kUseFileSystem)
-	{
-		this->fileSystemDriver = new WiiFileSystemDriver();
-		this->fileSystemDriver->init();
-	}
+	this->fileSystemDriver = new WiiFileSystemDriver();
+	this->fileSystemDriver->init();
 
-	// Otherwise the app calls this once it has brought up USB itself
-	if(kUseFileSystem)
-		initUsbInput();
+	// after the file system driver, which brings up the USB stack
+	this->keyboardDriver = new WiiKeyboardDriver();
+	this->keyboardDriver->init();
+
+	this->mouseDriver = new WiiMouseDriver();
+	this->mouseDriver->init();
 
 #if LOGGING_ENABLED
 	this->logger = new Logger();
@@ -287,7 +276,7 @@ void WiiPlatform::init(const PlatformConfig& config)
 	LogConfig logConfig;
 	static const int deviceCandidates[] = { DEVICE_SD, DEVICE_USB };
 
-	const char * mountPath = this->fileSystemDriver ? FindFirstMountedPath(this->fileSystemDriver, deviceCandidates, 2) : "";
+	const char * mountPath = FindFirstMountedPath(this->fileSystemDriver, deviceCandidates, 2);
 
 	if(mountPath[0] != '\0') {
 		// mountPath already ends in "/" (eg. "sd:/") - no separator needed.
@@ -302,15 +291,6 @@ void WiiPlatform::initVideo()
 {
 	this->videoDriver = new OgcVideoDriver();
 	this->videoDriver->init(config.canvasHeight, config.displayAspect);
-}
-
-void WiiPlatform::initUsbInput()
-{
-	this->keyboardDriver = new WiiKeyboardDriver();
-	this->keyboardDriver->init();
-
-	this->mouseDriver = new WiiMouseDriver();
-	this->mouseDriver->init();
 }
 
 void WiiPlatform::shutdown()

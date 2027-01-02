@@ -709,6 +709,25 @@ void LoadThumbsFile(char * filepath)
 }
 
 /****************************************************************************
+ * ApplyVideoSettings
+ ***************************************************************************/
+void ApplyVideoSettings()
+{
+    VideoSettings video;
+    video.deflicker = WiiSettings.videoDf == 1;
+    video.nightFilter = WiiSettings.night == 1;
+    platform->getVideo()->setSettings(video);
+
+    MediaVideoSettings media;
+    media.interlaceHandle = WiiSettings.interlaceHandle;
+    media.doubleStrike = WiiSettings.doubleStrike == 1;
+    media.force576p = WiiSettings.force576p == 1;
+    media.tiledRender = WiiSettings.tiledRender != 0;
+    media.wideViWidth = WiiSettings.viWidth != 0;
+    platform->getVideo()->getMediaVideo()->setSettings(media);
+}
+
+/****************************************************************************
  * Load number of thumbs, year, and desc from specified HTTP link
  ***************************************************************************/
 void LoadThumbsFileHTTP(char * filepath)
@@ -1403,14 +1422,12 @@ bool LoadSettings()
         ChangeLanguage();
 
         wiiSetVIscale();
-        wiiSetDf();
         wiiSetDoubleStrike();
         if(!WiiSettings.doubleStrike)
             wiiSet576p();
         //if(WiiSettings.duplicateFrame > 0)
             //wiiDup();
-        if(WiiSettings.night == 1)
-            nightfade_cb();
+        ApplyVideoSettings();
 
         if(WiiSettings.tiledRender == 1)
             wiiSetTiledVar();

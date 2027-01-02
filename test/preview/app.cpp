@@ -32,10 +32,7 @@ Platform *platform = NULL;
 bool drawGui = false;
 u8 night = 0;
 
-void UpdateCopyFilter() {}
 void UpdateMenuVideo() {}
-bool MenuFlickerFilter() { return false; }
-int MenuCopyLight() { return 64; }
 
 // three grey I8 layers (tiles of 8 x 4), one each for red, green and blue
 void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height, u8 red[], u8 green[], u8 blue[],
@@ -193,7 +190,7 @@ char meta[4][64] = { "Back In Black", "AC/DC", "Back In Black", "2003" };
 
 bool FindNextFile(bool) { return false; }
 void Set576p() {} void Set576pOff() {} void SetDoubleStrike() {} void SetDoubleStrikeOff() {}
-void SetVIscale() {} void SetVIscaleback() {} void nightfade_cb() {} void nofade_cb() {}
+void SetVIscale() {} void SetVIscaleback() {}
 bool wiiAudioFileLoaded() { return playing && audioOnly; }
 bool wiiAudioOnly() { return audioOnly; }
 int wiiAudioTrack() { return 0; }
@@ -224,7 +221,7 @@ void wiiLoadFile(char *filename, char *) { snprintf(loadedFile, MAXPATHLEN, "%s"
 void wiiLoadRestorePoints(char *, int) {}
 char *wiiSaveRestorePoints(char *) { return NULL; }
 void wiiMainFont() {} void wiiUseAltFont() {}
-void wiiSet576p() {} void wiiSetDf() {} void wiiSetDoubleStrike() {} void wiiSetTiledAuto() {}
+void wiiSet576p() {} void wiiSetDoubleStrike() {} void wiiSetTiledAuto() {}
 void wiiSetTiledOFF() {} void wiiSetTiledVar() {} void wiiSetVIscale() {} void wiiSetVidFull() {}
 void wiiSetVolNorm() {} void wiiSetVolNorm0() {} void wiiSetVolume(int) {} void wiiSpecialLoops(int) {}
 void wiiWantPicture(bool) {}

@@ -23,6 +23,13 @@ class ImageRenderer;
 class GlyphRenderer;
 class MediaVideoDriver;
 
+//!The app's preferences for how the menus' picture reaches the screen
+struct VideoSettings
+{
+	bool deflicker = false;   //!< flicker filter on the menus and on video
+	bool nightFilter = false; //!< dims the picture, fading in and out
+};
+
 //!Platform video backend owning the frame lifecycle (init/render/clear,
 //!screen size, refresh rate, delta time) and handing out an ImageRenderer
 //!and a GlyphRenderer. GuiImage/GuiText never touch a platform texture
@@ -41,6 +48,14 @@ class VideoDriver
 		virtual void shutdown() = 0;
 
 		virtual void startMenuVideo() = 0;
+
+		//!Call whenever the preferences may have changed
+		virtual void setSettings(const VideoSettings& settings) { (void)settings; }
+		//!\\return true if the menus are shown through a filter which blends
+		//!each line with the ones above and below
+		virtual bool hasFlickerFilter() const { return false; }
+		//!\\return how much of the menus' brightness reaches the screen, of 64
+		virtual int getCopyLight() const { return 64; }
 
 		//! Flushes the current frame to the screen and swaps buffers
 		virtual void renderMenu() = 0;

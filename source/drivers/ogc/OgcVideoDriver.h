@@ -23,6 +23,18 @@ class OgcVideoDriver : public VideoDriver
 		void startMenuVideo() override;
 		void clearScreen(const PixelColor& color) override;
 
+		void setSettings(const VideoSettings& settings) override;
+		bool hasFlickerFilter() const override;
+		int getCopyLight() const override;
+
+		//! The copy filter, which takes the picture to the screen
+		//! The flicker filter on or off, for now
+		void setDeflicker(bool on);
+		//! The filter the settings call for
+		void restoreCopyFilter();
+		//! The menus or the player's controls are shown, or only video
+		void setShowingMenu(bool menu);
+
 		int getScreenWidth() const override { return screenWidth; }
 		int getScreenHeight() const override { return screenHeight; }
 		int getRefreshRate() const override { return vmode_60hz ? 60 : 50; }
@@ -81,6 +93,16 @@ class OgcVideoDriver : public VideoDriver
 		void clearBuffers();
 
 	private:
+		//! The copy filter that doesn't blend lines, dimmed to nightLevel
+		void setSharpFilter();
+		//! One frame of the Night Filter's fade
+		void stepNightFade();
+
+		VideoSettings settings;
+		bool showingMenu = false;
+		u8 nightLevel = NIGHT_OFF; // the sharp filter's middle tap
+		static constexpr u8 NIGHT_OFF = 22;
+
 		int screenWidth = 0;
 		float tvAspect = 4.0f / 3.0f;    // shape of the TV, fixed at init()
 		int screenHeight = 0;

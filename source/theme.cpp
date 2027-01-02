@@ -351,8 +351,8 @@ void ThemeBackground::Render(int theme)
     target->artWidth = aw;
     target->height = h;
 
-    const bool flicker = MenuFlickerFilter();
-    const int light = MenuCopyLight(); // of 64: the Night Filter dims the copy
+    const bool flicker = platform->getVideo()->hasFlickerFilter();
+    const int light = platform->getVideo()->getCopyLight(); // of 64: the Night Filter dims the copy
     const int rows = flicker ? 2 : 1;  // rows in a dither cell
     const int layer = w * h;
     memset(work->fits, 0, sizeof(work->fits));

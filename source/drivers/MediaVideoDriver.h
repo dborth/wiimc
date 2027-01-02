@@ -44,10 +44,6 @@ class MediaVideoClient
 		//!paused player has to show it again
 		virtual void handOver(bool redraw) = 0;
 
-		//!Sets the copy to the TV picture: with the flicker filter, or without
-		virtual void setDeflicker(bool on) = 0;
-		//!Sets the copy filter the app's settings call for
-		virtual void restoreCopyFilter() = 0;
 		//!Keep the screen blank for this many menu frames, to hide a mode change
 		virtual void blankMenuFrames(unsigned frames) = 0;
 };

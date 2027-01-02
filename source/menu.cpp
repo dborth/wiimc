@@ -4704,11 +4704,9 @@ static void MenuSettingsGlobal()
                 break;
             case 15:
                 WiiSettings.night ^= 1;
-                if (WiiSettings.night == 1) {
+                if (WiiSettings.night == 1)
                     WiiSettings.videoDf = 0;
-                    nightfade_cb();
-                } else
-                    nofade_cb();
+                ApplyVideoSettings();
                 RenderBackgroundAgain();
                 break;
             case 16:
@@ -5386,13 +5384,12 @@ static void MenuSettingsVideos()
             case 14:
                 WiiSettings.videoDf ^= 1;
                 if (WiiSettings.night == 1) { // turn off night filter
-                    nofade_cb();
                     WiiSettings.night = 0;
                     WiiSettings.videoDf ^= 1;
                 }
                 if (WiiSettings.doubleStrike == 1) // No df in 240p mode
                     WiiSettings.videoDf = 0;
-                UpdateCopyFilter();
+                ApplyVideoSettings();
                 RenderBackgroundAgain();
                 break;
             case 15:

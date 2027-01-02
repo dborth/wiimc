@@ -198,6 +198,8 @@ struct SWiiSettings {
 
 int GetLangIndex(char *lang);
 void ApplyExitAction();
+//! Gives the video drivers the preferences they depend on
+void ApplyVideoSettings();
 void DefaultSettings ();
 bool SaveSettings (bool silent);
 bool LoadSettings ();

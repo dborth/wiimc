@@ -990,7 +990,7 @@ void SetDoubleStrike()
     const u32 tv = VIDEO_GetPreferredMode(NULL)->viTVMode >> 2;
 
     SetStockMode(tv == VI_PAL || tv == VI_EURGB60 ? &TVEurgb60Hz240Ds : &TVNtsc240Ds);
-    client->setDeflicker(false);
+    videoDriver->setDeflicker(false);
 }
 
 void Set576pOff()
@@ -1028,7 +1028,7 @@ void SetInterlaceOff()
         SetDoubleStrikeOff();
 
     //handle deflicker
-    client->restoreCopyFilter();
+    videoDriver->restoreCopyFilter();
     //handle 240p and 576p
     if(settings.doubleStrike)
         SetDoubleStrike();
@@ -1044,7 +1044,7 @@ void SetInterlace()
     const GXRModeObj *vmode = videoDriver->getVideoMode();
 
     if(settings.interlaceHandle == 2 && vmode->vfilter[0] == 0) //deflicker in video only to hide combing
-        client->setDeflicker(true);
+        videoDriver->setDeflicker(true);
     else if(settings.interlaceHandle == 2 && vmode->vfilter[0] != 0)
         return;
     if(settings.interlaceHandle != 1 || vmode->viTVMode != VI_PROGRESSIVE)
@@ -1058,7 +1058,7 @@ void SetInterlace()
         SetStockMode(&TVNtsc480IntDf);
 
     //otherwise we waste our time
-    client->setDeflicker(false);
+    videoDriver->setDeflicker(false);
 }
 
 void SetMplTiled()
@@ -1131,6 +1131,7 @@ void OgcMediaVideo::resetVideo()
     need_wait = false;
     VIDEO_SetPreRetraceCallback(vblank_cb);
     GX_SetDrawDoneCallback(Draw_VIDEO);
+    ::videoDriver->setShowingMenu(false);
 }
 
 void OgcMediaVideo::stopVideo()

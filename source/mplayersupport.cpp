@@ -564,12 +564,6 @@ void wiiSetVidFull()
             : WiiSettings.videoZoomHor : WiiSettings.videoZoomHor, WiiSettings.videoZoomVert);
 }
 
-void wiiSetDf()
-{
-    if (WiiSettings.videoDf == 1)
-        SetDf();
-}
-
 void wiiSetVIscale()
 {
     if (WiiSettings.viWidth == 1)

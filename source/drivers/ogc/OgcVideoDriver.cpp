@@ -408,6 +408,85 @@ void OgcVideoDriver::startMenuVideo()
 	GX_SetAlphaUpdate(GX_TRUE);
 }
 
+/****************************************************************************
+ * Copy filter
+ *
+ * The flicker filter blends each line with the two around it. An interlaced
+ * TV shows every other line in turn, so a detail one line high, such as a
+ * button's edge, flickers or cannot be seen without it. The menus get it on
+ * such a TV. Video gets it when the Deflicker setting asks for it. The Night
+ * Filter dims the picture with the filter that doesn't blend.
+ ***************************************************************************/
+bool OgcVideoDriver::hasFlickerFilter() const
+{
+	const bool interlaced = (videoMode->viTVMode & 3) == VI_INTERLACE;
+	return settings.deflicker || (interlaced && !settings.nightFilter);
+}
+
+int OgcVideoDriver::getCopyLight() const
+{
+	return (!settings.nightFilter || hasFlickerFilter()) ? 64 : 64 - NIGHT_OFF;
+}
+
+void OgcVideoDriver::setSettings(const VideoSettings& newSettings)
+{
+	const bool deflickerChanged = newSettings.deflicker != settings.deflicker;
+	settings = newSettings;
+
+	// the Night Filter is faded to by renderMenu()
+	if(deflickerChanged)
+		restoreCopyFilter();
+}
+
+void OgcVideoDriver::setDeflicker(bool on)
+{
+	if(!on)
+	{
+		setSharpFilter();
+		return;
+	}
+
+	if((videoMode->viTVMode & 3) == VI_NON_INTERLACE) // 240p
+		return;
+
+	u8 filter[7] = {8, 8, 10, 12, 10, 8, 8};
+	GX_SetCopyFilter(videoMode->aa, videoMode->sample_pattern, GX_TRUE, filter);
+	GX_Flush();
+}
+
+void OgcVideoDriver::setSharpFilter()
+{
+	u8 filter[7] = {0, 0, 21, nightLevel, 21, 0, 0};
+	GX_SetCopyFilter(videoMode->aa, videoMode->sample_pattern, GX_TRUE, filter);
+	GX_Flush();
+}
+
+void OgcVideoDriver::restoreCopyFilter()
+{
+	setDeflicker(settings.deflicker || (showingMenu && hasFlickerFilter()));
+}
+
+void OgcVideoDriver::setShowingMenu(bool menu)
+{
+	showingMenu = menu;
+	restoreCopyFilter();
+}
+
+void OgcVideoDriver::stepNightFade()
+{
+	const u8 target = settings.nightFilter ? 0 : NIGHT_OFF;
+	if(nightLevel == target)
+		return;
+
+	nightLevel += target > nightLevel ? 1 : -1;
+	setSharpFilter();
+
+	if(nightLevel == NIGHT_OFF)
+		restoreCopyFilter(); // the fade is over
+
+	VIDEO_Flush();
+}
+
 u32 * OgcVideoDriver::getBackBuffer() const
 {
 	return xfb[whichfb ^ 1];
@@ -576,6 +655,8 @@ void OgcVideoDriver::renderMenu()
 	VIDEO_SetNextFramebuffer(xfb[whichfb]);
 	VIDEO_Flush();
 	VIDEO_WaitForFlush();
+
+	stepNightFade();
 }
 
 void OgcVideoDriver::clearScreen(const PixelColor& color)

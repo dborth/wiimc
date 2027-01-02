@@ -32,9 +32,6 @@ extern "C" {
 static Mtx GXmodelView2D;
 
 bool drawGui = false;
-u8 night = 22;
-bool fade_boot = false;
-bool fade_not = false;
 
 // the screen is blank until this many menu frames are drawn, which keeps
 // garbage off it when a channel loads the app
@@ -48,8 +45,6 @@ static unsigned timerBlack = 0;
 int copyScreen = 0;
 extern int pause_gui;
 
-static bool menuOnScreen = false;
-
 static OgcVideoDriver *Video()
 {
     return static_cast<OgcVideoDriver *>(platform->getVideo());
@@ -60,57 +55,11 @@ static const GXRModeObj *Mode()
     return Video()->getVideoMode();
 }
 
-/****************************************************************************
- * UpdateCopyFilter
- *
- * Picks the filter for the copy to the TV picture. The flicker filter
- * blends each line with the two around it. An interlaced TV shows every
- * other line in turn, so a detail one line high, such as a button's edge,
- * flickers or cannot be seen without it. The menus get it on such a TV.
- * A video gets it when the Deflicker setting asks for it.
- ***************************************************************************/
-bool MenuFlickerFilter()
-{
-    bool interlaced = (Mode()->viTVMode & 3) == VI_INTERLACE;
-    return WiiSettings.videoDf == 1 || (interlaced && WiiSettings.night == 0);
-}
-
-// How much of the picture the copy keeps, of 64. The Night Filter dims it.
-int MenuCopyLight()
-{
-    return (WiiSettings.night == 0 || MenuFlickerFilter()) ? 64 : 42;
-}
-
-void UpdateCopyFilter()
-{
-    if(WiiSettings.videoDf == 1 || (menuOnScreen && MenuFlickerFilter()))
-        SetDf();
-    else
-        SetDfOff();
-}
-
-void SetCopyFilterForMenu(bool menu)
-{
-    menuOnScreen = menu;
-    UpdateCopyFilter();
-}
-
-static void PushMediaVideoSettings()
-{
-    MediaVideoSettings settings;
-    settings.interlaceHandle = WiiSettings.interlaceHandle;
-    settings.doubleStrike = WiiSettings.doubleStrike == 1;
-    settings.force576p = WiiSettings.force576p == 1;
-    settings.tiledRender = WiiSettings.tiledRender != 0;
-    settings.wideViWidth = WiiSettings.viWidth != 0;
-    Video()->getMediaVideo()->setSettings(settings);
-}
-
 void ResetVideo_Menu()
 {
     Mtx44 p;
 
-    SetCopyFilterForMenu(true);
+    Video()->setShowingMenu(true);
 
     GX_SetNumChans(1);
     GX_SetNumTevStages(1);
@@ -165,72 +114,18 @@ void StartMenuVideo()
 
 void StartPlaybackVideo()
 {
-    PushMediaVideoSettings();
+    ApplyVideoSettings();
     Video()->getMediaVideo()->resetVideo();
-    SetCopyFilterForMenu(false);
-}
-
-void nightfade_cb()
-{
-    fade_boot = true;
-    fade_not = false;
-}
-
-void nofade_cb()
-{
-    fade_not = true;
-    fade_boot = false;
-}
-
-static void fadein_copyfilter()
-{
-    night++;
-    if (night > 21 && fade_not) {
-        night = 22;
-        fade_not = false;
-    }
-
-    u8 sharp[7] = {0, 0, 21, night, 21, 0, 0};
-    u8* vfilter = sharp;
-
-    GX_SetCopyFilter(Mode()->aa,Mode()->sample_pattern,GX_TRUE,vfilter);
-
-    if (!fade_not)
-        UpdateCopyFilter(); // the fade is over
-
-    GX_Flush();
-    VIDEO_Flush();
-}
-
-static void fadeout_copyfilter()
-{
-    night--;
-    if (night < 1 && fade_boot) {
-        night = 0;
-        fade_boot = false;
-    }
-
-    u8 sharp[7] = {0, 0, 21, night, 21, 0, 0};
-    u8* vfilter = sharp;
-
-    GX_SetCopyFilter(Mode()->aa,Mode()->sample_pattern,GX_TRUE,vfilter);
-    GX_Flush();
-    VIDEO_Flush();
 }
 
 /****************************************************************************
  * UpdateMenuVideo
  *
- * Called once per GUI frame, after it is rendered: steps the Night Filter
- * fade, and unblanks the screen after boot and after a tiled video.
+ * Called once per GUI frame, after it is rendered: unblanks the screen after
+ * boot and after a tiled video.
  ***************************************************************************/
 void UpdateMenuVideo()
 {
-    if(fade_boot)
-        fadeout_copyfilter();
-    else if(fade_not)
-        fadein_copyfilter();
-
     if(bootFrames > 0 && --bootFrames == 0 && !AutobootExit)
         VIDEO_SetBlack(FALSE);
 
@@ -238,7 +133,7 @@ void UpdateMenuVideo()
         VIDEO_SetBlack(FALSE);
 
     // preferences only change while the menus are up
-    PushMediaVideoSettings();
+    ApplyVideoSettings();
 }
 
 /****************************************************************************
@@ -393,16 +288,6 @@ class PlayerVideoClient : public MediaVideoClient
             pause_gui = 1;
         }
 
-        void setDeflicker(bool on) override
-        {
-            if(on)
-                SetDf();
-            else
-                SetDfOff();
-        }
-
-        void restoreCopyFilter() override { UpdateCopyFilter(); }
-
         void blankMenuFrames(unsigned frames) override { timerBlack = frames; }
 
     private:
@@ -416,28 +301,6 @@ class PlayerVideoClient : public MediaVideoClient
 static PlayerVideoClient playerVideoClient;
 
 extern "C" {
-
-void SetDf()
-{
-    if ((Mode()->viTVMode & 3) == VI_NON_INTERLACE) { // 240p
-        return;
-    }
-
-    u8 deflicker[7] = {8, 8, 10, 12, 10, 8, 8};
-    u8* vfilter = deflicker;
-
-    GX_SetCopyFilter(Mode()->aa,Mode()->sample_pattern,GX_TRUE,vfilter);
-    GX_Flush();
-}
-
-void SetDfOff()
-{
-    u8 sharp[7] = {0, 0, 21, night, 21, 0, 0};
-    u8* vfilter = sharp;
-
-    GX_SetCopyFilter(Mode()->aa,Mode()->sample_pattern,GX_TRUE,vfilter);
-    GX_Flush();
-}
 
 /****************************************************************************
  * InitVideo

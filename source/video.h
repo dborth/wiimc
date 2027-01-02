@@ -20,15 +20,9 @@ extern "C" {
 
 void InitVideo();
 void InitVideo2();
-void SetDf();
-void SetDfOff();
 void ResetVideo_Menu();
 void StartMenuVideo();
 void StartPlaybackVideo();
-void UpdateCopyFilter();
-bool MenuFlickerFilter(); // whether the menus are copied to the TV picture with the flicker filter
-int MenuCopyLight(); // how much of the picture that copy keeps, of 64
-void SetCopyFilterForMenu(bool menu);
 void UpdateMenuVideo();
 void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height,
     u8 red[], u8 green[], u8 blue[], f32 scaleX, f32 scaleY, u8 alpha, u8 builtAlpha);
@@ -40,7 +34,6 @@ void SetInterlaceOff();
 void SetInterlace();
 
 extern bool drawGui;
-extern u8 night;
 
 #ifdef __cplusplus
 }

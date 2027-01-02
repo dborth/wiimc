@@ -75,8 +75,9 @@ class WiiPlatform : public Platform
 		void shutdown() override;
 
 	private:
-		//!Performs the exit action without tearing down the drivers.
-		void exitNow();
+		//!Performs the exit action.
+		//!\param tornDown false if the drivers and app threads are still up
+		void exitNow(bool tornDown);
 		void startWatchdog();
 		//!Ends the app if it hasn't ended itself soon after triggerExit()
 		static void* watchdog(void* arg);

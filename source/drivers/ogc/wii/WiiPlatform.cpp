@@ -74,7 +74,7 @@ void* WiiPlatform::watchdog(void* arg)
 	if(self->audioDriver)
 		self->audioDriver->stopMediaAudio();
 
-	self->exitNow();
+	self->exitNow(false);
 	return NULL;
 }
 
@@ -453,15 +453,20 @@ const char* WiiPlatform::getMemoryFreeInfo() {
 void WiiPlatform::requestExit()
 {
 	this->shutdown();
-	this->exitNow();
+	this->exitNow(true);
 }
 
-void WiiPlatform::exitNow()
+void WiiPlatform::exitNow(bool tornDown)
 {
 	if(powerOffRequested || exitAction == ExitAction::PowerOff)
 		SYS_ResetSystem(SYS_POWEROFF, 0, FALSE);
 	else if(exitAction == ExitAction::ReturnToMenu)
 		SYS_ResetSystem(SYS_RETURNTOMENU, 0, FALSE);
 
-	exit(0);
+	if(tornDown)
+		exit(0);
+
+	// exit() runs static destructors, and a Thread's waits for its thread to
+	// end, which it won't with the app stuck
+	_exit(0);
 }

@@ -21,6 +21,8 @@ class OgcVideoDriver : public VideoDriver
 		void shutdown() override;
 		void renderMenu() override;
 		void startMenuVideo() override;
+		void resetUIState() override;
+		void blankFrames(int frames) override;
 		void clearScreen(const PixelColor& color) override;
 
 		void setSettings(const VideoSettings& settings) override;
@@ -99,6 +101,7 @@ class OgcVideoDriver : public VideoDriver
 		void stepNightFade();
 
 		VideoSettings settings;
+		int framesToBlank = 0;
 		bool showingMenu = false;
 		u8 nightLevel = NIGHT_OFF; // the sharp filter's middle tap
 		static constexpr u8 NIGHT_OFF = 22;

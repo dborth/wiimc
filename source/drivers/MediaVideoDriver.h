@@ -44,8 +44,6 @@ class MediaVideoClient
 		//!paused player has to show it again
 		virtual void handOver(bool redraw) = 0;
 
-		//!Keep the screen blank for this many menu frames, to hide a mode change
-		virtual void blankMenuFrames(unsigned frames) = 0;
 };
 
 class MediaVideoDriver

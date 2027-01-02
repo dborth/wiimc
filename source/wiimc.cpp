@@ -180,10 +180,9 @@ int main(int argc, char *argv[])
     // My usb drive fails to mount if I use 202, only on Wii boot
     config.ios = requestedIOS;
 
-    platform = new WiiPlatform();
+    WiiPlatform *wii = new WiiPlatform();
+    platform = wii;
     platform->init(config);
-
-    InitVideo();
 
     FindAppPath(); // Initialize SD and USB devices and look for apps/wiimc
 
@@ -204,7 +203,12 @@ int main(int argc, char *argv[])
 
     InitBrowser();
 
-    InitVideo2();
+    // once USB and the network have their memory, as its buffers come from MEM2
+    wii->initVideo();
+    platform->getVideo()->getMediaVideo()->setClient(playerVideo);
+    if(AutobootExit) // the loading of the file shows the screen
+        platform->getVideo()->blankFrames(VideoDriver::BLANK_UNTIL_SHOWN);
+
     SetupPads();
 
     DefaultSettings(); // set defaults
@@ -221,13 +225,14 @@ int main(int argc, char *argv[])
 
     while(1)
     {
-        StartMenuVideo();
+        platform->getVideo()->startMenuVideo();
         WiiMenu();
 
         if(platform->isExiting())
             break;
 
-        StartPlaybackVideo();
+        ApplyVideoSettings();
+        platform->getVideo()->getMediaVideo()->resetVideo();
         MPlayerMenu();
     }
 

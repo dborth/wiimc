@@ -19,6 +19,7 @@
 
 #ifdef HW_RVL
 #include "wii/WiiPlatform.h"
+#include "utils/vi_encoder.h"
 #endif
 
 
@@ -343,13 +344,15 @@ GXRModeObj* OgcVideoDriver::findMediaMode(int requested)
 /****************************************************************************
  * startMenuVideo
  *
- * Reset the rendering state for the menu, in the video mode in use
+ * Takes the display for the menu, in the video mode in use
 ****************************************************************************/
 void OgcVideoDriver::startMenuVideo()
 {
-	Mtx44 p;
 	f32 yscale;
 	u32 xfbHeight;
+
+	GX_SetCurrentGXThread(); // back from the player's thread
+	mediaVideo->stopVideo();
 
 	// clears the bg to color and clears the z buffer
 	GXColor background = {0, 0, 0, 255};
@@ -369,6 +372,25 @@ void OgcVideoDriver::startMenuVideo()
 		GX_SetPixelFmt(GX_PF_RGB565_Z16, GX_ZC_LINEAR);
 	else
 		GX_SetPixelFmt(GX_PF_RGB8_Z24, GX_ZC_LINEAR);
+
+	// Refitted each time, as the video mode can be changed in the settings. The canvas may
+	// overhang the frame buffer by a pixel at the sides
+	setView(ViewTransform::Fit(screenWidth, screenHeight, videoMode->fbWidth, videoMode->efbHeight, tvAspect));
+
+	resetUIState();
+	GX_SetAlphaUpdate(GX_TRUE);
+}
+
+/****************************************************************************
+ * resetUIState
+ *
+ * The state the UI draws with. Also used over video, which leaves its own
+ ****************************************************************************/
+void OgcVideoDriver::resetUIState()
+{
+	Mtx44 p;
+
+	setShowingMenu(true);
 
 	// setup the vertex descriptor
 	// tells the flipper to expect direct data
@@ -399,13 +421,11 @@ void OgcVideoDriver::startMenuVideo()
 
 	guOrtho(p,0,screenHeight,0,screenWidth,0,300);
 	GX_LoadProjectionMtx(p, GX_ORTHOGRAPHIC);
-
-	// Refitted each time, as the video mode can be changed in the settings. The canvas may
-	// overhang the frame buffer by a pixel at the sides
-	setView(ViewTransform::Fit(screenWidth, screenHeight, videoMode->fbWidth, videoMode->efbHeight, tvAspect));
-	GX_SetViewport(view.x,view.y,view.width,view.height,0,1);
+	GX_SetViewport(1.0f/24.0f,1.0f/24.0f,videoMode->fbWidth,videoMode->efbHeight,0,1);
 	GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
-	GX_SetAlphaUpdate(GX_TRUE);
+
+	// the player may have used the text's vertex format
+	static_cast<OgcGlyphRenderer *>(glyphRenderer)->setVertexFormat(GX_VTXFMT1);
 }
 
 /****************************************************************************
@@ -590,7 +610,10 @@ void OgcVideoDriver::init(int canvasHeight, DisplayAspect aspect)
 
 	GXRModeObj *rmode = findVideoMode();
 
-	setupVideoMode(rmode);
+	// stays black until the first few menu frames are drawn, which keeps
+	// garbage off the screen when a channel loads the app
+	blankFrames(4);
+	setupVideoMode(rmode, false);
 
 	// The shape of the TV. The Wii has a setting for it; a GameCube has to be told
 	float detected = 4.0f / 3.0f;
@@ -623,6 +646,11 @@ void OgcVideoDriver::init(int canvasHeight, DisplayAspect aspect)
 
 	imageRenderer = new OgcImageRenderer();
 	glyphRenderer = new OgcGlyphRenderer();
+
+	#ifdef HW_RVL
+	// TODO: Should this be a setting?
+	VIDEO_SetTrapFilter(1);
+	#endif
 }
 
 void OgcVideoDriver::shutdown()
@@ -657,6 +685,17 @@ void OgcVideoDriver::renderMenu()
 	VIDEO_WaitForFlush();
 
 	stepNightFade();
+
+	if(framesToBlank > 0 && --framesToBlank == 0)
+		VIDEO_SetBlack(FALSE);
+}
+
+void OgcVideoDriver::blankFrames(int frames)
+{
+	if(frames != 0)
+		VIDEO_SetBlack(TRUE);
+	if(framesToBlank != BLANK_UNTIL_SHOWN)
+		framesToBlank = frames;
 }
 
 void OgcVideoDriver::clearScreen(const PixelColor& color)

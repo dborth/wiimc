@@ -1083,10 +1083,9 @@ void SetMplTiledOff()
     VIDEO_WaitVSync();
     videoDriver->clearBuffers();
 
-    client->blankMenuFrames(12); // 12 is good, lower might be too annoying
-    // VIDEO_SetBlack causes refresh message when in 576p
-    // it also causes 0 fps when changing music in ss
-    VIDEO_SetBlack(TRUE);
+    // 12 is good, lower might be too annoying. Blanking causes a refresh
+    // message in 576p, and 0 fps when changing music in the screensaver
+    videoDriver->blankFrames(12);
 
     GX_SetScissorBoxOffset(0, 0);
 

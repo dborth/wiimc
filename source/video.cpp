@@ -11,7 +11,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include <wiiuse/wpad.h>
 
 #include "input.h"
@@ -22,119 +21,17 @@
 #include "utils/mem2_manager.h"
 #include "settings.h"
 
-#include "utils/vi_encoder.h"
-#include "drivers/ogc/wii/WiiPlatform.h"
-
-extern bool AutobootExit; //if autobooting a video, ignore delay.
+#include "drivers/ogc/OgcVideoDriver.h"
 
 extern "C" {
 
-static Mtx GXmodelView2D;
+static Mtx GXmodelView2D; // as the driver's, for Menu_DrawLayers
 
 bool drawGui = false;
-
-// the screen is blank until this many menu frames are drawn, which keeps
-// garbage off it when a channel loads the app
-static int bootFrames = 4;
-
-// set as tiled video ends: the screen stays blank for this many menu frames,
-// which hides the garbage of the mode change
-static unsigned timerBlack = 0;
 
 // set by the player to ask for one clean frame and then the menus
 int copyScreen = 0;
 extern int pause_gui;
-
-static OgcVideoDriver *Video()
-{
-    return static_cast<OgcVideoDriver *>(platform->getVideo());
-}
-
-static const GXRModeObj *Mode()
-{
-    return Video()->getVideoMode();
-}
-
-void ResetVideo_Menu()
-{
-    Mtx44 p;
-
-    Video()->setShowingMenu(true);
-
-    GX_SetNumChans(1);
-    GX_SetNumTevStages(1);
-    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
-    GX_SetTevOp (GX_TEVSTAGE0, GX_PASSCLR);
-
-    GX_SetNumTexGens(1);
-    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
-
-    // setup the vertex descriptor
-    // tells the flipper to expect direct data
-    GX_ClearVtxDesc();
-    GX_InvVtxCache ();
-    GX_InvalidateTexAll();
-
-    GX_SetVtxDesc(GX_VA_TEX0, GX_NONE);
-    GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-    GX_SetVtxDesc (GX_VA_CLR0, GX_DIRECT);
-
-    GX_SetVtxAttrFmt (GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
-    GX_SetVtxAttrFmt (GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
-    GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
-    GX_SetZMode (GX_FALSE, GX_LEQUAL, GX_TRUE);
-
-    guMtxIdentity(GXmodelView2D);
-    guMtxTransApply (GXmodelView2D, GXmodelView2D, 0.0F, 0.0F, -50.0F);
-    GX_LoadPosMtxImm(GXmodelView2D,GX_PNMTX0);
-
-    guOrtho(p,0,Video()->getScreenHeight(),0,Video()->getScreenWidth(),0,300);
-    GX_LoadProjectionMtx(p, GX_ORTHOGRAPHIC);
-    GX_SetViewport(1.0f/24.0f,1.0f/24.0f,Mode()->fbWidth,Mode()->efbHeight,0,1);
-    Menu_BlendStraight();
-
-    // the player may have used the text's vertex format
-    static_cast<OgcGlyphRenderer *>(Video()->getGlyphRenderer())->setVertexFormat(GX_VTXFMT1);
-}
-
-/****************************************************************************
- * StartMenuVideo / StartPlaybackVideo
- *
- * Passes the display between the menus and the player. The menus keep the
- * mode the player or the settings left.
- ***************************************************************************/
-void StartMenuVideo()
-{
-    GX_SetCurrentGXThread(); // back from the player's thread
-
-    Video()->getMediaVideo()->stopVideo();
-    Video()->startMenuVideo();
-    ResetVideo_Menu();
-}
-
-void StartPlaybackVideo()
-{
-    ApplyVideoSettings();
-    Video()->getMediaVideo()->resetVideo();
-}
-
-/****************************************************************************
- * UpdateMenuVideo
- *
- * Called once per GUI frame, after it is rendered: unblanks the screen after
- * boot and after a tiled video.
- ***************************************************************************/
-void UpdateMenuVideo()
-{
-    if(bootFrames > 0 && --bootFrames == 0 && !AutobootExit)
-        VIDEO_SetBlack(FALSE);
-
-    if(timerBlack > 0 && --timerBlack == 0 && !AutobootExit)
-        VIDEO_SetBlack(FALSE);
-
-    // preferences only change while the menus are up
-    ApplyVideoSettings();
-}
 
 /****************************************************************************
  * The menu's textures hold colour already multiplied by alpha, so filtering
@@ -204,6 +101,9 @@ void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height,
     if(light > 255)
         light = 255;
 
+    guMtxIdentity(GXmodelView2D);
+    guMtxTransApply (GXmodelView2D, GXmodelView2D, 0.0F, 0.0F, -50.0F);
+
     Mtx m, mv;
     const f32 halfW = width * 0.5f, halfH = height * 0.5f;
     guMtxIdentity(m);
@@ -260,7 +160,7 @@ class PlayerVideoClient : public MediaVideoClient
             if(!drawGui)
                 return wiiIsPaused();
 
-            ResetVideo_Menu(); // reconfigure GX for GUI
+            platform->getVideo()->resetUIState(); // reconfigure GX for GUI
             DoMPlayerGuiDraw(); // draw GUI
             return true;
         }
@@ -288,8 +188,6 @@ class PlayerVideoClient : public MediaVideoClient
             pause_gui = 1;
         }
 
-        void blankMenuFrames(unsigned frames) override { timerBlack = frames; }
-
     private:
         static void ReadInput()
         {
@@ -299,39 +197,4 @@ class PlayerVideoClient : public MediaVideoClient
 };
 
 static PlayerVideoClient playerVideoClient;
-
-extern "C" {
-
-/****************************************************************************
- * InitVideo
- *
- * Blanks the screen while the app starts.
- ***************************************************************************/
-void
-InitVideo ()
-{
-    VIDEO_Init();
-    VIDEO_SetBlack(TRUE);
-    VIDEO_Flush();
-}
-
-/****************************************************************************
- * InitVideo2
- *
- * Starts the video driver. Call once USB and the network have their memory.
- ***************************************************************************/
-void
-InitVideo2 ()
-{
-    static_cast<WiiPlatform *>(platform)->initVideo();
-    Video()->getMediaVideo()->setClient(&playerVideoClient);
-
-    // stays black until the first few menu frames are drawn
-    VIDEO_SetBlack(TRUE);
-    VIDEO_Flush();
-
-    // TODO: Should this be a setting?
-    VIDEO_SetTrapFilter(1);
-}
-
-}
+MediaVideoClient *const playerVideo = &playerVideoClient;

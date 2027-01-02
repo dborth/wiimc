@@ -32,7 +32,6 @@ Platform *platform = NULL;
 bool drawGui = false;
 u8 night = 0;
 
-void UpdateMenuVideo() {}
 
 // three grey I8 layers (tiles of 8 x 4), one each for red, green and blue
 void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height, u8 red[], u8 green[], u8 blue[],

@@ -1425,7 +1425,7 @@ static bool UpdateGui()
     TabBarAfterInput();
     //! render to screen
     platform->getVideo()->renderMenu();
-    UpdateMenuVideo();
+    ApplyVideoSettings();
 
     //banner ss
     if(ssTimer_2 == 0)

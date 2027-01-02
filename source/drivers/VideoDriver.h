@@ -47,7 +47,19 @@ class VideoDriver
 		//!Releases the video backend. Call after every other user of the renderers has finished.
 		virtual void shutdown() = 0;
 
+		//!Takes the display for the menus, from media playback too. Call on
+		//!the thread that will draw them
 		virtual void startMenuVideo() = 0;
+		//!Sets the graphics state the UI draws with, without changing the
+		//!video mode, to draw the UI over media playback
+		virtual void resetUIState() {}
+
+		//!For blankFrames(): stay blank however many frames are rendered
+		static const int BLANK_UNTIL_SHOWN = -1;
+		//!Blanks the screen until this many menu frames are rendered, to hide
+		//!what a mode change or a loader leaves behind. Once
+		//!BLANK_UNTIL_SHOWN is given, rendered frames no longer unblank it
+		virtual void blankFrames(int frames) { (void)frames; }
 
 		//!Call whenever the preferences may have changed
 		virtual void setSettings(const VideoSettings& settings) { (void)settings; }

@@ -244,6 +244,11 @@ void WiiPlatform::init(const PlatformConfig& config)
 
 	__exception_setreload(8);
 
+	// blank while the drivers start, before there is a video driver
+	VIDEO_Init();
+	VIDEO_SetBlack(TRUE);
+	VIDEO_Flush();
+
 	this->threadDriver = new OgcThreadDriver();
 	this->threadDriver->init();
 

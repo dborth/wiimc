@@ -44,7 +44,6 @@ char MPLAYER_CSSDIR[512];
 #include "osdep/gx_supp.h"
 
 Platform* platform = nullptr;
-static WiiPlatform* wiiPlatform = nullptr;
 
 bool want3DS = false;
 static u32 requestedIOS = 0; // "ios" argument
@@ -54,8 +53,6 @@ extern char *network_useragent;
 extern char *audio_stream; // MPlayer's -audiofile
 }
 
-bool ExitRequested = false;
-bool ShutdownRequested = false;
 int subtitleFontFound = 0;
 char appPath[1024] = { 0 };
 char loadedFile[1024] = { 0 };
@@ -78,12 +75,8 @@ static lwp_t mthread = LWP_THREAD_NULL;
 static lwp_t cthread = LWP_THREAD_NULL;
 static u8 cachestack[CACHE_STACKSIZE] ATTRIBUTE_ALIGN (32);
 
-#define EXIT_STACKSIZE (8*1024)
-static lwp_t ethread = LWP_THREAD_NULL;
-static u8 exitstack[EXIT_STACKSIZE] ATTRIBUTE_ALIGN (32);
-
 /****************************************************************************
- * Shutdown / Reboot / Exit
+ * Sleep timer
  ***************************************************************************/
 
 static u64 sleepStart = 0;
@@ -108,47 +101,9 @@ void CheckSleepTimer()
 
     if(diff_sec(sleepStart, gettime()) > (u32)(WiiSettings.sleepTimer*60))
     {
-        ExitRequested = true;
-        ShutdownRequested = true;
+        platform->requestPowerOff();
         controlledbygui = 2;
     }
-}
-
-// EXIT_* settings and EXITACTION_WII_* share their order
-static void SetExitAction()
-{
-    wiiPlatform->setExitAction(ShutdownRequested ? EXITACTION_WII_POWER_OFF : WiiSettings.exitAction);
-}
-
-void *exitthread(void *arg)
-{
-    sleep(6);
-    StopGX();
-    if(platform->getAudio())
-        platform->getAudio()->stopMediaAudio();
-
-    // the main thread is stuck: leave without tearing anything down
-    SetExitAction();
-    wiiPlatform->exitNow();
-    return NULL;
-}
-
-void ActivateExitThread()
-{
-    if(ethread == LWP_THREAD_NULL)
-        LWP_CreateThread (&ethread, exitthread, NULL, exitstack, EXIT_STACKSIZE, 40);
-}
-
-// Runs from the power and reset button interrupts
-static void ExitHandler()
-{
-    ExitRequested = true;
-    ActivateExitThread();
-}
-
-static void ResetCB()
-{
-    platform->triggerExit();
 }
 
 /****************************************************************************
@@ -236,7 +191,7 @@ extern "C" bool FindNextFile(bool load)
             // Exit after loading autobooted file
             if(AutobootExit) {
                 VIDEO_SetBlack (TRUE);
-                ExitRequested = true;
+                platform->triggerExit();
             }
             // IF THERE IS ONLY ONE VIDEO IT WILL END UP GOING HERE AND SHUFFLE WILL FAIL!
             // Shuffle, Loop, and Continuous are included, but only Shuffle needs this.
@@ -920,13 +875,11 @@ int main(int argc, char *argv[])
 
     UpdateDeviceName(loadedFile);
 
-    wiiPlatform = new WiiPlatform();
+    WiiPlatform *wiiPlatform = new WiiPlatform();
     platform = wiiPlatform;
-    wiiPlatform->setExitHandler(ExitHandler);
     // My usb drive fails to mount if I use 202, only on Wii boot
     wiiPlatform->setRequestedIOS(requestedIOS);
     platform->init(PlatformConfig());
-    SYS_SetResetCallback(ResetCB);
 
     InitVideo();
 
@@ -973,7 +926,7 @@ int main(int argc, char *argv[])
         StartMenuVideo();
         WiiMenu();
 
-        if(ExitRequested)
+        if(platform->isExiting())
             break;
 
         StartPlaybackVideo();
@@ -984,9 +937,6 @@ int main(int argc, char *argv[])
     HaltParseThread();
     StopWorkerThread();
     StopDeviceChecking();
-    StopGX();
     platform->getAudio()->stopMediaAudio();
-
-    SetExitAction();
     platform->requestExit();
 }

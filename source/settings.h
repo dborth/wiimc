@@ -197,6 +197,7 @@ struct SWiiSettings {
 };
 
 int GetLangIndex(char *lang);
+void ApplyExitAction();
 void DefaultSettings ();
 bool SaveSettings (bool silent);
 bool LoadSettings ();

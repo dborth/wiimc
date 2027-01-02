@@ -23,7 +23,8 @@ s32 __STM_Close();
 s32 __STM_Init();
 }
 
-static void WiimotePowerButtonCallback(s32) { NotifyWiiShutdownRequested(); }
+static void PowerButtonCallback() { platform->requestPowerOff(); }
+static void WiimotePowerButtonCallback(s32) { platform->requestPowerOff(); }
 
 WiiInputDriver::~WiiInputDriver() {
 	// The base destructor's own shutdown() can no longer reach driveRumble() below
@@ -34,7 +35,7 @@ void WiiInputDriver::initHardware() {
 	// Wii Power/Reset buttons
 	__STM_Close();
 	__STM_Init();
-	SYS_SetPowerCallback(NotifyWiiShutdownRequested);
+	SYS_SetPowerCallback(PowerButtonCallback);
 
 	WiiDRC_Init();
 	wiiVC = WiiDRC_Inited();

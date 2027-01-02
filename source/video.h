@@ -23,7 +23,6 @@ extern "C" {
 
 void InitVideo();
 void InitVideo2();
-void StopGX();
 void SetDf();
 void SetDfOff();
 void ResetVideo_Menu();

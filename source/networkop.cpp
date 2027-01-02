@@ -260,12 +260,12 @@ bool InitializeNetwork(bool silent)
     {
         StartNetworkThread();
 
-        while (!LWP_ThreadIsSuspended(networkthread) && !cancelNetworkInit)
+        while (!LWP_ThreadIsSuspended(networkthread) && !cancelNetworkInit && !platform->isExiting())
             GuiFrame();
 
         StopNetworkThread();
 
-        if(silent || cancelNetworkInit)
+        if(silent || cancelNetworkInit || platform->isExiting())
             break;
     }
 

@@ -20,14 +20,6 @@
 #include "../OgcLoggerUsbGecko.h"
 #include "../../LoggerFile.h"
 
-enum {
-	EXITACTION_WII_AUTO = 0,
-	EXITACTION_WII_RETURN_TO_MENU,
-	EXITACTION_WII_POWER_OFF,
-	EXITACTION_WII_RETURN_TO_LOADER,
-	EXITACTION_WII_LENGTH
-};
-
 typedef enum {
 	CONSOLE_WII,
 	CONSOLE_WIIU_VWII,
@@ -37,8 +29,6 @@ typedef enum {
 
 bool SupportedIOS(uint32_t ios);
 bool SaneIOS(uint32_t ios);
-
-void NotifyWiiShutdownRequested();
 
 //!Wii Platform, built on the shared GC/Wii driver set (OgcVideoDriver,
 //!OgcAudioDriver, OgcThreadDriver), WiiInputDriver (the GameCube pads plus the
@@ -56,20 +46,13 @@ class WiiPlatform : public Platform
 		Status getStatus() const override { return status; }
 		void triggerExit() override;
 
-		//!Called by triggerExit(), possibly from a power button interrupt.
-		void setExitHandler(void (*handler)()) { exitHandler = handler; }
 		//!IOS to reload to during init(), with cIOS access. 0 keeps the current one.
 		void setRequestedIOS(uint32_t ios) { requestedIOS = ios; }
-		//!One of EXITACTION_WII_*. A pressed power button overrides it.
-		void setExitAction(int action) { exitAction = action; }
 		//!Creates the video driver. Not part of init(): its buffers come from
 		//!the MEM2 heap, so call it once USB and the network have their memory.
 		void initVideo();
 		//!Starts the USB keyboard and mouse. Call once the USB stack is up.
 		void initUsbInput();
-		//!Performs the exit action without tearing down the drivers.
-		void exitNow();
-
 		const char* getConsoleDetails() override;
 		const char* getMemoryFreeInfo() override;
 
@@ -92,10 +75,14 @@ class WiiPlatform : public Platform
 		void shutdown() override;
 
 	private:
-		Status status = Status::Running;
-		void (*exitHandler)() = nullptr;
+		//!Performs the exit action without tearing down the drivers.
+		void exitNow();
+		void startWatchdog();
+		//!Ends the app if it hasn't ended itself soon after triggerExit()
+		static void* watchdog(void* arg);
+
+		volatile Status status = Status::Running;
 		uint32_t requestedIOS = 0;
-		int exitAction = EXITACTION_WII_AUTO;
 		WiiAudioDriver* audioDriver = nullptr;
 		OgcVideoDriver* videoDriver = nullptr;
 		WiiInputDriver* inputDriver = nullptr;

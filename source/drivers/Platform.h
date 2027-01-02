@@ -57,6 +57,17 @@ enum class SystemEvent
 	ResetRequested,
 };
 
+//!What requestExit() does, on a console that has the choice. A power off
+//!asked for with requestPowerOff() overrides it.
+//!\ingroup grp_pal
+enum class ExitAction
+{
+	Auto,
+	ReturnToMenu,
+	PowerOff,
+	ReturnToLoader,
+};
+
 //!Settings passed to Platform::init().
 //!\ingroup grp_pal
 struct PlatformConfig
@@ -86,9 +97,14 @@ class Platform
 		//!Tears down the platform (via shutdown()) and then performs
 		//!whatever platform-appropriate action actually ends the app -
 		//!return to loader/menu, power off, or just exit(), depending on
-		//!how getSystemEvent() last reported and how the platform was
-		//!reached. It does not return.
+		//!setExitAction() and requestPowerOff(). It does not return.
 		virtual void requestExit() = 0;
+		//!Call when the setting is known or changes, not only on the way
+		//!out: a platform may have to leave without the app's help.
+		void setExitAction(ExitAction action) { exitAction = action; }
+		//!triggerExit(), and turn the console off at the end of it. May be
+		//!called from an interrupt handler.
+		void requestPowerOff() { powerOffRequested = true; triggerExit(); }
 
 		//!\return the audio driver, valid once init() has run
 		virtual AudioDriver* getAudio() = 0;
@@ -133,7 +149,9 @@ class Platform
 		//!closing the app. It is the last chance to write to storage, so it
 		//!should only save. The status is no longer Running while it runs.
 		virtual void setSaveHandler(SaveHandler handler) { (void)handler; }
-		//! Transitions platform state to move to Exiting.
+		//!Transitions platform state to move to Exiting. The app should then
+		//!unwind and call requestExit(); a platform may end the app itself if
+		//!that takes too long.
 		virtual void triggerExit() = 0;
 		//!True once triggerExit() has been called, or the platform's own
 		//!getSystemEvent() independently reports ShutdownRequested (eg. a
@@ -151,6 +169,9 @@ class Platform
 		//!Set by init() in every concrete Platform - store the passed-in
 		//!config as the very first line of the override.
 		PlatformConfig config{};
+		//!Set by setExitAction() and requestPowerOff()
+		ExitAction exitAction = ExitAction::Auto;
+		volatile bool powerOffRequested = false;
 
 		//!Shuts down and releases all five drivers. Any background
 		//!Thread that might still call into a driver must be

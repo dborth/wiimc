@@ -138,8 +138,6 @@ u32 mem2_size(const int) { return 16 * 1024 * 1024; }
 }
 
 // ---------------------------------------------------------------- application
-bool ExitRequested = false;
-bool ShutdownRequested = false;
 bool want3DS = false;
 bool hide240p = false, hide576p = false;
 char loadedFile[MAXPATHLEN] = "";
@@ -161,7 +159,6 @@ void SetSleepTimer() {}
 void ResetSleepTimer() {}
 void CheckSleepTimer() {}
 bool InitMPlayer() { return true; }
-void ActivateExitThread() {}
 
 bool InitializeNetwork(bool) { return true; }
 bool ConnectShare(int, bool) { return false; }

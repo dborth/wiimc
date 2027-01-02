@@ -359,7 +359,7 @@ static bool SearchKeyboard(char *query)
     {
         bool running = GuiFrame();
 
-        if (!running || ExitRequested)
+        if (!running || platform->isExiting())
             result = 0;
         else if (okBtn.getState() == STATE::CLICKED || keyboard.enterPressed)
             result = 1;
@@ -950,7 +950,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 
     // a tab at the top leaves the screen: Online Media for its list, any
     // other for its menu
-    while (!done && !ExitRequested && menuCurrent == MENU_BROWSE_ONLINEMEDIA && MenuTabClicks() == tabClicks)
+    while (!done && !platform->isExiting() && menuCurrent == MENU_BROWSE_ONLINEMEDIA && MenuTabClicks() == tabClicks)
     {
         if (!GuiFrame())
             break;

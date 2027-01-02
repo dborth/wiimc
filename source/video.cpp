@@ -171,25 +171,6 @@ void StartPlaybackVideo()
     SetCopyFilterForMenu(false);
 }
 
-/****************************************************************************
- * StopGX
- *
- * Stops GX (when exiting)
- ***************************************************************************/
-void StopGX()
-{
-    if(!platform->getVideo())
-        return; // exiting before the video was set up
-
-    GX_AbortFrame();
-    GX_Flush();
-
-    VIDEO_SetBlack(TRUE);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    VIDEO_WaitVSync();
-}
-
 void nightfade_cb()
 {
     fade_boot = true;

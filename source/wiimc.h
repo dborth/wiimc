@@ -24,10 +24,7 @@ bool InitMPlayer();
 void LoadMPlayerFile();
 void ResumeMPlayerFile();
 void StopMPlayerFile();
-void ActivateExitThread();
 
-extern bool ExitRequested;
-extern bool ShutdownRequested;
 extern bool AutobootExit;
 extern int subtitleFontFound;
 extern char loadedFile[];

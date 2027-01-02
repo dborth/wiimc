@@ -402,8 +402,8 @@ void MPlayerInput()
         ToggleVideoSettings();
     } else if(AutobootExit && (home || back)) {
         VIDEO_SetBlack (TRUE);
-        ExitRequested = true;
-    } else if(ExitRequested || home || back) {
+        platform->triggerExit();
+    } else if(platform->isExiting() || home || back) {
         if(wiiIsPaused())
             wiiPause();
         wiiGotoGui();

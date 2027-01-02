@@ -749,6 +749,13 @@ void LoadThumbsFileHTTP(char * filepath)
     mem2_free(savebuffer, MEM2_OTHER);
 }
 
+// the platform needs to know ahead of time: it may have to exit on its own
+void ApplyExitAction()
+{
+    static_assert((int)ExitAction::ReturnToLoader == EXIT_LOADER, "EXIT_* and ExitAction differ");
+    platform->setExitAction(static_cast<ExitAction>(WiiSettings.exitAction));
+}
+
 /****************************************************************************
  * DefaultSettings
  *
@@ -852,6 +859,8 @@ void DefaultSettings ()
     WiiSettings.shadow = -1;
     WiiSettings.bold = 0;
     WiiSettings.monofont = 0;
+
+    ApplyExitAction();
 }
 
 /****************************************************************************
@@ -1066,6 +1075,8 @@ static void FixInvalidSettings()
         WiiSettings.bold = 0;
     if(WiiSettings.monofont < 0 || WiiSettings.monofont > 1)
         WiiSettings.monofont = 0;
+
+    ApplyExitAction();
 }
 
 /****************************************************************************

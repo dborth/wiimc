@@ -8,6 +8,7 @@
 #include <malloc.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "WiiPlatform.h"
 
@@ -24,22 +25,62 @@ static constexpr bool kUseFileSystem = true;
  * Shutdown/reset
  ***************************************************************************/
 
-// Status::Exiting alone doesn't tell requestExit() what to do below
-static bool hardwarePowerOffRequested = false;
+// how long the app has to exit on its own
+static constexpr int kWatchdogSeconds = 6;
+static constexpr int kWatchdogStackSize = 8 * 1024;
+// above the app's threads, so one that never sleeps can't starve it
+static constexpr int kWatchdogPriority = 100;
 
-void NotifyWiiShutdownRequested() { hardwarePowerOffRequested = true; platform->triggerExit(); }
+static lwp_t watchdogThread = LWP_THREAD_NULL;
+static lwpq_t watchdogQueue = LWP_TQUEUE_NULL;
 
+// Called from the power button interrupts: only wake the watchdog here
 void WiiPlatform::triggerExit()
 {
 	status = Status::Exiting;
+	LWP_ThreadBroadcast(watchdogQueue);
+}
 
-	if(exitHandler)
-		exitHandler();
+void WiiPlatform::startWatchdog()
+{
+	LWP_InitQueue(&watchdogQueue);
+	LWP_CreateThread(&watchdogThread, watchdog, this, NULL, kWatchdogStackSize, kWatchdogPriority);
+}
+
+void* WiiPlatform::watchdog(void* arg)
+{
+	WiiPlatform* self = static_cast<WiiPlatform*>(arg);
+
+	// interrupts off, so a press can't land between the test and the sleep
+	u32 level = IRQ_Disable();
+	while(self->status != Status::Exiting)
+		LWP_ThreadSleep(watchdogQueue);
+	IRQ_Restore(level);
+
+	sleep(kWatchdogSeconds);
+
+	// the app is stuck: blank the screen, stop the sound and leave without
+	// tearing anything down
+	if(self->videoDriver)
+	{
+		GX_AbortFrame();
+		GX_Flush();
+		VIDEO_SetBlack(TRUE);
+		VIDEO_Flush();
+		VIDEO_WaitVSync();
+		VIDEO_WaitVSync();
+	}
+
+	if(self->audioDriver)
+		self->audioDriver->stopMediaAudio();
+
+	self->exitNow();
+	return NULL;
 }
 
 SystemEvent WiiPlatform::getSystemEvent()
 {
-	if(platform->getStatus() == Status::Exiting)
+	if(status == Status::Exiting)
 		return SystemEvent::ShutdownRequested;
 
 	static bool wasResetDown = false;
@@ -210,6 +251,9 @@ void WiiPlatform::init(const PlatformConfig& config)
 
 	this->threadDriver = new OgcThreadDriver();
 	this->threadDriver->init();
+
+	// before the input driver, which hooks up the power buttons
+	startWatchdog();
 
 	if(kUseAudio)
 	{
@@ -414,9 +458,9 @@ void WiiPlatform::requestExit()
 
 void WiiPlatform::exitNow()
 {
-	if(hardwarePowerOffRequested || exitAction == EXITACTION_WII_POWER_OFF)
+	if(powerOffRequested || exitAction == ExitAction::PowerOff)
 		SYS_ResetSystem(SYS_POWEROFF, 0, FALSE);
-	else if(exitAction == EXITACTION_WII_RETURN_TO_MENU)
+	else if(exitAction == ExitAction::ReturnToMenu)
 		SYS_ResetSystem(SYS_RETURNTOMENU, 0, FALSE);
 
 	exit(0);

@@ -499,6 +499,19 @@ static void HandleRemovedDevices()
 }
 
 /****************************************************************************
+ * PollSystemEvents
+ *
+ * The reset button has no interrupt handler: every loop that the main thread
+ * stays in has to call this. Nothing else may call getSystemEvent() or
+ * shouldExit(), which would swallow a press.
+ ***************************************************************************/
+static void PollSystemEvents()
+{
+    if(platform->getSystemEvent() == SystemEvent::ResetRequested)
+        platform->triggerExit();
+}
+
+/****************************************************************************
  * GuiFrame
  *
  * Called on each pass of a loop that waits. On the main thread, while the
@@ -508,6 +521,9 @@ static void HandleRemovedDevices()
  ***************************************************************************/
 bool GuiFrame()
 {
+    if(IsMainThread())
+        PollSystemEvents();
+
     if(guiStarted && !guiShutdown && !inFrame && IsMainThread())
     {
         if(displayRequested)
@@ -885,8 +901,7 @@ static void MoveScreensaver()
         !(wiiAudioOnly() && !wiiIsPaused()) &&
         diff_sec(ssTimer, gettime()) > (u32)(WiiSettings.inactivityShutdown*3600))
     {
-        ExitRequested = true;
-        ShutdownRequested = true;
+        platform->requestPowerOff();
     }
 }
 
@@ -1540,10 +1555,10 @@ static bool UpdateGui()
     CheckSleepTimer();
 
     if(PadDown(INPUT_BTN_HOME))
-        ExitRequested = true; // exit program
+        platform->triggerExit(); // exit program
         //StartScreensaver(); // for quicker testing
 
-    if(ExitRequested)
+    if(platform->isExiting())
     {
         FadeToBlack(15);
         // Turn off dimming on exit
@@ -1557,7 +1572,6 @@ static bool UpdateGui()
         Playlog_Exit();
 
         guiShutdown = true;
-        ActivateExitThread();
         SaveFolder();
         return false;
     }
@@ -1829,7 +1843,7 @@ static void ShowPostedPrompt()
 int
 WindowPrompt(const char *title, const char *msg, const char *btn1Label, const char *btn2Label)
 {
-    if(!mainWindow || !guiStarted || ExitRequested)
+    if(!mainWindow || !guiStarted || platform->isExiting())
         return 0;
 
     // only the main thread runs a prompt, and not from inside a frame; a plain
@@ -2221,7 +2235,7 @@ ShowProgress (const char *msg, int done, int total)
     if(!guiStarted || guiShutdown)
         return;
 
-    if(!mainWindow || ExitRequested)
+    if(!mainWindow || platform->isExiting())
         return;
 
     if(total <= 0 || done < 0) // invalid values
@@ -2250,7 +2264,7 @@ ShowProgress (const char *msg, int done, int total)
 void
 ShowAction (const char *msg, UpdateCallback cancelCallback)
 {
-    if(!mainWindow || ExitRequested)
+    if(!mainWindow || platform->isExiting())
         return;
 
     if(!guiStarted || guiShutdown)
@@ -4731,6 +4745,7 @@ static void MenuSettingsGlobal()
                 WiiSettings.exitAction++;
                 if(WiiSettings.exitAction > EXIT_LOADER)
                     WiiSettings.exitAction = 0;
+                ApplyExitAction();
                 break;
             case 4:
                 WiiSettings.rumble ^= 1;
@@ -8782,7 +8797,7 @@ void WiiMenu()
     {
         if(!SaveSettings(NOTSILENT))
         {
-            ExitRequested = true;
+            platform->triggerExit();
             return;
         }
     }
@@ -8809,7 +8824,7 @@ void WiiMenu()
     // Init MPlayer path and vars (only happens once)
     if(!InitMPlayer())
     {
-        ExitRequested = true;
+        platform->triggerExit();
         return;
     }
 
@@ -8925,7 +8940,7 @@ void WiiMenu()
     mainWindow = NULL;
     StopDeviceChecking();
 
-    if(ExitRequested)
+    if(platform->isExiting())
         SaveSettings(SILENT);
 }
 
@@ -9050,8 +9065,20 @@ void MPlayerMenu()
 
     videoRestartAt = -1;
 
+    bool quitSent = false;
+
     for(int tick = 0; controlledbygui == 0; tick++)
     {
+        PollSystemEvents();
+
+        // The player leaves by itself when it next draws, but it may be
+        // waiting on a stream, where only a queued quit gets it out
+        if(platform->isExiting() && !quitSent)
+        {
+            wiiGotoGui();
+            quitSent = true;
+        }
+
         VideoSettingsFetch();
         VideoRestart();
         usleep(100000);

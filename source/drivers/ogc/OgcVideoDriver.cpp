@@ -575,6 +575,9 @@ void OgcVideoDriver::shutdown()
 
 	VIDEO_SetBlack(TRUE);
 	VIDEO_Flush();
+	// let the black picture reach the screen before the app goes
+	VIDEO_WaitVSync();
+	VIDEO_WaitVSync();
 }
 
 /****************************************************************************

@@ -134,6 +134,9 @@ class Platform
 		//!rather than independent shutdown/reset flags.
 		virtual SystemEvent getSystemEvent() = 0;
 		
+		//!True on a Wii U, running as a Wii
+		virtual bool isWiiU() { return false; }
+
 		//!Human-readable console/CPU description and free-memory summary,
 		//!for an in-app diagnostics screen.
 		virtual const char* getConsoleDetails() = 0;

@@ -19,6 +19,8 @@ enum class ThreadPriority
 	Idle,
 	Low,
 	Normal,
+	MediaDecode, //!< A media player's decoder: above Normal, so the app's threads don't stall playback
+	MediaStream, //!< What feeds the decoder, above it
 	High,
 	TimeCritical
 };

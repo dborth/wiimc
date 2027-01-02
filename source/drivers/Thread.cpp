@@ -162,7 +162,7 @@ void Thread::resume()
 
 bool Thread::isSuspended() const
 {
-	if(!handle && platform && platform->getThread())
+	if(!handle || !platform || !platform->getThread())
 		return false;
 
 	return platform->getThread()->isThreadSuspended(handle);

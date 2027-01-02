@@ -9,8 +9,11 @@
  ***************************************************************************/
 #include <ogcsys.h>
 #include <unistd.h>
+#include <malloc.h>
+#include <string.h>
 #include <ogc/cond.h>
 #include <errno.h>
+#include <stdlib.h>
 #include <time.h>
 
 #include "OgcThreadDriver.h"
@@ -22,7 +25,11 @@ namespace
 		lwp_t thread = LWP_THREAD_NULL;
 		ThreadEntry entry = nullptr;
 		void * arg = nullptr;
+		void * stack = nullptr;
 	};
+
+	// what libogc gives a thread that asks for less
+	constexpr uint32_t kMinStackSize = 8 * 1024;
 
 	void * OgcThreadTrampoline(void * arg)
 	{
@@ -37,6 +44,8 @@ namespace
 			case ThreadPriority::Idle:         return LWP_PRIO_IDLE;
 			case ThreadPriority::Low:          return LWP_PRIO_LOWEST;
 			case ThreadPriority::Normal:       return LWP_PRIO_NORMAL;
+			case ThreadPriority::MediaDecode:  return LWP_PRIO_NORMAL + 4;
+			case ThreadPriority::MediaStream:  return LWP_PRIO_NORMAL + 6;
 			case ThreadPriority::High:         return LWP_PRIO_HIGHEST;
 			case ThreadPriority::TimeCritical: return LWP_PRIO_TIME_CRITICAL;
 			default:                           return LWP_PRIO_NORMAL;
@@ -58,6 +67,19 @@ bool OgcThreadDriver::createThread(ThreadEntry entry, void * arg, uint32_t stack
 	handle->entry = entry;
 	handle->arg = arg;
 
+	// From the general heap: libogc would take it from the kernel's 1 MB heap,
+	// which a large stack can't share
+	if(stackSize < kMinStackSize)
+		stackSize = kMinStackSize;
+	stackSize = (stackSize + 31) & ~31u;
+	handle->stack = memalign(32, stackSize);
+	if(!handle->stack)
+	{
+		delete handle;
+		return false;
+	}
+	memset(handle->stack, 0, stackSize);
+
 	// Publish the handle to the caller's storage BEFORE spawning the LWP
 	// thread. entry() may reference *outHandle itself (e.g. Thread::suspend()
 	// called from within its own thread) as its very first action, and LWP
@@ -67,10 +89,11 @@ bool OgcThreadDriver::createThread(ThreadEntry entry, void * arg, uint32_t stack
 	*outHandle = handle;
 
 	int nativePriority = MapOgcPriority(priority);
-	int32_t res = LWP_CreateThread(&handle->thread, OgcThreadTrampoline, handle, nullptr, stackSize, nativePriority);
+	int32_t res = LWP_CreateThread(&handle->thread, OgcThreadTrampoline, handle, handle->stack, stackSize, nativePriority);
 	if(res != 0)
 	{
 		*outHandle = nullptr;
+		free(handle->stack);
 		delete handle;
 		return false;
 	}
@@ -85,6 +108,7 @@ void OgcThreadDriver::joinThread(void * thread)
 
 	OgcThreadHandle * handle = static_cast<OgcThreadHandle *>(thread);
 	LWP_JoinThread(handle->thread, nullptr);
+	free(handle->stack);
 	delete handle;
 }
 
@@ -104,6 +128,7 @@ bool OgcThreadDriver::joinThreadTimeout(void * thread, uint32_t timeoutMs)
 	if(LWP_TimedJoinThread(handle->thread, nullptr, &reltime) == ETIMEDOUT)
 		return false;
 
+	free(handle->stack);
 	delete handle;
 	return true;
 }

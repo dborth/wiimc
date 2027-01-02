@@ -58,7 +58,7 @@ class WiiPlatform : public Platform
 
 		void requestExit() override;
 		
-		bool isWiiU();
+		bool isWiiU() override;
 		ConsoleType getConsoleType();
 		u32 getCPUSpeedMHz();
 

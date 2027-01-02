@@ -202,6 +202,18 @@ void mp_msg(int mod, int lev, const char *format, ... ){
     va_end(va);
 }
 
+#ifdef GEKKO
+// WiiMC has no console, so messages go to its log (source/mplayerlog.cpp)
+void wiiLogMplayerMessage(int lev, const char *msg);
+
+void mp_msg_va(int mod, int lev, const char *format, va_list va){
+    char tmp[MSGSIZE_MAX];
+
+    if (!mp_msg_test(mod, lev)) return; // do not display
+    vsnprintf(tmp, MSGSIZE_MAX, format, va);
+    wiiLogMplayerMessage(lev, tmp);
+}
+#else
 void mp_msg_va(int mod, int lev, const char *format, va_list va){
     char tmp[MSGSIZE_MAX];
     FILE *stream = lev <= MSGL_WARN ? stderr : stdout;
@@ -262,3 +274,4 @@ void mp_msg_va(int mod, int lev, const char *format, va_list va){
         fprintf(stream, "\033[0m");
     fflush(stream);
 }
+#endif

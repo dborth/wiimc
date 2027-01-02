@@ -12,7 +12,7 @@
 #include <ogcsys.h>
 #include <unistd.h>
 #include <dirent.h>
-#include <sys/iosupport.h>
+#include <sys/stat.h>
 #include <di/di.h>
 #include <time.h>
 
@@ -82,8 +82,6 @@ static u8 cachestack[CACHE_STACKSIZE] ATTRIBUTE_ALIGN (32);
 static lwp_t ethread = LWP_THREAD_NULL;
 static u8 exitstack[EXIT_STACKSIZE] ATTRIBUTE_ALIGN (32);
 
-static void SaveLogToSD();
-
 /****************************************************************************
  * Shutdown / Reboot / Exit
  ***************************************************************************/
@@ -129,8 +127,6 @@ void *exitthread(void *arg)
     if(platform->getAudio())
         platform->getAudio()->stopMediaAudio();
 
-    SaveLogToSD();
-
     // the main thread is stuck: leave without tearing anything down
     SetExitAction();
     wiiPlatform->exitNow();
@@ -153,131 +149,6 @@ static void ExitHandler()
 static void ResetCB()
 {
     platform->triggerExit();
-}
-
-/****************************************************************************
- * USB Gecko Debugging
- ***************************************************************************/
-
-static bool gecko = false;
-static mutex_t gecko_mutex = 0;
-
-#define GECKO_BUFFER_SIZE 4096
-
-static char *gecko_buf[2] = { NULL, NULL };
-static char *gecko_buf_ptr = NULL;
-static int gecko_buf_size = 0;
-
-static void SaveLogToSD()
-{
-    char _file[128];
-    FILE *fp;
-
-    if(WiiSettings.debug != 1) return;
-
-    const char *sd = platform->getFileSystem()->getMountPath(DEVICE_SD);
-
-    if(sd[0] == 0) return;
-
-    char s[50];
-    struct tm tim;
-    time_t now;
-    now = time(NULL);
-    tim = *(localtime(&now));
-    strftime(s,49,"%Y%m%d_%k%M%S",&tim);
-
-    snprintf(_file,sizeof(_file),"%swiimc_log_%s.txt",sd,s);
-    fp=fopen(_file,"wb");
-
-    if(fp)
-    {
-        fprintf(fp,"buffer1:\n");
-
-        if(gecko_buf_ptr == gecko_buf[0])
-            fwrite(gecko_buf[1], 1, GECKO_BUFFER_SIZE, fp);
-        else
-            fwrite(gecko_buf[0], 1, GECKO_BUFFER_SIZE, fp);
-
-        fprintf(fp,"\n\n========================================================\nbuffer2:\n");
-        fwrite(gecko_buf_ptr, 1, GECKO_BUFFER_SIZE, fp);
-        fclose(fp);
-    }
-}
-
-static ssize_t __out_write(struct _reent *r, void* fd, const char *ptr, size_t len)
-{
-    if (!gecko || len == 0)
-        return len;
-
-    if(!ptr || len < 0)
-        return -1;
-
-    u32 level;
-    LWP_MutexLock(gecko_mutex);
-    level = IRQ_Disable();
-    usb_sendbuffer(1, ptr, len);
-    IRQ_Restore(level);
-
-    if(WiiSettings.debug == 1)
-    {
-        if(len >= GECKO_BUFFER_SIZE) len = GECKO_BUFFER_SIZE - 1;
-
-        if(gecko_buf_size + len >= GECKO_BUFFER_SIZE)
-        {
-            if(gecko_buf_ptr == gecko_buf[0]) gecko_buf_ptr = gecko_buf[1];
-            else gecko_buf_ptr = gecko_buf[0];
-            gecko_buf_size = 0;
-            memset(gecko_buf_ptr, 0, GECKO_BUFFER_SIZE);
-        }
-        memcpy(gecko_buf_ptr + gecko_buf_size, ptr, len);
-        gecko_buf_size+=len;
-    }
-
-    LWP_MutexUnlock(gecko_mutex);
-    return len;
-}
-
-const devoptab_t gecko_out = {
-    "stdout",   // device name
-    0,          // size of file structure
-    NULL,       // device open
-    NULL,       // device close
-    __out_write,// device write
-    NULL,       // device read
-    NULL,       // device seek
-    NULL,       // device fstat
-    NULL,       // device stat
-    NULL,       // device link
-    NULL,       // device unlink
-    NULL,       // device chdir
-    NULL,       // device rename
-    NULL,       // device mkdir
-    0,          // dirStateSize
-    NULL,       // device diropen_r
-    NULL,       // device dirreset_r
-    NULL,       // device dirnext_r
-    NULL,       // device dirclose_r
-    NULL        // device statvfs_r
-};
-
-static void USBGeckoOutput()
-{
-    gecko = usb_isgeckoalive(1); // uncomment to enable USB Gecko output
-
-    LWP_MutexInit(&gecko_mutex, false);
-
-    gecko_buf[0] = (char*) calloc(GECKO_BUFFER_SIZE, 1);
-    gecko_buf[1] = (char*) calloc(GECKO_BUFFER_SIZE, 1);
-    gecko_buf_ptr = gecko_buf[0];
-
-    devoptab_list[STD_OUT] = &gecko_out;
-    devoptab_list[STD_ERR] = &gecko_out;
-
-    // Printing to an unbuffered stream formats into a BUFSIZ array on the
-    // stack, and devkitPPC's BUFSIZ is 32 KB. stderr starts unbuffered, so
-    // give both streams a small buffer of their own.
-    setvbuf(stdout, NULL, _IOLBF, 1024);
-    setvbuf(stderr, NULL, _IOLBF, 1024);
 }
 
 /****************************************************************************
@@ -1028,7 +899,11 @@ void handleConfigPair(char* kv){
  ***************************************************************************/
 int main(int argc, char *argv[])
 {
-    USBGeckoOutput(); // don't disable - we need the stdout/stderr devoptab!
+    // Printing to an unbuffered stream formats into a BUFSIZ array on the
+    // stack, and devkitPPC's BUFSIZ is 32 KB. stderr starts unbuffered, so
+    // give both streams a small buffer of their own.
+    setvbuf(stdout, NULL, _IOLBF, 1024);
+    setvbuf(stderr, NULL, _IOLBF, 1024);
 
     // path sent by the plugin's argument
     if(argc > 1 && (argv[1][0] == 'u' || argv[1][0] == 's' || argv[1][0] == 'h'))
@@ -1111,8 +986,6 @@ int main(int argc, char *argv[])
     StopDeviceChecking();
     StopGX();
     platform->getAudio()->stopMediaAudio();
-
-    SaveLogToSD();
 
     SetExitAction();
     platform->requestExit();

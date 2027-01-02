@@ -24,6 +24,7 @@
 
 #include "clock.h"
 #include "http.h"
+#include "drivers/Logger.h"
 
 // a server made to answer plain http, with nothing to send but its headers
 #define CLOCK_URL "http://connectivitycheck.gstatic.com/generate_204"
@@ -61,7 +62,7 @@ void ClockCorrectOnline()
     time_t utc = http_server_time(CLOCK_URL);
     if (utc <= 0)
     {
-        printf("clock: no time from %s\n", CLOCK_URL);
+        LOG_WARN("clock: no time from %s", CLOCK_URL);
         return;
     }
 
@@ -79,9 +80,9 @@ void ClockCorrectOnline()
     long long wrong = diff - zone;
     if (wrong > -120 && wrong < 120)
     {
-        printf("clock: the Wii's clock is right (UTC%+lld min)\n", zone / 60);
+        LOG_INFO("clock: the Wii's clock is right (UTC%+lld min)", zone / 60);
         return;
     }
     offset = (time_t)-wrong;
-    printf("clock: the Wii's clock is %lld s off; WiiMC uses the internet's time\n", wrong);
+    LOG_INFO("clock: the Wii's clock is %lld s off; WiiMC uses the internet's time", wrong);
 }

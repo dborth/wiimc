@@ -33,7 +33,11 @@ INCLUDES	:=	source source/mplayer
 # __FILE__ names sources relative to the repository, not the build machine
 export PREFIXMAP	:=	-ffile-prefix-map=$(if $(filter build,$(notdir $(CURDIR))),$(patsubst %/build,%,$(CURDIR)),$(CURDIR))/=
 
+# make LOGGING=1 writes debug.log to SD or USB; run make clean when changing it
+LOGGING		?=	0
+
 CFLAGS		=	-g -O3 -Wall $(MACHDEP) $(INCLUDE) $(FREETYPE_CFLAGS) \
+				-DLOGGING_ENABLED=$(LOGGING) \
 				-D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE -Wframe-larger-than=8192 \
 				$(PREFIXMAP)
 CXXFLAGS	=	$(CFLAGS)

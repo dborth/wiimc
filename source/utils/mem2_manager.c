@@ -18,6 +18,7 @@
 
 #ifdef DEBUG_MEM2_LEVEL
 #include <stdio.h>
+#include "drivers/Logger.h"
 #endif
 /*** from libogc (lwp_heap.inl) ****/
 
@@ -138,7 +139,7 @@ bool AddMem2Area (u32 size, const int index)
 
 #ifdef DEBUG_MEM2_LEVEL
     //if(DEBUG_MEM2_LEVEL == 2)
-        printf("AddMem2Area: %i (%d)\n", index, size);
+        LOG_INFO("AddMem2Area: %i (%d)", index, size);
 #endif
 
     mem2_areas[index].old_arena2hi = SYS_GetArena2Hi();
@@ -147,7 +148,7 @@ bool AddMem2Area (u32 size, const int index)
     if((u32)mem2_areas[index].heap_ptr < (u32)SYS_GetArena2Lo())
     {
 #ifdef DEBUG_MEM2_LEVEL
-        printf("not enough mem2: %i   max free mem2: %d\n",index, (u32) (SYS_GetArena2Hi() - SYS_GetArena2Lo()));
+        LOG_ERROR("not enough mem2: %i   max free mem2: %d",index, (u32) (SYS_GetArena2Hi() - SYS_GetArena2Lo()));
 #endif
         mem2_areas[index].old_arena2hi = NULL;
         mem2_areas[index].heap_ptr = NULL;
@@ -186,7 +187,7 @@ bool RemoveMem2Area(const int area)
         {
 #ifdef DEBUG_MEM2_LEVEL
             if(DEBUG_MEM2_LEVEL)
-                printf("RemoveMem2Area FAILED: %i\n", area);
+                LOG_ERROR("RemoveMem2Area FAILED: %i", area);
 #endif
             _CPU_ISR_Restore(level);
             return false;
@@ -195,7 +196,7 @@ bool RemoveMem2Area(const int area)
 
     #ifdef DEBUG_MEM2_LEVEL
     //if(DEBUG_MEM2_LEVEL == 2)
-        printf("RemoveMem2Area: %i\n", area);
+        LOG_INFO("RemoveMem2Area: %i", area);
     #endif
 
     SYS_SetArena2Hi(mem2_areas[area].old_arena2hi);
@@ -225,7 +226,7 @@ void* _mem2_memalign(u8 align, u32 size, const int area, const char *file, int l
     if(mem2_areas[area].size==0)
     {
 #ifdef DEBUG_MEM2_LEVEL
-        printf("mem2 malloc error: area %i not found. File: %s:%i\n",area, file, line);
+        LOG_ERROR("mem2 malloc error: area %i not found. File: %s:%i",area, file, line);
 #endif
         return NULL; // area not found
     }
@@ -235,7 +236,7 @@ void* _mem2_memalign(u8 align, u32 size, const int area, const char *file, int l
 #ifdef DEBUG_MEM2_LEVEL
     if(ptr == NULL || (mem2_areas[area].allocated + size > mem2_areas[area].size) )
     {
-        printf("Error not enough mem in malloc, size: %u  area: %i  allocated: %u\ttop allocated: %u. File: %s:%i\n",size,area,mem2_areas[area].allocated,mem2_areas[area].top_allocated, file, line);
+        LOG_ERROR("Error not enough mem in malloc, size: %u  area: %i  allocated: %u\ttop allocated: %u. File: %s:%i",size,area,mem2_areas[area].allocated,mem2_areas[area].top_allocated, file, line);
         return NULL;
     }
 #else
@@ -248,7 +249,7 @@ void* _mem2_memalign(u8 align, u32 size, const int area, const char *file, int l
     if(mem2_areas[area].allocated > mem2_areas[area].top_allocated) mem2_areas[area].top_allocated = mem2_areas[area].allocated;
 
     if(DEBUG_MEM2_LEVEL == 2)
-        printf("mem malloc: %u  area: %i  allocated: %u  top allocated: %u . File: %s:%i\n",size,area,mem2_areas[area].allocated,mem2_areas[area].top_allocated, file, line );
+        LOG_DEBUG("mem malloc: %u  area: %i  allocated: %u  top allocated: %u . File: %s:%i",size,area,mem2_areas[area].allocated,mem2_areas[area].top_allocated, file, line );
 #endif
     return ptr;
 }
@@ -266,7 +267,7 @@ void _mem2_free(void *ptr, const int area, const char *file, int line)
     if(mem2_areas[area].size==0)
     {
 #ifdef DEBUG_MEM2_LEVEL
-        printf("mem2 free error: area %i not found. File: %s:%i\n",area, file, line);
+        LOG_ERROR("mem2 free error: area %i not found. File: %s:%i",area, file, line);
 #endif
         return; // area not found
     }
@@ -278,14 +279,14 @@ void _mem2_free(void *ptr, const int area, const char *file, int line)
 
     if(size == 0)
     {
-        printf("mem2 free error: block not found in area %i. File: %s:%i\n",area, file, line);
+        LOG_ERROR("mem2 free error: block not found in area %i. File: %s:%i",area, file, line);
         return;
     }
 
     mem2_areas[area].allocated -= size;
 
     if(DEBUG_MEM2_LEVEL == 2)
-        printf("mem2 free: %u\tarea: %i  allocated: %u  top allocated: %u. File: %s:%i\n",size,area,mem2_areas[area].allocated,mem2_areas[area].top_allocated, file, line);
+        LOG_DEBUG("mem2 free: %u\tarea: %i  allocated: %u  top allocated: %u. File: %s:%i",size,area,mem2_areas[area].allocated,mem2_areas[area].top_allocated, file, line);
 
     __lwp_heap_free(&mem2_areas[area].heap, ptr);
 #endif
@@ -306,7 +307,7 @@ void* _mem2_realloc(void *ptr, u32 newsize, const int area, const char *file, in
     if(mem2_areas[area].size==0)
     {
 #ifdef DEBUG_MEM2_LEVEL
-        printf("mem2 free error: area %i not found. File: %s:%i\n",area, file, line);
+        LOG_ERROR("mem2 free error: area %i not found. File: %s:%i",area, file, line);
 #endif
         return NULL; // area not found
     }
@@ -375,9 +376,9 @@ static void PrintAreaInfo(int index)
 
     if(mem2_areas[index].size == 0) return;
 
-    printf("Area: %i. Allocated: %u. Top Allocated: %u\n",index,mem2_areas[index].allocated,mem2_areas[index].top_allocated);
+    LOG_INFO("Area: %i. Allocated: %u. Top Allocated: %u",index,mem2_areas[index].allocated,mem2_areas[index].top_allocated);
     __lwp_heap_getinfo(&mem2_areas[index].heap,&info);
-    printf("Area: %i. free blocks: %u  free size: %u  used blocks: %u  used_size: %u\n",index,
+    LOG_INFO("Area: %i. free blocks: %u  free size: %u  used blocks: %u  used_size: %u",index,
             info.free_blocks,info.free_size,info.used_blocks,info.used_size);
     //debug_mem = info.free_size,info.used_blocks;
     debug_space = info.free_size;

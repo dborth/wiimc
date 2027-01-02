@@ -346,8 +346,8 @@ static bool SearchKeyboard(char *query)
 
     // a small image scaled over the screen; a full-size one costs over 1 MB
     GuiImage dim(8, 8, (PixelColor){0, 0, 0, 160});
-    dim.setScaleX(screenwidth / 8.0f);
-    dim.setScaleY(screenheight / 8.0f);
+    dim.setScaleX(platform->getVideo()->getScreenWidth() / 8.0f);
+    dim.setScaleY(platform->getVideo()->getScreenHeight() / 8.0f);
 
     mainWindow->setState(STATE::DISABLED);
     mainWindow->append(&dim);
@@ -750,7 +750,7 @@ bool YouTubeScreenReopen()
 
 bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
 {
-    int x0 = (screenwidth - CARD_W) / 2;
+    int x0 = (platform->getVideo()->getScreenWidth() - CARD_W) / 2;
     bool picked = false;
     Screen sc;
     memset(&sc, 0, sizeof(sc));
@@ -768,7 +768,7 @@ bool YouTubeScreen(char *url, size_t urlsize, char *title, size_t titlesize)
     GuiImageData searchIcon(yt_icon_search_png);
     GuiImageData **tileIcon = sc.tileIcon;
 
-    GuiWindow w(screenwidth, screenheight);
+    GuiWindow w(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
     sc.w = &w;
 
     // B: back one list, or out of the screen from the home page

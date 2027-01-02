@@ -559,7 +559,7 @@ Screensaver::Screensaver() :
 
     if((menuCurrent == MENU_BROWSE_MUSIC && WiiSettings.screensaverArt < ART_FULL) || (menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit == 0))
         w.append(&logoLargeImg);
-    w.setPosition(screenwidth/2-w.getWidth()/2, screenheight/2-w.getHeight()/2);
+    w.setPosition(platform->getVideo()->getScreenWidth()/2-w.getWidth()/2, platform->getVideo()->getScreenHeight()/2-w.getHeight()/2);
 }
 
 static Screensaver *screensaver = NULL;
@@ -601,8 +601,8 @@ static void OpenScreensaver()
                     }
                 /*  if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
                         thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                        thumbImg->setScale(448, screenheight-32);
+                        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-platform->getVideo()->getScreenWidth())/2, (448-platform->getVideo()->getScreenHeight())/2);
+                        thumbImg->setScale(448, platform->getVideo()->getScreenHeight()-32);
                         if(audiobarNowPlayingBtn->isVisible())
                             audiobarNowPlayingBtn->setVisible(false);
                         if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) {
@@ -627,8 +627,8 @@ static void OpenScreensaver()
                     break;
                 case ART_FULL:
                     thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                    thumbImg->setScale(448, screenheight-32);
+                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-platform->getVideo()->getScreenWidth())/2, (448-platform->getVideo()->getScreenHeight())/2);
+                    thumbImg->setScale(448, platform->getVideo()->getScreenHeight()-32);
                     //hide text info
                     if(audiobarNowPlayingBtn->isVisible())
                         audiobarNowPlayingBtn->setVisible(false);
@@ -640,8 +640,8 @@ static void OpenScreensaver()
                     break;
                 case ART_FULL_ALT:
                     thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                    thumbImg->setScale(448, screenheight-32);
+                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-platform->getVideo()->getScreenWidth())/2, (448-platform->getVideo()->getScreenHeight())/2);
+                    thumbImg->setScale(448, platform->getVideo()->getScreenHeight()-32);
                     //hide text info
                     if(audiobarNowPlayingBtn->isVisible())
                         audiobarNowPlayingBtn->setVisible(false);
@@ -678,8 +678,8 @@ static void OpenScreensaver()
                     break;
                 case ART_FULL:
                     thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                    thumbImg->setScale(448, screenheight-32);
+                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-platform->getVideo()->getScreenWidth())/2, (448-platform->getVideo()->getScreenHeight())/2);
+                    thumbImg->setScale(448, platform->getVideo()->getScreenHeight()-32);
                     //hide text info
                     if(audiobarNowPlayingBtn->isVisible())
                         audiobarNowPlayingBtn->setVisible(false);
@@ -691,8 +691,8 @@ static void OpenScreensaver()
                     break;
                 case ART_FULL_ALT:
                     thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-                    thumbImg->setScale(448, screenheight-32);
+                    thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-platform->getVideo()->getScreenWidth())/2, (448-platform->getVideo()->getScreenHeight())/2);
+                    thumbImg->setScale(448, platform->getVideo()->getScreenHeight()-32);
                     //hide text info
                     if(audiobarNowPlayingBtn->isVisible())
                         audiobarNowPlayingBtn->setVisible(false);
@@ -726,7 +726,7 @@ static void OpenScreensaver()
 
         w.append(thumbImg);
         thumbImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
-        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
+        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-platform->getVideo()->getScreenWidth())/2, (448-platform->getVideo()->getScreenHeight())/2);
         thumbImg->setScale(978, 550);
         // Hide text info
         if(audiobarNowPlayingBtn->isVisible())
@@ -784,29 +784,29 @@ static void MoveScreensaver()
 
     int x=0,y=0;
 /*
-    while(x < 30 || x > (screenwidth-w.getWidth()-30))
-        x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
-    while(y < 30 || y > (screenheight-w.getHeight()-30))
-        y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
+    while(x < 30 || x > (platform->getVideo()->getScreenWidth()-w.getWidth()-30))
+        x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * platform->getVideo()->getScreenWidth());
+    while(y < 30 || y > (platform->getVideo()->getScreenHeight()-w.getHeight()-30))
+        y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * platform->getVideo()->getScreenHeight());
 */
     if(menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
         ;
     } else {
     if(correctss && WiiSettings.screensaverArt == ART_TOP) {
-        while(x < 30 || x > (screenwidth-max-30))
-            x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
-        while(y < thumbHeight-72 || y > (screenheight-w.getHeight()-30))
-            y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
+        while(x < 30 || x > (platform->getVideo()->getScreenWidth()-max-30))
+            x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * platform->getVideo()->getScreenWidth());
+        while(y < thumbHeight-72 || y > (platform->getVideo()->getScreenHeight()-w.getHeight()-30))
+            y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * platform->getVideo()->getScreenHeight());
     } else if(correctss && WiiSettings.screensaverArt == ART_SIDE) {
-        while(x < 210 || x > (screenwidth-max-30))
-            x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
-        while(y < thumbHeight-172+30 || y > (screenheight-w.getHeight()-30))
-            y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
+        while(x < 210 || x > (platform->getVideo()->getScreenWidth()-max-30))
+            x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * platform->getVideo()->getScreenWidth());
+        while(y < thumbHeight-172+30 || y > (platform->getVideo()->getScreenHeight()-w.getHeight()-30))
+            y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * platform->getVideo()->getScreenHeight());
     } else {
-        while(x < 30 || x > (screenwidth-w.getWidth()-30))
-            x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenwidth);
-        while(y < 30 || y > (screenheight-w.getHeight()-30))
-            y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * screenheight);
+        while(x < 30 || x > (platform->getVideo()->getScreenWidth()-w.getWidth()-30))
+            x = (int)(((double)rand() / double(RAND_MAX + 1.0)) * platform->getVideo()->getScreenWidth());
+        while(y < 30 || y > (platform->getVideo()->getScreenHeight()-w.getHeight()-30))
+            y = (int)(((double)rand() / double(RAND_MAX + 1.0)) * platform->getVideo()->getScreenHeight());
     }
     }
 
@@ -905,9 +905,9 @@ static void CloseScreensaver()
 
     if(WiiSettings.screensaverArt >= ART_FULL) {
         if (thumbImg && thumbImg->getWidth() == 256)
-            thumbImg->setScale(256, screenheight-100);
+            thumbImg->setScale(256, platform->getVideo()->getScreenHeight()-100);
         else if (thumbImg)
-            thumbImg->setScale(188, screenheight-100);
+            thumbImg->setScale(188, platform->getVideo()->getScreenHeight()-100);
 
         if(!audiobarNowPlayingBtn->isVisible() && wiiAudioOnly())
             audiobarNowPlayingBtn->setVisible(true);
@@ -932,7 +932,7 @@ static void CloseScreensaver()
         *HW_VIDIM &= ~1 << 7;
 
     for(int i=1; i < 4; i++)
-        audiobarNowPlaying[i]->setMaxWidth(screenwidth-460);
+        audiobarNowPlaying[i]->setMaxWidth(platform->getVideo()->getScreenWidth()-460);
 
     audiobar->append(audiobarNowPlayingBtn);
     audiobarNowPlayingBtn->setPosition(0, 0);
@@ -976,7 +976,7 @@ static void RenderDimmedMenu(int dim)
     mainWindow->draw();
 
     if(dim > 0)
-        DrawRect(0,0,screenwidth,screenheight,(PixelColor){0, 0, 0, (u8)dim});
+        DrawRect(0,0,platform->getVideo()->getScreenWidth(),platform->getVideo()->getScreenHeight(),(PixelColor){0, 0, 0, (u8)dim});
 
     platform->getVideo()->renderMenu();
 }
@@ -2493,12 +2493,12 @@ struct CreditsWindow
 };
 
 CreditsWindow::CreditsWindow() :
-    logoImg(logo), alignWindow(0, screenheight),
+    logoImg(logo), alignWindow(0, platform->getVideo()->getScreenHeight()),
     backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255}),
-    backBtnImg(ThemeStrip::BUTTON, screenwidth), backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth),
+    backBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth()), backBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth()),
     backBtnArrow(ThemeStrip::ARROW),
-    backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT),
-    window(screenwidth, screenheight), oldWindow(NULL)
+    backBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT),
+    window(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight()), oldWindow(NULL)
 {
     int i = 0;
     int y = 76;
@@ -2523,11 +2523,11 @@ CreditsWindow::CreditsWindow() :
     txt[i] = new GuiText(NULL, 16, (PixelColor){255, 255, 255, 255});
     txt[i]->setRawText(appVersion);
     txt[i]->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
-    txt[i]->setPosition((screenwidth/2)-45,30); i++;
+    txt[i]->setPosition((platform->getVideo()->getScreenWidth()/2)-45,30); i++;
 
     txt[i] = new GuiText(iosVersion, 16, (PixelColor){255, 255, 255, 255});
     txt[i]->setAlignment(ALIGN_H::RIGHT, ALIGN_V::TOP);
-    txt[i]->setPosition((screenwidth/2)-45,56); i++;
+    txt[i]->setPosition((platform->getVideo()->getScreenWidth()/2)-45,56); i++;
 
     txt[i] = new GuiText(" ", 16, (PixelColor){255, 255, 255, 255});
     txt[i]->setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
@@ -2872,9 +2872,9 @@ static void ShowThumb(GuiImageData *image, const char *desc, const char *year)
     delete thumbShown;
     thumbShown = image;
     if (thumbImg->getWidth() == 256)
-        thumbImg->setScale(256, screenheight-100);
+        thumbImg->setScale(256, platform->getVideo()->getScreenHeight()-100);
     else
-        thumbImg->setScale(188, screenheight-100);
+        thumbImg->setScale(188, platform->getVideo()->getScreenHeight()-100);
 
     //Fade in effect makes scrolling through art not flashy
     if(cover_fade != 0 && screensaverHalt)
@@ -2884,14 +2884,14 @@ static void ShowThumb(GuiImageData *image, const char *desc, const char *year)
     if((!screensaverHalt && WiiSettings.screensaverArt >= ART_FULL) ||
         (!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0)) {
         thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
-        thumbImg->setScale(448, screenheight-32);
+        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-platform->getVideo()->getScreenWidth())/2, (448-platform->getVideo()->getScreenHeight())/2);
+        thumbImg->setScale(448, platform->getVideo()->getScreenHeight()-32);
     }
 
     //Video tab screensaver = banners
     if(!screensaverHalt && menuCurrent == MENU_BROWSE_VIDEOS && WiiSettings.bannerLimit != 0) {
         thumbImg->setAlignment(ALIGN_H::CENTRE, ALIGN_V::MIDDLE);
-        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-screenwidth)/2, (448-screenheight)/2);
+        thumbImg->setPosition(((thumbImg->getWidth()*thumbImg->getScaleX())-platform->getVideo()->getScreenWidth())/2, (448-platform->getVideo()->getScreenHeight())/2);
         thumbImg->setScale(978, 550);
 
         FadeFromBlack(15);
@@ -3642,13 +3642,13 @@ static void MenuBrowse(int menu)
 
     if(menu == MENU_BROWSE_ONLINEMEDIA || (WiiSettings.artwork && (menu == MENU_BROWSE_VIDEOS || menu == MENU_BROWSE_MUSIC)))
     {
-        fileBrowser = new GuiFileBrowser(screenwidth-200, pagesize);
+        fileBrowser = new GuiFileBrowser(platform->getVideo()->getScreenWidth()-200, pagesize);
         fileBrowser->setRightCutoff();
         LWP_CreateThread (&thumbthread, ThumbThread, NULL, NULL, 0, 60);
     }
     else
     {
-        fileBrowser = new GuiFileBrowser(screenwidth, pagesize);
+        fileBrowser = new GuiFileBrowser(platform->getVideo()->getScreenWidth(), pagesize);
     }
 
     fileBrowser->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
@@ -4437,12 +4437,12 @@ static void MenuDVD()
         GuiText playBtnTxt("Play", 18, (PixelColor){255, 255, 255, 255});
         playBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
         playBtnTxt.setPosition(-6, 10);
-        ThemeStrip playBtnImg(ThemeStrip::BUTTON, screenwidth);
-        ThemeStrip playBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+        ThemeStrip playBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth());
+        ThemeStrip playBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth());
         ThemeStrip playBtnArrow(ThemeStrip::ARROW);
         playBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
         playBtnArrow.setPosition(playBtnTxt.getTextWidth()/2 + 6, 11);
-        GuiButton playBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
+        GuiButton playBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT);
         playBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
         playBtn.setPosition(0, 0);
         playBtn.setLabel(&playBtnTxt);
@@ -4452,7 +4452,7 @@ static void MenuDVD()
         playBtn.setTrigger(trigA);
 
         // in a window of its own, so that Up from the button reaches the tabs
-        GuiWindow w(screenwidth, screenheight);
+        GuiWindow w(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
         w.append(&playBtn);
 
         mainWindow->append(&w);
@@ -4568,12 +4568,12 @@ static void MenuSettingsGlobal()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
-    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth());
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth());
     ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
+    GuiButton backBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -4583,11 +4583,11 @@ static void MenuSettingsGlobal()
     backBtn.setTrigger(trigA);
     backBtn.setTrigger(trigB);
 
-    GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
+    GuiOptionBrowser optionBrowser(platform->getVideo()->getScreenWidth(), 7, &options);
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    GuiWindow w(screenwidth, screenheight);
+    GuiWindow w(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
@@ -5257,12 +5257,12 @@ static void MenuSettingsVideos()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
-    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth());
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth());
     ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
+    GuiButton backBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -5272,11 +5272,11 @@ static void MenuSettingsVideos()
     backBtn.setTrigger(trigA);
     backBtn.setTrigger(trigB);
 
-    GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
+    GuiOptionBrowser optionBrowser(platform->getVideo()->getScreenWidth(), 7, &options);
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    GuiWindow w(screenwidth, screenheight);
+    GuiWindow w(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
@@ -5499,12 +5499,12 @@ static void MenuSettingsMusic()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
-    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth());
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth());
     ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
+    GuiButton backBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -5514,11 +5514,11 @@ static void MenuSettingsMusic()
     backBtn.setTrigger(trigA);
     backBtn.setTrigger(trigB);
 
-    GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
+    GuiOptionBrowser optionBrowser(platform->getVideo()->getScreenWidth(), 7, &options);
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    GuiWindow w(screenwidth, screenheight);
+    GuiWindow w(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
@@ -5630,12 +5630,12 @@ static void MenuSettingsDVD()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
-    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth());
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth());
     ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
+    GuiButton backBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -5645,11 +5645,11 @@ static void MenuSettingsDVD()
     backBtn.setTrigger(trigA);
     backBtn.setTrigger(trigB);
 
-    GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
+    GuiOptionBrowser optionBrowser(platform->getVideo()->getScreenWidth(), 7, &options);
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    GuiWindow w(screenwidth, screenheight);
+    GuiWindow w(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
@@ -5800,12 +5800,12 @@ static void MenuSettingsOnlineMedia()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
-    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth());
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth());
     ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
+    GuiButton backBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -5815,11 +5815,11 @@ static void MenuSettingsOnlineMedia()
     backBtn.setTrigger(trigA);
     backBtn.setTrigger(trigB);
 
-    GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
+    GuiOptionBrowser optionBrowser(platform->getVideo()->getScreenWidth(), 7, &options);
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    GuiWindow w(screenwidth, screenheight);
+    GuiWindow w(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
@@ -5994,12 +5994,12 @@ static void MenuSettingsNetwork()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
-    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth());
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth());
     ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
+    GuiButton backBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -6039,13 +6039,13 @@ static void MenuSettingsNetwork()
     addftpBtn.setTrigger(trigA);
     addftpBtn.setEffectGrow();
 
-    GuiOptionBrowser optionBrowser(screenwidth, 6, &options);
+    GuiOptionBrowser optionBrowser(platform->getVideo()->getScreenWidth(), 6, &options);
     optionBrowser.setPosition(0, 150);
     optionBrowser.setCol1Position(30);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     optionBrowser.triggerUpdate();
 
-    GuiWindow w(screenwidth, screenheight);
+    GuiWindow w(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
     w.append(&backBtn);
     w.append(&addsmbBtn);
     w.append(&addftpBtn);
@@ -6124,12 +6124,12 @@ static void MenuSettingsNetworkSMB()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
-    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth());
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth());
     ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
+    GuiButton backBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -6153,11 +6153,11 @@ static void MenuSettingsNetworkSMB()
     deleteBtn.setTrigger(trigA);
     deleteBtn.setEffectGrow();
 
-    GuiOptionBrowser optionBrowser(screenwidth, 6, &options);
+    GuiOptionBrowser optionBrowser(platform->getVideo()->getScreenWidth(), 6, &options);
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    GuiWindow w(screenwidth, screenheight);
+    GuiWindow w(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
     w.append(&backBtn);
 
     if(netEditIndex < 0)
@@ -6334,12 +6334,12 @@ static void MenuSettingsNetworkFTP()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
-    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth());
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth());
     ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
+    GuiButton backBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -6368,11 +6368,11 @@ static void MenuSettingsNetworkFTP()
     if(netEditIndex >= 0)
         size = 6;
 
-    GuiOptionBrowser optionBrowser(screenwidth, size, &options);
+    GuiOptionBrowser optionBrowser(platform->getVideo()->getScreenWidth(), size, &options);
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    GuiWindow w(screenwidth, screenheight);
+    GuiWindow w(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
     w.append(&backBtn);
 
     if(netEditIndex < 0)
@@ -6622,12 +6622,12 @@ static void MenuSettingsSubtitles()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
-    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth());
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth());
     ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
+    GuiButton backBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -6637,11 +6637,11 @@ static void MenuSettingsSubtitles()
     backBtn.setTrigger(trigA);
     backBtn.setTrigger(trigB);
 
-    GuiOptionBrowser optionBrowser(screenwidth, 7, &options);
+    GuiOptionBrowser optionBrowser(platform->getVideo()->getScreenWidth(), 7, &options);
     optionBrowser.setPosition(0, 150);
     optionBrowser.setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
 
-    GuiWindow w(screenwidth, screenheight);
+    GuiWindow w(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
     w.append(&backBtn);
     mainWindow->append(&optionBrowser);
     mainWindow->append(&w);
@@ -6777,12 +6777,12 @@ static void MenuSettings()
     GuiText backBtnTxt("Go back", 18, (PixelColor){255, 255, 255, 255});
     backBtnTxt.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnTxt.setPosition(-6, 10);
-    ThemeStrip backBtnImg(ThemeStrip::BUTTON, screenwidth);
-    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, screenwidth);
+    ThemeStrip backBtnImg(ThemeStrip::BUTTON, platform->getVideo()->getScreenWidth());
+    ThemeStrip backBtnImgOver(ThemeStrip::BUTTON_OVER, platform->getVideo()->getScreenWidth());
     ThemeStrip backBtnArrow(ThemeStrip::ARROW);
     backBtnArrow.setAlignment(ALIGN_H::CENTRE, ALIGN_V::TOP);
     backBtnArrow.setPosition(backBtnTxt.getTextWidth()/2 + 6, 11);
-    GuiButton backBtn(screenwidth, BOTTOM_BUTTON_HEIGHT);
+    GuiButton backBtn(platform->getVideo()->getScreenWidth(), BOTTOM_BUTTON_HEIGHT);
     backBtn.setAlignment(ALIGN_H::LEFT, ALIGN_V::BOTTOM);
     backBtn.setPosition(0, 0);
     backBtn.setLabel(&backBtnTxt);
@@ -6792,7 +6792,7 @@ static void MenuSettings()
     backBtn.setTrigger(trigA);
     backBtn.setTrigger(trigB);
 
-    GuiOptionBrowser optionBrowser(screenwidth, 8, &options);
+    GuiOptionBrowser optionBrowser(platform->getVideo()->getScreenWidth(), 8, &options);
     optionBrowser.setPosition(0, 150);
     optionBrowser.triggerUpdate();
 
@@ -8166,10 +8166,10 @@ static void SetupGui()
         audiobarNowPlaying[i] = new GuiText(NULL, 16, (PixelColor){255, 255, 255, 255});
         audiobarNowPlaying[i]->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
         audiobarNowPlaying[i]->setPosition(10, 20*i);
-        audiobarNowPlaying[i]->setMaxWidth(screenwidth-460);
+        audiobarNowPlaying[i]->setMaxWidth(platform->getVideo()->getScreenWidth()-460);
     }
 
-    audiobarNowPlayingBtn = new GuiButton(screenwidth-460, 80);
+    audiobarNowPlayingBtn = new GuiButton(platform->getVideo()->getScreenWidth()-460, 80);
     audiobarNowPlayingBtn->setLabel(audiobarNowPlaying[0], 0);
     audiobarNowPlayingBtn->setLabel(audiobarNowPlaying[1], 1);
     audiobarNowPlayingBtn->setLabel(audiobarNowPlaying[2], 2);
@@ -8192,7 +8192,7 @@ static void SetupGui()
     audiobar2->append(audiobarVolumeBtn);
     audiobar2->append(audiobarVolumeLevelBtn);
 
-    audiobar = new GuiWindow(screenwidth-90, 80);
+    audiobar = new GuiWindow(platform->getVideo()->getScreenWidth()-90, 80);
     audiobar->setAlignment(ALIGN_H::CENTRE, ALIGN_V::BOTTOM);
     audiobar->setPosition(0, -30);
     audiobar->append(audiobar2);
@@ -8203,13 +8203,13 @@ static void SetupGui()
     statusText->setVisible(false);
 
     // setup menu window
-    menuWindow = new GuiWindow(screenwidth, screenheight);
+    menuWindow = new GuiWindow(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
 
     bgImg = new ThemeBackground(bg_sparkle_png);
     bgImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     bgImg->setAlpha(200);
 
-    navDividerImg = new ThemeStrip(ThemeStrip::DIVIDER, screenwidth);
+    navDividerImg = new ThemeStrip(ThemeStrip::DIVIDER, platform->getVideo()->getScreenWidth());
     navDividerImg->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     navDividerImg->setPosition(0, 85);
 
@@ -8328,7 +8328,7 @@ static void SetupGui()
     onlineBtn->setAlignment(ALIGN_H::LEFT, ALIGN_V::TOP);
     onlineBtn->setPosition(210, 30);
     onlineBtnTip->setPosition(1, 0); //fixes misalignment in anamorphic mode
-    if(screenwidth > 640)
+    if(platform->getVideo()->getScreenWidth() > 640)
         onlineBtnTip->setPosition(4, 0); //same
     onlineBtn->setTooltip(onlineBtnTip);
     onlineBtn->setImage(onlineBtnImg);
@@ -8368,7 +8368,7 @@ static void SetupGui()
     menuWindow->append(settingsBtn);
 
     // setup MPlayer window
-    mplayerWindow = new GuiWindow(screenwidth, screenheight);
+    mplayerWindow = new GuiWindow(platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
     mplayerWindow->append(videobar);
     mplayerWindow->append(statusText);
 

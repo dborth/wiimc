@@ -250,7 +250,7 @@ void UpdatePads(bool playing)
 void SetupPads()
 {
     WPAD_SetIdleTimeout(60);
-    WPAD_SetVRes(WPAD_CHAN_ALL, screenwidth, screenheight);
+    WPAD_SetVRes(WPAD_CHAN_ALL, platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
 }
 
 /****************************************************************************
@@ -463,7 +463,7 @@ void MPlayerInput()
 
             int xoffset = 20;
 
-            if(screenwidth > 640)
+            if(platform->getVideo()->getScreenWidth() > 640)
                 xoffset = 90;
 
             // with the player settings open, A above the bar closes them,
@@ -609,7 +609,8 @@ void MPlayerInput()
     else
     {
         if(pad.validPointer)
-            wiiUpdatePointer((int)pad.cursor_x, (int)pad.cursor_y);
+            wiiUpdatePointer((int)pad.cursor_x, (int)pad.cursor_y,
+                platform->getVideo()->getScreenWidth(), platform->getVideo()->getScreenHeight());
 
         if(down & INPUT_BTN_A)
         {

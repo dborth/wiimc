@@ -72,7 +72,8 @@ char * wiiGetMetaArtist();
 char * wiiGetMetaAlbum();
 char * wiiGetMetaYear();
 void wiiDVDNav(int cmd);
-void wiiUpdatePointer(int x, int y);
+//! x and y are a position on a screen of width x height
+void wiiUpdatePointer(int x, int y, int width, int height);
 bool wiiInDVDMenu();
 void wiiSetCacheFill(int fill);
 void wiiSetVolNorm();

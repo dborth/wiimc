@@ -29,7 +29,6 @@
 Platform *platform = NULL;
 
 // ---------------------------------------------------------------- video
-int screenwidth = 640, screenheight = 480;
 bool drawGui = false;
 u8 night = 0;
 
@@ -262,8 +261,6 @@ int main()
 {
     platform = new HostPlatform();
     platform->init(PlatformConfig());
-    screenwidth = platform->getVideo()->getScreenWidth();
-    screenheight = platform->getVideo()->getScreenHeight();
     InitBrowser();
     SetupPads();
     DefaultSettings();

@@ -31,8 +31,6 @@ extern "C" {
 
 static Mtx GXmodelView2D;
 
-int screenheight = 480;
-int screenwidth = 640;
 bool drawGui = false;
 u8 night = 22;
 bool fade_boot = false;
@@ -141,7 +139,7 @@ void ResetVideo_Menu()
     guMtxTransApply (GXmodelView2D, GXmodelView2D, 0.0F, 0.0F, -50.0F);
     GX_LoadPosMtxImm(GXmodelView2D,GX_PNMTX0);
 
-    guOrtho(p,0,screenheight,0,screenwidth,0,300);
+    guOrtho(p,0,Video()->getScreenHeight(),0,Video()->getScreenWidth(),0,300);
     GX_LoadProjectionMtx(p, GX_ORTHOGRAPHIC);
     GX_SetViewport(1.0f/24.0f,1.0f/24.0f,Mode()->fbWidth,Mode()->efbHeight,0,1);
     Menu_BlendStraight();
@@ -464,9 +462,6 @@ InitVideo2 ()
 {
     static_cast<WiiPlatform *>(platform)->initVideo();
     Video()->getMediaVideo()->setClient(&playerVideoClient);
-
-    screenwidth = Video()->getScreenWidth();
-    screenheight = Video()->getScreenHeight();
 
     // stays black until the first few menu frames are drawn
     VIDEO_SetBlack(TRUE);

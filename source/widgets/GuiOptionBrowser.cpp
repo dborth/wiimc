@@ -83,7 +83,7 @@ GuiOptionBrowser::GuiOptionBrowser(int w, int s, OptionList * l)
         optionVal[i] = new GuiText(NULL, 18, (PixelColor){255, 255, 255, 0xff});
         optionVal[i]->setAlignment(ALIGN_H::LEFT, ALIGN_V::MIDDLE);
         optionVal[i]->setPosition(340,-2);
-        optionVal[i]->setMaxWidth(screenwidth-340-90);
+        optionVal[i]->setMaxWidth(platform->getVideo()->getScreenWidth()-340-90);
 
         optionBg[i] = new GuiDrawn(GuiDrawn::ROW, w);
         optionBg[i]->setPosition(-45, 0);
@@ -189,7 +189,7 @@ void GuiOptionBrowser::setCol2Position(int x)
     for(int i=0; i<size; i++)
     {
         optionVal[i]->setPosition(x,-2);
-        optionVal[i]->setMaxWidth(screenwidth-x-90);
+        optionVal[i]->setMaxWidth(platform->getVideo()->getScreenWidth()-x-90);
     }
 }
 

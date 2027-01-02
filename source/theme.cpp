@@ -321,7 +321,7 @@ void ThemeBackground::Render(int theme)
     }
 
     // Where each column of the picture takes the art from
-    const int span = screenwidth > w ? aw : w; // art columns across the screen
+    const int span = platform->getVideo()->getScreenWidth() > w ? aw : w; // art columns across the screen
     for (int x = 0; x < w; x++) {
         int pos = ((2 * x + 1) * span * 128) / w - 128; // the centre of the pixel on the art, 8.8
         if (pos < 0)
@@ -505,9 +505,9 @@ void ThemeBackground::draw()
 
     // Across the whole screen, which a wide screen draws in the same 640
     // pixels as a 4:3 one
-    const f32 scaleX = (f32)screenwidth / width;
+    const f32 scaleX = (f32)platform->getVideo()->getScreenWidth() / width;
     const int layer = width * height;
-    Menu_DrawLayers(getLeft() + (screenwidth - width) * 0.5f, getTop(), width, height,
+    Menu_DrawLayers(getLeft() + (platform->getVideo()->getScreenWidth() - width) * 0.5f, getTop(), width, height,
         image, image + layer, image + layer * 2, scaleX, 1, alpha, THEME_BG_ALPHA);
     updateEffects();
 }

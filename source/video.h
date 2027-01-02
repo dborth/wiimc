@@ -39,8 +39,6 @@ void SetMplTiledOff();
 void SetInterlaceOff();
 void SetInterlace();
 
-extern int screenheight;
-extern int screenwidth;
 extern bool drawGui;
 extern u8 night;
 

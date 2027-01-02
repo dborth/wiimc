@@ -6269,13 +6269,10 @@ char * wiiGetMetaYear()
         return get_metadata(META_INFO_YEAR);
 }
 
-extern int screenheight;
-extern int screenwidth;
-
-void wiiUpdatePointer(int x, int y)
+void wiiUpdatePointer(int x, int y, int width, int height)
 {
-        x=(int)x*(double)vo_screenwidth/screenwidth;
-        y=(int)y*(double)vo_screenheight/screenheight;
+        x=(int)x*(double)vo_screenwidth/width;
+        y=(int)y*(double)vo_screenheight/height;
 
         mp_cmd_t *cmd = calloc( 1,sizeof( *cmd ) );
         cmd->id=MP_CMD_SET_MOUSE_POS;

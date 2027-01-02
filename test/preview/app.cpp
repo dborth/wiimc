@@ -33,27 +33,6 @@ bool drawGui = false;
 u8 night = 0;
 
 
-// three grey I8 layers (tiles of 8 x 4), one each for red, green and blue
-void Menu_DrawLayers(f32 xpos, f32 ypos, u16 width, u16 height, u8 red[], u8 green[], u8 blue[],
-    f32 scaleX, f32 scaleY, u8 alpha, u8)
-{
-    static ImageRenderer *images = platform->getVideo()->getImageRenderer();
-    static void *texture = images->createTexture(width, height);
-    static std::string rgba;
-    rgba.resize((size_t)width * height * 4);
-    for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++) {
-            const int o = (((y >> 2) * (width >> 3) + (x >> 3)) << 5) + ((y & 3) << 3) + (x & 7);
-            u8 *p = (u8 *)&rgba[((size_t)y * width + x) * 4];
-            p[0] = red[o];
-            p[1] = green[o];
-            p[2] = blue[o];
-            p[3] = 255;
-        }
-    images->loadTextureData(texture, (const u8 *)rgba.data(), width, height);
-    images->drawTexture(texture, xpos, ypos, width, height, 0, scaleX, scaleY, alpha);
-}
-
 class HostMedia : public MediaVideoDriver
 {
     public:

@@ -131,6 +131,9 @@ class OgcImageRenderer : public ImageRenderer
 		void destroyTexture(void * texture) override;
 		void drawTexture(void * texture, float xpos, float ypos, uint16_t width, uint16_t height, float degrees, float scaleX, float scaleY, uint8_t alpha) override;
 		void drawRectangle(float x, float y, float width, float height, PixelColor color) override;
+		void drawLayers(float xpos, float ypos, uint16_t width, uint16_t height,
+			const uint8_t * red, const uint8_t * green, const uint8_t * blue,
+			float scaleX, float scaleY, uint8_t alpha, uint8_t builtAlpha) override;
 		void drawMesh(const MeshVertex* vertices, size_t count) override;
 		void* createMesh(const MeshVertex* vertices, size_t count) override;
 		void destroyMesh(void* mesh) override;

@@ -200,6 +200,22 @@ class HostImages : public ImageRenderer
 			Quad(*(Tex *)t, false, x, y, w, h, degrees, sx, sy, PixelColor{255, 255, 255, alpha});
 		}
 		void drawRectangle(float x, float y, float w, float h, PixelColor c) override { Rect(x, y, w, h, c); }
+		// a picture kept as grey layers, in the applications' copies of the interface
+		void drawLayers(float x, float y, uint16_t w, uint16_t h, const uint8_t * red, const uint8_t * green,
+			const uint8_t * blue, float sx, float sy, uint8_t alpha, uint8_t)
+		{
+			static Tex tex;
+			tex.w = w; tex.h = h;
+			tex.px.resize((size_t)w * h * 4);
+			for(int j = 0; j < h; j++)
+				for(int i = 0; i < w; i++)
+				{
+					const int o = (((j >> 2) * (w >> 3) + (i >> 3)) << 5) + ((j & 3) << 3) + (i & 7);
+					uint8_t * p = &tex.px[((size_t)j * w + i) * 4];
+					p[0] = red[o]; p[1] = green[o]; p[2] = blue[o]; p[3] = 255;
+				}
+			Quad(tex, false, x, y, w, h, 0, sx, sy, PixelColor{255, 255, 255, alpha});
+		}
 		void drawMesh(const MeshVertex * v, size_t count) override
 		{
 			auto vert = [](const MeshVertex& m) { return V{ m.x * scaleXY, m.y * scaleXY, (float)m.c.r, (float)m.c.g, (float)m.c.b, (float)m.c.a }; };

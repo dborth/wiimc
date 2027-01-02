@@ -507,7 +507,8 @@ void ThemeBackground::draw()
     // pixels as a 4:3 one
     const f32 scaleX = (f32)platform->getVideo()->getScreenWidth() / width;
     const int layer = width * height;
-    Menu_DrawLayers(getLeft() + (platform->getVideo()->getScreenWidth() - width) * 0.5f, getTop(), width, height,
+    platform->getVideo()->getImageRenderer()->drawLayers(
+        getLeft() + (platform->getVideo()->getScreenWidth() - width) * 0.5f, getTop(), width, height,
         image, image + layer, image + layer * 2, scaleX, 1, alpha, THEME_BG_ALPHA);
     updateEffects();
 }

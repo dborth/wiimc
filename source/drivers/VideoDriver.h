@@ -158,6 +158,13 @@ class ImageRenderer
 		virtual void destroyTexture(void * texture) = 0;
 		//!Draws a texture created by createTexture.
 		virtual void drawTexture(void * texture, float xpos, float ypos, uint16_t width, uint16_t height, float degrees, float scaleX, float scaleY, uint8_t alpha) = 0;
+		//!Draws a colour image kept as three 8 bit grey layers, one each for red, green and blue,
+		//!in tiles of 8 x 4 pixels. width and height are multiples of the tile, and the layers
+		//!start on 32 byte boundaries and are already flushed from the CPU's cache. They hold
+		//!colour multiplied by builtAlpha; another alpha, in a fade, scales it.
+		virtual void drawLayers(float xpos, float ypos, uint16_t width, uint16_t height,
+			const uint8_t * red, const uint8_t * green, const uint8_t * blue,
+			float scaleX, float scaleY, uint8_t alpha, uint8_t builtAlpha) = 0;
 		//!Draws a solid-color rectangle (alpha-blended using color.a).
 		virtual void drawRectangle(float x, float y, float width, float height, PixelColor color) = 0;
 		//!Draws a triangle list: three vertices per triangle, each with its own color.

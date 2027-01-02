@@ -1832,7 +1832,7 @@ void reinit_audio_chain(void)
                                 // output:
                                 &ao_data.samplerate, &ao_data.channels, &ao_data.format)) {
             mp_msg(MSGT_CPLAYER, MSGL_ERR, MSGTR_AudioFilterChainPreinitError);
-            exit_player(EXIT_ERROR);
+            goto init_error; // go on without sound
         }
         current_module   = "ao2_init";
         mpctx->audio_out = init_best_audio_out(audio_driver_list,
@@ -2573,7 +2573,7 @@ static int fill_audio_out_buffers(void)
         reinit_audio_chain();
         sh_audio->a_buffer_format_change = 0;
     }
-    return 1;
+    return mpctx->sh_audio != NULL; // gone if the audio couldn't be set up again
 }
 
 #ifndef GEKKO
@@ -4646,6 +4646,8 @@ total_time_usage_start=GetTimer();
                 mpctx->sh_audio     = mpctx->d_audio->sh;
                 mpctx->sh_audio->ds = mpctx->d_audio;
                 reinit_audio_chain();
+                if (!mpctx->sh_audio && !mpctx->sh_video)
+                    goto goto_next_file;
             }
             // Note: the video_id != -2 is only there because
             // some demuxers do not have support for disabling

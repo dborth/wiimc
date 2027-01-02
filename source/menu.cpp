@@ -4101,7 +4101,8 @@ static void MenuBrowse(int menu)
                         {
                             sprintf(loadedFile, browserList[1].file);
                             GetDisplay(&browserList[1], loadedFileDisplay, 128);
-                            BrowserChangeFolder(false);
+                            browser.selIndex = 0; // go up one level
+                            BrowserChangeFolder();
                             fileBrowser->resetState();
                         }
                         else
